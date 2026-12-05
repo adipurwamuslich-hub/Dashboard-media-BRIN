@@ -1,0 +1,2451 @@
+import React, { useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
+  Bookmark,
+  Calendar,
+  Camera,
+  Check,
+  CheckCircle2,
+  Copy,
+  Download,
+  Film,
+  FlaskConical,
+  Frown,
+  Hand,
+  Heart,
+  Layers,
+  LayoutGrid,
+  Megaphone,
+  Meh,
+  MessageCircle,
+  Newspaper,
+  Share2,
+  Smile,
+  Sparkles,
+  UserPlus,
+  Users,
+} from 'lucide-react';
+import {
+  ChannelErBenchmark,
+  FollowerGranularity,
+  RawContentRow,
+  SocialChannelKey,
+} from '../types/monitoring';
+import {
+  CategoryBreakdownItem,
+  ChannelUploadShare,
+  FollowerTrendPoint,
+  SOCIAL_CHANNEL_BRANDS,
+  SentimentSummaryResult,
+} from '../services/contentPerformanceService';
+import { copyChartSvgToClipboardOrDownload } from '../utils/exportHelpers';
+
+const fmtInt = (n: number): string => Math.round(n).toLocaleString('id-ID');
+const fmtDec = (n: number, digits = 2): string =>
+  n.toFixed(digits).replace('.', ',');
+
+// ---------------------------------------------------------------------------
+// Shared Social Media Brand Glyphs & Domain Motifs (Pure SVG + UI Wrappers)
+// ---------------------------------------------------------------------------
+
+/** Pure SVG brand glyph centered at (0,0) with nominal radius ~8, safe for PNG export */
+const SvgPlatformGlyph: React.FC<{
+  channel: SocialChannelKey;
+  color?: string;
+  scale?: number;
+}> = ({ channel, color = '#FFFFFF', scale = 1 }) => {
+  if (channel === 'ig') {
+    return (
+      <g transform={`scale(${scale})`}>
+        <rect
+          x={-6.5}
+          y={-6.5}
+          width={13}
+          height={13}
+          rx={3.8}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.6}
+        />
+        <circle
+          cx={0}
+          cy={0}
+          r={3.1}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.5}
+        />
+        <circle cx={3.8} cy={-3.8} r={0.95} fill={color} />
+      </g>
+    );
+  }
+  if (channel === 'tiktok') {
+    return (
+      <g transform={`scale(${scale})`}>
+        <path
+          d="M 1.2 -6.4 L 1.2 2.4 A 3.1 3.1 0 1 1 -2.1 -0.6 L -2.1 1.4 A 1.35 1.35 0 1 0 -0.5 2.7 L -0.5 -6.4 L 1.4 -6.4 C 1.8 -4.4 3.4 -3.1 5.2 -2.9 L 5.2 -1.1 C 3.4 -1.2 2.1 -1.9 1.2 -2.9 Z"
+          fill={color}
+        />
+      </g>
+    );
+  }
+  if (channel === 'x') {
+    return (
+      <g transform={`scale(${scale})`}>
+        <path
+          d="M -5.4 -5.8 L -1.8 -5.8 L 0.5 -2.4 L 3.4 -5.8 L 5.1 -5.8 L 1.3 -1.3 L 5.6 5.8 L 2.0 5.8 L -0.6 2.0 L -3.9 5.8 L -5.6 5.8 L -1.4 0.9 Z M -3.2 -4.6 L 2.7 4.6 L 3.6 4.6 L -2.3 -4.6 Z"
+          fill={color}
+        />
+      </g>
+    );
+  }
+  // fb
+  return (
+    <g transform={`scale(${scale})`}>
+      <path
+        d="M 1.2 6.8 L 1.2 0.7 L 3.3 0.7 L 3.7 -1.6 L 1.2 -1.6 L 1.2 -3.0 C 1.2 -3.8 1.6 -4.3 2.6 -4.3 L 3.9 -4.3 L 3.9 -6.4 C 3.5 -6.5 2.7 -6.6 1.8 -6.6 C -0.4 -6.6 -1.5 -5.3 -1.5 -3.1 L -1.5 -1.6 L -3.6 -1.6 L -3.6 0.7 L -1.5 0.7 L -1.5 6.8 Z"
+        fill={color}
+      />
+    </g>
+  );
+};
+
+export const SocialPlatformBadge: React.FC<{
+  channel: SocialChannelKey;
+  color?: string;
+  size?: 'sm' | 'md';
+}> = ({ channel, size = 'md' }) => {
+  const dim = size === 'sm' ? 'w-6 h-6' : 'w-8 h-8';
+  const brand = SOCIAL_CHANNEL_BRANDS[channel];
+  const isTikTok = channel === 'tiktok';
+  return (
+    <span
+      className={`${dim} rounded-md inline-flex items-center justify-center shrink-0`}
+      style={{
+        background: brand.cssFill,
+        border: isTikTok ? '1.5px solid #000000' : undefined,
+      }}
+      aria-hidden="true"
+    >
+      <svg viewBox="-10 -10 20 20" className="w-4 h-4">
+        <SvgPlatformGlyph
+          channel={channel}
+          color={isTikTok ? '#000000' : '#FFFFFF'}
+          scale={1.05}
+        />
+      </svg>
+    </span>
+  );
+};
+
+/** Pure SVG "Add Friend / +Follow" node rendered at the tip of follower curves */
+const SvgAddFriendNode: React.FC<{
+  cx: number;
+  cy: number;
+  color: string;
+  channel?: SocialChannelKey;
+  active?: boolean;
+}> = ({ cx, cy, color, channel, active = true }) => {
+  const isTikTok = channel === 'tiktok';
+  const strokeCol = isTikTok ? '#000000' : color;
+  return (
+    <g transform={`translate(${cx}, ${cy})`} opacity={active ? 1 : 0.35}>
+      <circle r={10.5} fill="#FFFFFF" stroke={strokeCol} strokeWidth={2} />
+      <circle cx={-1.5} cy={-2.6} r={2.3} fill={strokeCol} />
+      <path
+        d="M -5.4 4.2 C -5.4 1.8 -3.7 0.7 -1.5 0.7 C 0.7 0.7 2.4 1.8 2.4 4.2"
+        fill="none"
+        stroke={strokeCol}
+        strokeWidth={1.6}
+        strokeLinecap="round"
+      />
+      {/* + sign */}
+      <circle
+        cx={4.8}
+        cy={-3.4}
+        r={3.6}
+        fill={isTikTok ? '#FFFFFF' : strokeCol}
+        stroke={isTikTok ? '#000000' : '#FFFFFF'}
+        strokeWidth={1.1}
+      />
+      <line
+        x1={3.3}
+        y1={-3.4}
+        x2={6.3}
+        y2={-3.4}
+        stroke={isTikTok ? '#000000' : '#FFFFFF'}
+        strokeWidth={1.3}
+        strokeLinecap="round"
+      />
+      <line
+        x1={4.8}
+        y1={-4.9}
+        x2={4.8}
+        y2={-1.9}
+        stroke={isTikTok ? '#000000' : '#FFFFFF'}
+        strokeWidth={1.3}
+        strokeLinecap="round"
+      />
+    </g>
+  );
+};
+
+/** Pure SVG person silhouette for follower crowd pictogram */
+const SvgPersonIcon: React.FC<{
+  color: string;
+  channel?: SocialChannelKey;
+  opacity?: number;
+}> = ({ color, channel, opacity = 1 }) => {
+  const isTikTok = channel === 'tiktok';
+  const isIg = channel === 'ig';
+  return (
+    <svg viewBox="0 0 20 22" className="w-4 h-4.5 shrink-0" aria-hidden="true">
+      {isIg && (
+        <defs>
+          <linearGradient id="person-ig-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="#F58529" />
+            <stop offset="35%" stopColor="#E1306C" />
+            <stop offset="65%" stopColor="#DD2A7B" />
+            <stop offset="100%" stopColor="#8134AF" />
+          </linearGradient>
+        </defs>
+      )}
+      <circle
+        cx={10}
+        cy={6}
+        r={3.6}
+        fill={isIg ? 'url(#person-ig-grad)' : isTikTok ? '#000000' : color}
+        opacity={opacity}
+      />
+      <path
+        d="M 3.5 19.5 C 3.5 14.5 6.4 12 10 12 C 13.6 12 16.5 14.5 16.5 19.5 Z"
+        fill={isIg ? 'url(#person-ig-grad)' : isTikTok ? '#FFFFFF' : color}
+        stroke={isTikTok ? '#000000' : undefined}
+        strokeWidth={isTikTok ? 1.5 : undefined}
+        opacity={opacity}
+      />
+    </svg>
+  );
+};
+
+const inferContentIcon = (label: string, sizeClass = 'w-3.5 h-3.5') => {
+  const s = label.toLowerCase();
+  if (/(video|reel|shorts|animasi|motion|dokumenter|vlog|youtube)/.test(s)) {
+    return <Film className={sizeClass} />;
+  }
+  if (/(infografis|carousel|slide|grafis|poster|desain|visual)/.test(s)) {
+    return <Layers className={sizeClass} />;
+  }
+  if (/(foto|gambar|meme|galeri|potret|kamera)/.test(s)) {
+    return <Camera className={sizeClass} />;
+  }
+  if (/(riset|inovasi|sains|teknologi|peneliti|lab|temuan|paten|ilmu)/.test(s)) {
+    return <FlaskConical className={sizeClass} />;
+  }
+  if (/(edukasi|tips|trivia|kuis|literasi|pengetahuan|fun fact)/.test(s)) {
+    return <Sparkles className={sizeClass} />;
+  }
+  if (/(agenda|acara|event|webinar|seminar|jadwal|live)/.test(s)) {
+    return <Calendar className={sizeClass} />;
+  }
+  if (/(berita|rilis|pers|artikel|kabar|publikasi|liputan)/.test(s)) {
+    return <Newspaper className={sizeClass} />;
+  }
+  if (/(informasi|layanan|publik|imbauan|pengumuman|kampanye|ucapan)/.test(s)) {
+    return <Megaphone className={sizeClass} />;
+  }
+  return <LayoutGrid className={sizeClass} />;
+};
+
+/** Pure SVG social motif for Donut center hubs so exported PNG also keeps the emblem */
+const SvgCenterSocialEmblem: React.FC<{
+  kind: 'feed' | 'response' | 'content';
+  color?: string;
+}> = ({ kind, color = '#0F172A' }) => {
+  if (kind === 'response') {
+    return (
+      <g transform="translate(0, -18)">
+        {/* Heart */}
+        <path
+          d="M -7 -1 C -7 -3.4 -4.4 -4.6 -2.6 -2.6 C -0.8 -4.6 1.8 -3.4 1.8 -1 C 1.8 1.6 -2.6 4.4 -2.6 4.4 C -2.6 4.4 -7 1.6 -7 -1 Z"
+          fill="#E11D48"
+        />
+        {/* Comment speech bubble */}
+        <path
+          d="M 3.5 -4.2 H 10.5 A 2 2 0 0 1 12.5 -2.2 V 1.6 A 2 2 0 0 1 10.5 3.6 H 6.6 L 4.2 5.4 V 3.6 H 3.5 A 2 2 0 0 1 1.5 1.6 V -2.2 A 2 2 0 0 1 3.5 -4.2 Z"
+          fill="none"
+          stroke={color}
+          strokeWidth={1.3}
+        />
+      </g>
+    );
+  }
+  if (kind === 'feed') {
+    return (
+      <g transform="translate(0, -18)">
+        <rect x={-7} y={-6} width={6} height={6} rx={1.2} fill={color} opacity={0.85} />
+        <rect x={1} y={-6} width={6} height={6} rx={1.2} fill={color} opacity={0.45} />
+        <rect x={-7} y={2} width={6} height={6} rx={1.2} fill={color} opacity={0.45} />
+        <rect x={1} y={2} width={6} height={6} rx={1.2} fill="#064CFA" opacity={0.85} />
+      </g>
+    );
+  }
+  return (
+    <g transform="translate(0, -18)">
+      <rect
+        x={-8}
+        y={-6}
+        width={16}
+        height={12}
+        rx={2.5}
+        fill="none"
+        stroke={color}
+        strokeWidth={1.4}
+      />
+      <polygon points="-2,-2.5 4,0 -2,2.5" fill={color} />
+    </g>
+  );
+};
+
+const channelColorMap: Record<SocialChannelKey, string> = {
+  ig: SOCIAL_CHANNEL_BRANDS.ig.color,
+  tiktok: SOCIAL_CHANNEL_BRANDS.tiktok.color,
+  x: SOCIAL_CHANNEL_BRANDS.x.color,
+  fb: SOCIAL_CHANNEL_BRANDS.fb.color,
+};
+
+interface CopyPngBtnProps {
+  svgRef: React.RefObject<SVGSVGElement | null>;
+  title: string;
+  subtitle?: string;
+  legendLabels?: Array<{ label: string; color: string }>;
+  filename: string;
+}
+
+const CopyPngBtn: React.FC<CopyPngBtnProps> = ({
+  svgRef,
+  title,
+  subtitle,
+  legendLabels,
+  filename,
+}) => {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'downloaded' | 'failed'>('idle');
+  const handleCopy = async () => {
+    if (!svgRef.current) return;
+    const res = await copyChartSvgToClipboardOrDownload({
+      svgElement: svgRef.current,
+      title,
+      subtitle,
+      legendLabels,
+      filename,
+    });
+    setStatus(res);
+    window.setTimeout(() => setStatus('idle'), 2400);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void handleCopy()}
+      className="no-print inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+      title="Salin grafik sebagai gambar PNG"
+    >
+      {status === 'copied' ? (
+        <>
+          <Check className="w-3.5 h-3.5 text-emerald-700" />
+          <span className="text-emerald-700">Tersalin</span>
+        </>
+      ) : status === 'downloaded' ? (
+        <>
+          <Download className="w-3.5 h-3.5 text-slate-800" />
+          <span>PNG Diunduh</span>
+        </>
+      ) : (
+        <>
+          <Copy className="w-3.5 h-3.5" />
+          <span>Salin PNG</span>
+        </>
+      )}
+    </button>
+  );
+};
+
+// Helper for SVG Donut arc wedge path
+const buildDonutArcPath = (
+  cx: number,
+  cy: number,
+  rOuter: number,
+  rInner: number,
+  startAngle: number,
+  endAngle: number
+): string => {
+  const angle = endAngle - startAngle;
+  if (angle >= Math.PI * 1.999) {
+    return [
+      `M ${cx} ${cy - rOuter}`,
+      `A ${rOuter} ${rOuter} 0 1 1 ${cx - 0.01} ${cy - rOuter}`,
+      `L ${cx - 0.01} ${cy - rInner}`,
+      `A ${rInner} ${rInner} 0 1 0 ${cx} ${cy - rInner}`,
+      'Z',
+    ].join(' ');
+  }
+  const ox1 = cx + rOuter * Math.cos(startAngle);
+  const oy1 = cy + rOuter * Math.sin(startAngle);
+  const ox2 = cx + rOuter * Math.cos(endAngle);
+  const oy2 = cy + rOuter * Math.sin(endAngle);
+  const ix2 = cx + rInner * Math.cos(endAngle);
+  const iy2 = cy + rInner * Math.sin(endAngle);
+  const ix1 = cx + rInner * Math.cos(startAngle);
+  const iy1 = cy + rInner * Math.sin(startAngle);
+  const largeArc = angle > Math.PI ? 1 : 0;
+
+  return [
+    `M ${ox1.toFixed(2)} ${oy1.toFixed(2)}`,
+    `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${ox2.toFixed(2)} ${oy2.toFixed(2)}`,
+    `L ${ix2.toFixed(2)} ${iy2.toFixed(2)}`,
+    `A ${rInner} ${rInner} 0 ${largeArc} 0 ${ix1.toFixed(2)} ${iy1.toFixed(2)}`,
+    'Z',
+  ].join(' ');
+};
+
+// ---------------------------------------------------------------------------
+// 1. Social Feed Donut Ring: Proporsi Unggahan per Kanal (IG, TikTok, X, FB)
+// ---------------------------------------------------------------------------
+
+export const ChannelUploadPieChart: React.FC<{
+  items: ChannelUploadShare[];
+  totalPosts: number;
+  periodLabel: string;
+}> = ({ items, totalPosts, periodLabel }) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const slices = useMemo(() => {
+    if (totalPosts <= 0) return [];
+    let currentAngle = -Math.PI / 2;
+    const cx = 130;
+    const cy = 130;
+    const rOuter = 94;
+    const rInner = 50;
+
+    return items
+      .filter((it) => it.posts > 0)
+      .map((it) => {
+        const angle = (it.posts / totalPosts) * Math.PI * 2;
+        const startAngle = currentAngle;
+        const endAngle = currentAngle + angle;
+        currentAngle = endAngle;
+
+        const midAngle = startAngle + angle / 2;
+        const labelR = (rOuter + rInner) / 2;
+        const lx = cx + labelR * Math.cos(midAngle);
+        const ly = cy + labelR * Math.sin(midAngle);
+
+        // Orbit badge position on the outer rim
+        const badgeR = rOuter + 12;
+        const bx = cx + badgeR * Math.cos(midAngle);
+        const by = cy + badgeR * Math.sin(midAngle);
+
+        return {
+          ...it,
+          path: buildDonutArcPath(cx, cy, rOuter, rInner, startAngle, endAngle),
+          lx,
+          ly,
+          bx,
+          by,
+          midAngle,
+        };
+      });
+  }, [items, totalPosts]);
+
+  const topChannel = useMemo(
+    () => [...items].sort((a, b) => b.posts - a.posts)[0] ?? null,
+    [items]
+  );
+
+  if (totalPosts === 0) {
+    return (
+      <div className="h-56 flex items-center justify-center text-sm text-slate-500">
+        Belum ada data unggahan pada periode ini.
+      </div>
+    );
+  }
+
+  const centerSlice =
+    hoveredIdx !== null ? items[hoveredIdx] ?? topChannel : topChannel;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold text-slate-900">
+            1. Proporsi Unggahan per Kanal
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Cincin distribusi feed lintas platform · Kolom E (IG), O (TikTok), Y (X), AI (FB) · {periodLabel}
+          </p>
+        </div>
+        <CopyPngBtn
+          svgRef={svgRef}
+          title="Proporsi Unggahan per Kanal BRIN"
+          subtitle={`Persentase distribusi unggahan 4 kanal · ${periodLabel}`}
+          legendLabels={items.map((i) => ({
+            label: `${i.label} (${fmtDec(i.pct, 1)}%)`,
+            color: i.color,
+          }))}
+          filename="brin-proporsi-unggahan-kanal.png"
+        />
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-center gap-6">
+        <div className="relative shrink-0">
+          <svg
+            ref={svgRef}
+            viewBox="0 0 260 260"
+            className="w-60 h-60 select-none"
+            role="img"
+            aria-label="Donut chart proporsi unggahan per kanal media sosial BRIN"
+          >
+            <defs>
+              <linearGradient id="pie-ig-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#F58529" />
+                <stop offset="35%" stopColor="#E1306C" />
+                <stop offset="65%" stopColor="#DD2A7B" />
+                <stop offset="100%" stopColor="#8134AF" />
+              </linearGradient>
+              <linearGradient id="pie-tiktok-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#18181B" />
+                <stop offset="55%" stopColor="#3F3F46" />
+                <stop offset="100%" stopColor="#27272A" />
+              </linearGradient>
+            </defs>
+
+            {/* Outer subtle social orbit ring */}
+            <circle
+              cx={130}
+              cy={130}
+              r={106}
+              fill="none"
+              stroke="#E2E8F0"
+              strokeWidth={1}
+              strokeDasharray="3 4"
+            />
+
+            {slices.map((s) => {
+              const origIdx = items.findIndex((x) => x.key === s.key);
+              const isHovered = hoveredIdx === origIdx;
+              const popX = isHovered ? Math.cos(s.midAngle) * 5 : 0;
+              const popY = isHovered ? Math.sin(s.midAngle) * 5 : 0;
+              const sliceFill =
+                s.key === 'ig'
+                  ? 'url(#pie-ig-grad)'
+                  : s.key === 'tiktok'
+                    ? 'url(#pie-tiktok-grad)'
+                    : s.color;
+              const isTikTok = s.key === 'tiktok';
+              return (
+                <g
+                  key={s.key}
+                  transform={`translate(${popX}, ${popY})`}
+                  onMouseEnter={() => setHoveredIdx(origIdx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  className="cursor-pointer transition-transform duration-150"
+                >
+                  <path
+                    d={s.path}
+                    fill={sliceFill}
+                    stroke="#FFFFFF"
+                    strokeWidth={2.5}
+                    opacity={hoveredIdx === null || isHovered ? 1 : 0.65}
+                  />
+                  {isTikTok && (
+                    <path
+                      d={s.path}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeOpacity={0.38}
+                      strokeWidth={1.2}
+                      transform="translate(130, 130) scale(0.92) translate(-130, -130)"
+                      pointerEvents="none"
+                    />
+                  )}
+                  {s.pct >= 8 && (
+                    <text
+                      x={s.lx}
+                      y={s.ly + 4}
+                      textAnchor="middle"
+                      fontSize="10.5"
+                      fontWeight="700"
+                      fill="#FFFFFF"
+                    >
+                      {fmtDec(s.pct, 1)}%
+                    </text>
+                  )}
+
+                  {/* Platform emblem medallion riding the outer rim */}
+                  {s.pct >= 5 && (
+                    <g transform={`translate(${s.bx}, ${s.by})`}>
+                      <circle
+                        r={10.5}
+                        fill={
+                          s.key === 'ig'
+                            ? 'url(#pie-ig-grad)'
+                            : isTikTok
+                              ? '#FFFFFF'
+                              : s.color
+                        }
+                        stroke={isTikTok ? '#000000' : '#FFFFFF'}
+                        strokeWidth={2}
+                      />
+                      <SvgPlatformGlyph
+                        channel={s.key}
+                        color={isTikTok ? '#000000' : '#FFFFFF'}
+                        scale={0.78}
+                      />
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Center interactive social feed hub (no Total Unggahan count) */}
+            {centerSlice && (
+              <g transform="translate(130, 130)">
+                <g transform="translate(0, -21)">
+                  <circle
+                    r={11}
+                    fill={
+                      centerSlice.key === 'ig'
+                        ? 'url(#pie-ig-grad)'
+                        : centerSlice.key === 'tiktok'
+                          ? '#FFFFFF'
+                          : centerSlice.color
+                    }
+                    stroke={centerSlice.key === 'tiktok' ? '#000000' : undefined}
+                    strokeWidth={centerSlice.key === 'tiktok' ? 1.6 : undefined}
+                  />
+                  <SvgPlatformGlyph
+                    channel={centerSlice.key}
+                    color={centerSlice.key === 'tiktok' ? '#000000' : '#FFFFFF'}
+                    scale={0.85}
+                  />
+                </g>
+                <text
+                  x={0}
+                  y={5}
+                  textAnchor="middle"
+                  fontSize="16"
+                  fontWeight="700"
+                  fill="#0F172A"
+                >
+                  {fmtDec(centerSlice.pct, 1)}%
+                </text>
+                <text
+                  x={0}
+                  y={20}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fontWeight="600"
+                  fill={SOCIAL_CHANNEL_BRANDS[centerSlice.key].textColor}
+                >
+                  {centerSlice.label}
+                </text>
+              </g>
+            )}
+          </svg>
+        </div>
+
+        <div className="flex-1 min-w-0 w-full divide-y divide-slate-100">
+          {items.map((it, idx) => {
+            const isHovered = hoveredIdx === idx;
+            const brand = SOCIAL_CHANNEL_BRANDS[it.key];
+            return (
+              <div
+                key={it.key}
+                onMouseEnter={() => setHoveredIdx(idx)}
+                onMouseLeave={() => setHoveredIdx(null)}
+                className={`py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-sm transition-colors rounded px-1.5 -mx-1.5 ${
+                  isHovered ? 'bg-slate-50' : ''
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <SocialPlatformBadge channel={it.key} color={it.color} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div
+                      className="font-semibold truncate"
+                      style={{ color: brand.textColor }}
+                    >
+                      {it.label}
+                    </div>
+                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+                      <div
+                        className="h-full rounded-full transition-all duration-200"
+                        style={{
+                          width: `${Math.max(2, it.pct)}%`,
+                          background: brand.cssGradientOrPattern,
+                          boxShadow: brand.isMonochromeBW
+                            ? 'inset 0 -1px 0 rgba(255,255,255,0.45)'
+                            : undefined,
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+                <div className="shrink-0 font-mono-tabular text-right">
+                  <span
+                    className="text-sm font-semibold"
+                    style={{ color: brand.textColor }}
+                  >
+                    {fmtInt(it.posts)} unggahan
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+          <div className="pt-2.5 flex items-center justify-between text-xs text-slate-500">
+            <span>Total Unggahan Terhitung</span>
+            <span className="font-mono-tabular font-semibold text-slate-900">
+              {fmtInt(totalPosts)} unggahan
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// 2. Tren Peningkatan Followers 4 Kanal (1 Grafik Bersama, Tanpa Akumulasi)
+//    Dengan Motif Ikon Orang / Followers, Tombol "+ Ikuti / Add Friend", & Piktogram Massa
+// ---------------------------------------------------------------------------
+
+const CHANNEL_SERIES_META: Array<{
+  key: SocialChannelKey;
+  label: string;
+  short: string;
+  tag: string;
+  color: string;
+}> = [
+  { key: 'ig', label: 'Instagram (Kolom F)', short: 'Instagram', tag: 'IG', color: SOCIAL_CHANNEL_BRANDS.ig.color },
+  { key: 'tiktok', label: 'TikTok (Kolom P)', short: 'TikTok', tag: 'TT', color: SOCIAL_CHANNEL_BRANDS.tiktok.color },
+  { key: 'x', label: 'X / Twitter (Kolom Z)', short: 'X (Twitter)', tag: 'X', color: SOCIAL_CHANNEL_BRANDS.x.color },
+  { key: 'fb', label: 'Facebook BRIN (Kolom AJ)', short: 'Facebook BRIN', tag: 'FB', color: SOCIAL_CHANNEL_BRANDS.fb.color },
+];
+
+export const FollowerMultiLineChart: React.FC<{
+  series: FollowerTrendPoint[];
+  granularity: FollowerGranularity;
+  onChangeGranularity: (g: FollowerGranularity) => void;
+}> = ({ series, granularity, onChangeGranularity }) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [scaleMode, setScaleMode] = useState<'absolute' | 'delta'>('absolute');
+  const [focusedChannel, setFocusedChannel] = useState<SocialChannelKey | null>(null);
+
+  const baselineValues = useMemo(() => {
+    const first = { ig: 0, tiktok: 0, x: 0, fb: 0 };
+    for (const pt of series) {
+      if (!first.ig && pt.ig) first.ig = pt.ig;
+      if (!first.tiktok && pt.tiktok) first.tiktok = pt.tiktok;
+      if (!first.x && pt.x) first.x = pt.x;
+      if (!first.fb && pt.fb) first.fb = pt.fb;
+    }
+    return first;
+  }, [series]);
+
+  const latestSummary = useMemo(() => {
+    return CHANNEL_SERIES_META.map((ch) => {
+      let firstVal: number | null = null;
+      let lastVal: number | null = null;
+      for (const pt of series) {
+        const v = pt[ch.key];
+        if (v !== null) {
+          if (firstVal === null) firstVal = v;
+          lastVal = v;
+        }
+      }
+      const delta =
+        firstVal !== null && lastVal !== null ? lastVal - firstVal : null;
+      return {
+        ...ch,
+        firstVal,
+        lastVal,
+        delta,
+      };
+    });
+  }, [series]);
+
+  // Proportional 20-person crowd pictogram across latest followers
+  const crowdPictogram = useMemo(() => {
+    const totalLatest = latestSummary.reduce(
+      (acc, ch) => acc + (ch.lastVal || 0),
+      0
+    );
+    if (totalLatest <= 0) return [];
+    const totalSlots = 20;
+    const rawCounts = latestSummary.map((ch) => ({
+      key: ch.key,
+      short: ch.short,
+      color: ch.color,
+      exact: ((ch.lastVal || 0) / totalLatest) * totalSlots,
+      pct: ((ch.lastVal || 0) / totalLatest) * 100,
+    }));
+    const floors = rawCounts.map((r) => Math.floor(r.exact));
+    let remainder = totalSlots - floors.reduce((a, b) => a + b, 0);
+    const byFrac = rawCounts
+      .map((r, i) => ({ i, frac: r.exact - floors[i] }))
+      .sort((a, b) => b.frac - a.frac);
+    for (let k = 0; k < remainder; k++) {
+      floors[byFrac[k].i] += 1;
+    }
+    const icons: Array<{ key: SocialChannelKey; short: string; color: string }> = [];
+    rawCounts.forEach((r, idx) => {
+      for (let n = 0; n < floors[idx]; n++) {
+        icons.push({ key: r.key, short: r.short, color: r.color });
+      }
+    });
+    return icons;
+  }, [latestSummary]);
+
+  const chartGeom = useMemo(() => {
+    const W = 840;
+    const H = 268;
+    const padL = 68;
+    const padR = 52; // extra room on right for "Add Friend" endpoint medallions + tags
+    const padT = 22;
+    const padB = 42;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const getPlotVal = (pt: FollowerTrendPoint, key: SocialChannelKey): number | null => {
+      const raw = pt[key];
+      if (raw === null) return null;
+      if (scaleMode === 'absolute') return raw;
+      return raw - baselineValues[key];
+    };
+
+    const activeChannels = focusedChannel
+      ? CHANNEL_SERIES_META.filter((c) => c.key === focusedChannel)
+      : CHANNEL_SERIES_META;
+
+    const allVals: number[] = [];
+    for (const pt of series) {
+      for (const ch of activeChannels) {
+        const v = getPlotVal(pt, ch.key);
+        if (v !== null) allVals.push(v);
+      }
+    }
+
+    let minY = allVals.length ? Math.min(...allVals) : 0;
+    let maxY = allVals.length ? Math.max(...allVals) : 100;
+    if (scaleMode === 'absolute' && !focusedChannel) minY = 0;
+    if (minY === maxY) {
+      minY -= 10;
+      maxY += 10;
+    }
+    const span = maxY - minY || 1;
+    const paddedMax = maxY + span * 0.1;
+    const paddedMin =
+      scaleMode === 'absolute' && !focusedChannel ? 0 : Math.max(0, minY - span * 0.1);
+    const totalSpan = paddedMax - paddedMin || 1;
+
+    const xFor = (i: number) =>
+      series.length <= 1
+        ? padL + plotW / 2
+        : padL + (i / (series.length - 1)) * plotW;
+
+    const yFor = (val: number) =>
+      padT + plotH - ((val - paddedMin) / totalSpan) * plotH;
+
+    const paths = CHANNEL_SERIES_META.map((ch) => {
+      const pts: Array<{ x: number; y: number; val: number; rawVal: number }> = [];
+      let d = '';
+      series.forEach((pt, idx) => {
+        const val = getPlotVal(pt, ch.key);
+        const rawVal = pt[ch.key];
+        if (val !== null && rawVal !== null) {
+          const x = xFor(idx);
+          const y = yFor(val);
+          d += `${pts.length === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `;
+          pts.push({ x, y, val, rawVal });
+        }
+      });
+      const lastPt = pts.length > 0 ? pts[pts.length - 1] : null;
+      const firstPt = pts.length > 0 ? pts[0] : null;
+      const areaD =
+        pts.length >= 2 && firstPt && lastPt
+          ? `${d.trim()} L ${lastPt.x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${firstPt.x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+          : '';
+      return {
+        ...ch,
+        d: d.trim(),
+        areaD,
+        pts,
+        lastPt,
+      };
+    });
+
+    const ticks = 4;
+    const yTicks = Array.from({ length: ticks + 1 }, (_, i) => {
+      const ratio = i / ticks;
+      const val = paddedMin + ratio * totalSpan;
+      return {
+        val,
+        y: yFor(val),
+        label:
+          Math.abs(val) >= 1_000_000
+            ? `${(val / 1_000_000).toFixed(2).replace('.', ',')} jt`
+            : Math.abs(val) >= 1_000
+              ? `${Math.round(val / 1_000).toLocaleString('id-ID')} rb`
+              : fmtInt(val),
+      };
+    });
+
+    return { W, H, padL, padR, padT, padB, plotW, plotH, paths, yTicks, xFor, yFor };
+  }, [series, scaleMode, baselineValues, focusedChannel]);
+
+  const labelStep = Math.max(1, Math.ceil(series.length / 8));
+  const hoveredPoint = hoveredIdx !== null ? series[hoveredIdx] : null;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">
+            2. Tren Pertumbuhan Followers 4 Kanal (Tanpa Akumulasi)
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Angka snapshot pengikut per{' '}
+            {granularity === 'daily'
+              ? 'tanggal'
+              : granularity === 'weekly'
+                ? 'minggu'
+                : 'bulan'}{' '}
+            dari kolom F, P, Z, AJ · Klik kartu kanal untuk menyorot kurva
+          </p>
+        </div>
+
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <div
+            className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md"
+            role="group"
+            aria-label="Granularitas tren followers"
+          >
+            {(
+              [
+                { id: 'daily', label: 'Per Tanggal' },
+                { id: 'weekly', label: 'Mingguan' },
+                { id: 'monthly', label: 'Bulanan' },
+              ] as const
+            ).map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() => onChangeGranularity(g.id)}
+                className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                  granularity === g.id
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {g.label}
+              </button>
+            ))}
+          </div>
+
+          <div
+            className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md"
+            role="group"
+            aria-label="Mode skala grafik followers"
+          >
+            <button
+              type="button"
+              onClick={() => setScaleMode('absolute')}
+              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                scaleMode === 'absolute'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Angka Aktual
+            </button>
+            <button
+              type="button"
+              onClick={() => setScaleMode('delta')}
+              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                scaleMode === 'delta'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Selisih (+/-)
+            </button>
+          </div>
+
+          <CopyPngBtn
+            svgRef={svgRef}
+            title="Tren Jumlah Followers 4 Kanal BRIN"
+            subtitle={
+              scaleMode === 'absolute'
+                ? 'Angka followers aktual per periode (tanpa akumulasi)'
+                : 'Perubahan jumlah followers relatif terhadap awal periode'
+            }
+            legendLabels={CHANNEL_SERIES_META.map((c) => ({
+              label: c.short,
+              color: c.color,
+            }))}
+            filename="brin-tren-followers-4-kanal.png"
+          />
+        </div>
+      </div>
+
+      {/* Interactive Social "Add Friend / +Ikuti" Follower Profile Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {latestSummary.map((ch) => {
+          const isFocused = focusedChannel === ch.key;
+          const isDimmed = focusedChannel !== null && !isFocused;
+          const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+          return (
+            <button
+              key={ch.key}
+              type="button"
+              onClick={() =>
+                setFocusedChannel((prev) => (prev === ch.key ? null : ch.key))
+              }
+              className={`text-left border rounded-lg px-3.5 py-3 transition-all ${
+                isFocused
+                  ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900'
+                  : 'border-slate-200 bg-white hover:border-slate-300'
+              } ${isDimmed ? 'opacity-55' : 'opacity-100'}`}
+              title="Klik untuk fokus / lepas sorotan kanal ini pada grafik"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <SocialPlatformBadge channel={ch.key} color={ch.color} size="sm" />
+                  <span
+                    className="text-xs font-bold truncate"
+                    style={{ color: brand.textColor }}
+                  >
+                    {ch.short}
+                  </span>
+                </div>
+                {/* "Add Friend / + Ikuti" motif action badge */}
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium shrink-0 ${
+                    brand.isMonochromeBW
+                      ? 'bg-white text-[#000000] border border-[#000000]'
+                      : 'text-white'
+                  }`}
+                  style={{
+                    background: brand.isMonochromeBW ? '#FFFFFF' : brand.cssFill,
+                  }}
+                >
+                  <UserPlus className="w-3 h-3" />
+                  <span>{isFocused ? 'Disorot' : '+ Ikuti'}</span>
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex items-end justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="text-base font-semibold text-slate-900 font-mono-tabular">
+                    {ch.lastVal !== null ? fmtInt(ch.lastVal) : '-'}
+                  </span>
+                </div>
+
+                {ch.delta !== null && (
+                  <span
+                    className={`inline-flex items-center gap-0.5 text-xs font-mono-tabular font-medium ${
+                      ch.delta >= 0 ? 'text-emerald-700' : 'text-red-700'
+                    }`}
+                  >
+                    {ch.delta >= 0 ? (
+                      <ArrowUpRight className="w-3 h-3" />
+                    ) : (
+                      <ArrowDownRight className="w-3 h-3" />
+                    )}
+                    {ch.delta >= 0 ? '+' : ''}
+                    {fmtInt(ch.delta)}
+                  </span>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Crowd Pictogram Scale (20 Human Icons representing current follower share) */}
+      {crowdPictogram.length > 0 && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 bg-slate-50/70 border border-slate-200/80 rounded-lg">
+          <div className="flex items-center gap-2 text-xs text-slate-600">
+            <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span>Peta Massa Followers Saat Ini (1 ikon orang ≈ 5% total audiens):</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1" aria-label="Piktogram sebaran massa followers per kanal">
+            {crowdPictogram.map((p, idx) => (
+              <span
+                key={`${p.key}-${idx}`}
+                title={`${p.short}`}
+                onMouseEnter={() => setFocusedChannel(p.key)}
+                onMouseLeave={() => setFocusedChannel(null)}
+                className="cursor-pointer transition-transform hover:scale-110"
+              >
+                <SvgPersonIcon
+                  color={p.color}
+                  channel={p.key}
+                  opacity={focusedChannel && focusedChannel !== p.key ? 0.25 : 1}
+                />
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {series.length === 0 ? (
+        <div className="h-56 flex items-center justify-center text-sm text-slate-500">
+          Belum ada data followers pada periode ini.
+        </div>
+      ) : (
+        <div className="relative">
+          <svg
+            ref={svgRef}
+            viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`}
+            className="w-full h-auto select-none overflow-visible"
+            role="img"
+            aria-label="Grafik garis gabungan jumlah followers Instagram, TikTok, X, dan Facebook BRIN"
+          >
+            <defs>
+              <linearGradient id="follower-stroke-ig" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stopColor="#F58529" />
+                <stop offset="35%" stopColor="#E1306C" />
+                <stop offset="68%" stopColor="#DD2A7B" />
+                <stop offset="100%" stopColor="#8134AF" />
+              </linearGradient>
+              {CHANNEL_SERIES_META.map((ch) => (
+                <linearGradient
+                  key={`grad-${ch.key}`}
+                  id={`follower-grad-${ch.key}`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop offset="0%" stopColor={ch.color} stopOpacity="0.16" />
+                  <stop offset="100%" stopColor={ch.color} stopOpacity="0.01" />
+                </linearGradient>
+              ))}
+            </defs>
+
+            {/* Horizontal grid lines */}
+            {chartGeom.yTicks.map((t, i) => (
+              <g key={i}>
+                <line
+                  x1={chartGeom.padL}
+                  x2={chartGeom.W - chartGeom.padR}
+                  y1={t.y}
+                  y2={t.y}
+                  stroke={Math.abs(t.val) < 0.001 ? '#CBD5E1' : '#E2E8F0'}
+                  strokeDasharray={Math.abs(t.val) < 0.001 ? undefined : '3 3'}
+                />
+                <text
+                  x={chartGeom.padL - 8}
+                  y={t.y + 4}
+                  textAnchor="end"
+                  fontSize="11"
+                  fill="#64748B"
+                >
+                  {t.label}
+                </text>
+              </g>
+            ))}
+
+            {/* Hover vertical guide */}
+            {hoveredIdx !== null && (
+              <line
+                x1={chartGeom.xFor(hoveredIdx)}
+                x2={chartGeom.xFor(hoveredIdx)}
+                y1={chartGeom.padT}
+                y2={chartGeom.H - chartGeom.padB}
+                stroke="#94A3B8"
+                strokeDasharray="3 3"
+              />
+            )}
+
+            {/* Subtle area wash under focused or top lines */}
+            {chartGeom.paths.map((p) => {
+              const isActive = !focusedChannel || focusedChannel === p.key;
+              if (!isActive || !p.areaD) return null;
+              return (
+                <path
+                  key={`area-${p.key}`}
+                  d={p.areaD}
+                  fill={`url(#follower-grad-${p.key})`}
+                  opacity={focusedChannel === p.key ? 1 : 0.45}
+                />
+              );
+            })}
+
+            {/* Channel curves + Add Friend endpoint medallions */}
+            {chartGeom.paths.map((p) => {
+              const isActive = !focusedChannel || focusedChannel === p.key;
+              const isIg = p.key === 'ig';
+              const isTikTok = p.key === 'tiktok';
+              const strokePaint = isIg
+                ? 'url(#follower-stroke-ig)'
+                : isTikTok
+                  ? '#000000'
+                  : p.color;
+              return (
+                <g key={p.key} opacity={isActive ? 1 : 0.18}>
+                  {p.d && (
+                    <>
+                      <path
+                        d={p.d}
+                        fill="none"
+                        stroke={strokePaint}
+                        strokeWidth={isTikTok ? (isActive ? 3.2 : 2) : (isActive ? 2.5 : 1.5)}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {isTikTok && (
+                        <path
+                          d={p.d}
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeWidth={1.3}
+                          strokeDasharray="5 4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      )}
+                    </>
+                  )}
+                  {series.length <= 35 &&
+                    p.pts.slice(0, -1).map((pt, idx) => (
+                      <circle
+                        key={idx}
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={2.8}
+                        fill="#FFFFFF"
+                        stroke={isTikTok ? '#000000' : p.color}
+                        strokeWidth={1.8}
+                      />
+                    ))}
+
+                  {/* Hover highlight ring on curve */}
+                  {hoveredIdx !== null && (() => {
+                    const ptVal = series[hoveredIdx]?.[p.key];
+                    if (ptVal === null || ptVal === undefined) return null;
+                    const plotVal =
+                      scaleMode === 'absolute'
+                        ? ptVal
+                        : ptVal - baselineValues[p.key];
+                    return (
+                      <circle
+                        cx={chartGeom.xFor(hoveredIdx)}
+                        cy={chartGeom.yFor(plotVal)}
+                        r={5}
+                        fill={isTikTok ? '#FFFFFF' : p.color}
+                        stroke={isTikTok ? '#000000' : '#FFFFFF'}
+                        strokeWidth={2}
+                      />
+                    );
+                  })()}
+
+                  {/* Tip of the line: "Add Friend / +Follow" badge + channel tag */}
+                  {p.lastPt && (
+                    <g>
+                      <SvgAddFriendNode
+                        cx={p.lastPt.x}
+                        cy={p.lastPt.y}
+                        color={p.color}
+                        channel={p.key}
+                        active={isActive}
+                      />
+                      <text
+                        x={p.lastPt.x + 14}
+                        y={p.lastPt.y + 4}
+                        fontSize="10.5"
+                        fontWeight="700"
+                        fill={SOCIAL_CHANNEL_BRANDS[p.key].textColor}
+                      >
+                        {p.tag}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+
+            {/* X-axis labels */}
+            {series.map((pt, idx) => {
+              if (idx % labelStep !== 0 && idx !== series.length - 1) return null;
+              return (
+                <text
+                  key={pt.key}
+                  x={chartGeom.xFor(idx)}
+                  y={chartGeom.H - 14}
+                  textAnchor="middle"
+                  fontSize="10.5"
+                  fill="#64748B"
+                >
+                  {pt.label}
+                </text>
+              );
+            })}
+
+            {/* Interactive invisible hover columns */}
+            {series.map((pt, idx) => {
+              const x = chartGeom.xFor(idx);
+              const colW = Math.max(8, chartGeom.plotW / Math.max(1, series.length));
+              return (
+                <rect
+                  key={pt.key}
+                  x={x - colW / 2}
+                  y={chartGeom.padT}
+                  width={colW}
+                  height={chartGeom.plotH}
+                  fill="transparent"
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  className="cursor-crosshair"
+                />
+              );
+            })}
+          </svg>
+
+          {/* Exact values inspection bar on hover */}
+          {hoveredPoint && (
+            <div className="mt-2 px-3.5 py-2 bg-slate-900 text-white rounded-md text-xs flex flex-wrap items-center justify-between gap-3">
+              <span className="inline-flex items-center gap-1.5 font-semibold">
+                <UserPlus className="w-3.5 h-3.5 text-emerald-400" />
+                <span>{hoveredPoint.label}</span>
+              </span>
+              <div className="flex flex-wrap items-center gap-4 font-mono-tabular">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="w-2 h-2 rounded-full inline-block"
+                    style={{ background: SOCIAL_CHANNEL_BRANDS.ig.cssFill }}
+                  />
+                  <span>IG: {hoveredPoint.ig !== null ? fmtInt(hoveredPoint.ig) : '-'}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full inline-block bg-white border border-slate-400" />
+                  <span>
+                    TikTok:{' '}
+                    {hoveredPoint.tiktok !== null ? fmtInt(hoveredPoint.tiktok) : '-'}
+                  </span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full inline-block bg-black border border-slate-500" />
+                  <span>X: {hoveredPoint.x !== null ? fmtInt(hoveredPoint.x) : '-'}</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="w-2 h-2 rounded-full inline-block"
+                    style={{ backgroundColor: SOCIAL_CHANNEL_BRANDS.fb.color }}
+                  />
+                  <span>FB: {hoveredPoint.fb !== null ? fmtInt(hoveredPoint.fb) : '-'}</span>
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// 3 & 4. Produksi Konten berdasarkan Kategori (C) dan Kemasan/Heuristik (D)
+//        — Social Content Donut Pie Chart Persentase
+// ---------------------------------------------------------------------------
+
+const PIE_PALETTE = [
+  '#0F172A',
+  '#064CFA',
+  '#B91C1C',
+  '#0D9488',
+  '#D97706',
+  '#7C3AED',
+  '#475569',
+  '#059669',
+];
+
+interface PieSliceDatum {
+  name: string;
+  value: number;
+  pct: number;
+  secondaryText?: string;
+  color: string;
+}
+
+const PercentagePieBlock: React.FC<{
+  data: PieSliceDatum[];
+  title: string;
+  subtitle: string;
+  totalLabel: string;
+  valueFormatter: (v: number) => string;
+  unitLabel: string;
+  pngFilename: string;
+  ariaLabel: string;
+  centerEmblem?: 'content' | 'response';
+}> = ({
+  data,
+  title,
+  subtitle,
+  totalLabel,
+  valueFormatter,
+  unitLabel,
+  pngFilename,
+  ariaLabel,
+  centerEmblem = 'content',
+}) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const totalValue = useMemo(
+    () => data.reduce((acc, d) => acc + Math.max(0, d.value), 0),
+    [data]
+  );
+
+  const slices = useMemo(() => {
+    if (totalValue <= 0) return [];
+    let currentAngle = -Math.PI / 2;
+    const cx = 120;
+    const cy = 120;
+    const rOuter = 92;
+    const rInner = 49;
+
+    return data
+      .filter((d) => d.value > 0)
+      .map((d, idx) => {
+        const angle = (d.value / totalValue) * Math.PI * 2;
+        const startAngle = currentAngle;
+        const endAngle = currentAngle + angle;
+        currentAngle = endAngle;
+
+        const midAngle = startAngle + angle / 2;
+        const labelR = (rOuter + rInner) / 2;
+        const lx = cx + labelR * Math.cos(midAngle);
+        const ly = cy + labelR * Math.sin(midAngle);
+
+        return {
+          ...d,
+          origIdx: idx,
+          path: buildDonutArcPath(cx, cy, rOuter, rInner, startAngle, endAngle),
+          lx,
+          ly,
+          midAngle,
+        };
+      });
+  }, [data, totalValue]);
+
+  const spotlight =
+    hoveredIdx !== null ? data[hoveredIdx] ?? data[0] : data[0];
+
+  const shortCenterName = spotlight
+    ? spotlight.name.length > 15
+      ? `${spotlight.name.slice(0, 14)}…`
+      : spotlight.name
+    : '';
+
+  return (
+    <div className="space-y-4 min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h4 className="text-base font-semibold text-slate-900 truncate" title={title}>
+            {title}
+          </h4>
+          <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
+        </div>
+        <CopyPngBtn
+          svgRef={svgRef}
+          title={title}
+          subtitle={`${totalLabel} · ${subtitle}`}
+          legendLabels={data.map((d) => ({
+            label: `${d.name} (${fmtDec(d.pct, 1)}%)`,
+            color: d.color,
+          }))}
+          filename={pngFilename}
+        />
+      </div>
+
+      {totalValue <= 0 ? (
+        <p className="text-sm text-slate-500 py-8 text-center">
+          Tidak ada data pada periode terpilih.
+        </p>
+      ) : (
+        <div className="flex flex-col items-center gap-4 min-w-0">
+          <div className="shrink-0 flex justify-center w-full">
+            <svg
+              ref={svgRef}
+              viewBox="0 0 240 240"
+              className="w-48 h-48 select-none"
+              role="img"
+              aria-label={ariaLabel}
+            >
+              {/* Subtle outer orbital studio guide */}
+              <circle
+                cx={120}
+                cy={120}
+                r={101}
+                fill="none"
+                stroke="#E2E8F0"
+                strokeWidth={1}
+                strokeDasharray="2 4"
+              />
+
+              {slices.map((s) => {
+                const isHovered = hoveredIdx === s.origIdx;
+                const popX = isHovered ? Math.cos(s.midAngle) * 5 : 0;
+                const popY = isHovered ? Math.sin(s.midAngle) * 5 : 0;
+                return (
+                  <g
+                    key={s.name}
+                    transform={`translate(${popX}, ${popY})`}
+                    onMouseEnter={() => setHoveredIdx(s.origIdx)}
+                    onMouseLeave={() => setHoveredIdx(null)}
+                    className="cursor-pointer transition-transform duration-150"
+                  >
+                    <path
+                      d={s.path}
+                      fill={s.color}
+                      stroke="#FFFFFF"
+                      strokeWidth={2.5}
+                      opacity={hoveredIdx === null || isHovered ? 1 : 0.65}
+                    />
+                    {s.pct >= 7 && (
+                      <text
+                        x={s.lx}
+                        y={s.ly + 4}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fontWeight="700"
+                        fill="#FFFFFF"
+                      >
+                        {fmtDec(s.pct, 1)}%
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+
+              {/* Center Interactive Spotlight Hub */}
+              {spotlight && (
+                <g transform="translate(120, 120)">
+                  <SvgCenterSocialEmblem
+                    kind={centerEmblem}
+                    color={spotlight.color}
+                  />
+                  <text
+                    x={0}
+                    y={4}
+                    textAnchor="middle"
+                    fontSize="15"
+                    fontWeight="700"
+                    fill="#0F172A"
+                  >
+                    {fmtDec(spotlight.pct, 1)}%
+                  </text>
+                  <text
+                    x={0}
+                    y={19}
+                    textAnchor="middle"
+                    fontSize="8.8"
+                    fill="#64748B"
+                  >
+                    {shortCenterName}
+                  </text>
+                </g>
+              )}
+            </svg>
+          </div>
+
+          <div className="w-full min-w-0 divide-y divide-slate-100 border-t border-slate-100 pt-2">
+            {data.map((d, idx) => {
+              const isHovered = hoveredIdx === idx;
+              return (
+                <div
+                  key={d.name}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  className={`py-2 first:pt-1 last:pb-0 flex items-center justify-between gap-2 text-xs min-w-0 rounded px-1 -mx-1 transition-colors ${
+                    isHovered ? 'bg-slate-50' : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                    <span
+                      className="w-5 h-5 rounded inline-flex items-center justify-center shrink-0 text-white"
+                      style={{ backgroundColor: d.color }}
+                      aria-hidden="true"
+                    >
+                      {inferContentIcon(d.name, 'w-3 h-3')}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-slate-800 truncate" title={d.name}>
+                        {d.name}
+                      </div>
+                      <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden mt-1">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${Math.max(2, d.pct)}%`,
+                            backgroundColor: d.color,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5 shrink-0 font-mono-tabular">
+                    <span className="text-slate-500">
+                      {valueFormatter(d.value)} {unitLabel}
+                    </span>
+                    <span className="font-semibold text-slate-900 w-12 text-right">
+                      {fmtDec(d.pct, 1)}%
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="pt-2 flex items-center justify-between text-[11px] text-slate-500">
+              <span>Total</span>
+              <span className="font-mono-tabular font-semibold text-slate-900">
+                {totalLabel} (100%)
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const BreakdownPieCard: React.FC<{
+  title: string;
+  subtitle: string;
+  items: CategoryBreakdownItem[];
+  paletteOffset?: number;
+  pngFilename?: string;
+}> = ({
+  title,
+  subtitle,
+  items,
+  paletteOffset = 0,
+  pngFilename = 'brin-distribusi-pie.png',
+}) => {
+  const totalCount = items.reduce((a, b) => a + b.count, 0);
+  const data: PieSliceDatum[] = items.map((item, idx) => ({
+    name: item.name,
+    value: item.count,
+    pct: item.sharePct,
+    color: PIE_PALETTE[(idx + paletteOffset) % PIE_PALETTE.length],
+  }));
+
+  return (
+    <PercentagePieBlock
+      data={data}
+      title={title}
+      subtitle={subtitle}
+      totalLabel={`${fmtInt(totalCount)} konten`}
+      valueFormatter={fmtInt}
+      unitLabel="konten"
+      pngFilename={pngFilename}
+      ariaLabel={title}
+      centerEmblem="content"
+    />
+  );
+};
+
+// ---------------------------------------------------------------------------
+// 5. Analisis Respon Audiens (Total Respon AZ vs Kategori C & Kemasan D)
+//    — Social Interaction Donut + Virality Feed Table
+// ---------------------------------------------------------------------------
+
+export const AudienceResponsePanel: React.FC<{
+  byCategory: CategoryBreakdownItem[];
+  byHeuristic: CategoryBreakdownItem[];
+  topPosts: RawContentRow[];
+}> = ({ byCategory, byHeuristic, topPosts }) => {
+  const [metricMode, setMetricMode] = useState<'total' | 'avg'>('total');
+
+  const toPieData = (
+    arr: CategoryBreakdownItem[],
+    offset: number
+  ): { data: PieSliceDatum[]; totalLabel: string } => {
+    const sorted = [...arr].sort((a, b) =>
+      metricMode === 'avg' ? b.avgRespon - a.avgRespon : b.totalRespon - a.totalRespon
+    );
+    const sumMetric = sorted.reduce(
+      (acc, i) => acc + (metricMode === 'avg' ? i.avgRespon : i.totalRespon),
+      0
+    );
+    const data: PieSliceDatum[] = sorted.map((item, idx) => {
+      const value = metricMode === 'avg' ? item.avgRespon : item.totalRespon;
+      const pct =
+        metricMode === 'total'
+          ? item.responSharePct
+          : sumMetric > 0
+            ? (item.avgRespon / sumMetric) * 100
+            : 0;
+      return {
+        name: `${item.name} (${item.count})`,
+        value,
+        pct,
+        color: PIE_PALETTE[(idx + offset) % PIE_PALETTE.length],
+      };
+    });
+    const totalLabel =
+      metricMode === 'total'
+        ? `${fmtInt(sumMetric)} respon`
+        : `${fmtInt(sumMetric)} bobot rata-rata`;
+    return { data, totalLabel };
+  };
+
+  const catPie = useMemo(() => toPieData(byCategory, 1), [byCategory, metricMode]);
+  const heurPie = useMemo(() => toPieData(byHeuristic, 2), [byHeuristic, metricMode]);
+  const maxTopPostRespon = Math.max(1, topPosts[0]?.totalRespon || 1);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">
+            5. Analisis Respon Audiens (Total Respon Kolom AZ)
+          </h3>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+            <span>Gabungan sinyal interaksi audiens:</span>
+            <span className="inline-flex items-center gap-1 text-rose-600 font-medium">
+              <Heart className="w-3 h-3" /> Suka
+            </span>
+            <span className="inline-flex items-center gap-1 text-blue-600 font-medium">
+              <MessageCircle className="w-3 h-3" /> Komentar
+            </span>
+            <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+              <Share2 className="w-3 h-3" /> Bagikan
+            </span>
+            <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+              <Bookmark className="w-3 h-3" /> Simpan
+            </span>
+          </div>
+        </div>
+
+        <div
+          className="no-print flex items-center gap-1 p-0.5 bg-slate-100 rounded-md self-start sm:self-auto"
+          role="group"
+          aria-label="Mode metrik respon audiens"
+        >
+          <button
+            type="button"
+            onClick={() => setMetricMode('total')}
+            className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+              metricMode === 'total'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Proporsi Total Respon (%)
+          </button>
+          <button
+            type="button"
+            onClick={() => setMetricMode('avg')}
+            className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+              metricMode === 'avg'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Rata-rata Respon / Konten
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 xl:gap-8 xl:divide-x xl:divide-slate-100">
+        <PercentagePieBlock
+          data={catPie.data}
+          title="Respon Audiens per Kategori (Kolom C)"
+          subtitle={
+            metricMode === 'total'
+              ? 'Persentase pangsa Total Respon per kategori konten'
+              : 'Perbandingan bobot rata-rata respon per konten antar kategori'
+          }
+          totalLabel={catPie.totalLabel}
+          valueFormatter={fmtInt}
+          unitLabel={metricMode === 'avg' ? '/konten' : 'respon'}
+          pngFilename="brin-respon-kategori-pie.png"
+          ariaLabel="Pie chart persentase respon audiens per kategori"
+          centerEmblem="response"
+        />
+
+        <div className="pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8 min-w-0">
+          <PercentagePieBlock
+            data={heurPie.data}
+            title="Respon Audiens per Kemasan (Kolom D)"
+            subtitle={
+              metricMode === 'total'
+                ? 'Persentase pangsa Total Respon per elemen heuristik/kemasan'
+                : 'Perbandingan bobot rata-rata respon per konten antar kemasan'
+            }
+            totalLabel={heurPie.totalLabel}
+            valueFormatter={fmtInt}
+            unitLabel={metricMode === 'avg' ? '/konten' : 'respon'}
+            pngFilename="brin-respon-kemasan-pie.png"
+            ariaLabel="Pie chart persentase respon audiens per kemasan"
+            centerEmblem="response"
+          />
+        </div>
+      </div>
+
+      {/* Top 5 Konten Respon Tertinggi with Social Viral Meter */}
+      {topPosts.length > 0 && (
+        <div className="pt-4 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-2.5">
+            <Hand className="w-3.5 h-3.5 text-[#064CFA]" />
+            <span>5 Konten dengan Gelombang Respon Audiens Tertinggi</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500 text-left">
+                  <th className="py-2 pr-3 font-medium w-8">#</th>
+                  <th className="py-2 pr-3 font-medium">Tanggal</th>
+                  <th className="py-2 pr-3 font-medium">Judul / Topik</th>
+                  <th className="py-2 pr-3 font-medium">Kategori</th>
+                  <th className="py-2 pr-3 font-medium">Kemasan</th>
+                  <th className="py-2 text-right font-medium min-w-[140px]">Total Respon</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {topPosts.slice(0, 5).map((p, idx) => {
+                  const pctOfTop = Math.max(
+                    6,
+                    Math.round((p.totalRespon / maxTopPostRespon) * 100)
+                  );
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50">
+                      <td className="py-2 pr-3 font-mono-tabular font-semibold text-slate-400">
+                        {idx + 1}
+                      </td>
+                      <td className="py-2 pr-3 font-mono-tabular text-slate-500 whitespace-nowrap">
+                        {p.dateRaw}
+                      </td>
+                      <td className="py-2 pr-3 text-slate-900 font-medium max-w-md">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-slate-400 shrink-0">
+                            {inferContentIcon(p.heuristic || p.category, 'w-3.5 h-3.5')}
+                          </span>
+                          <span className="truncate">{p.topic}</span>
+                        </div>
+                      </td>
+                      <td className="py-2 pr-3 text-slate-600 whitespace-nowrap">
+                        {p.category}
+                      </td>
+                      <td className="py-2 pr-3 text-slate-600 whitespace-nowrap">
+                        {p.heuristic}
+                      </td>
+                      <td className="py-2 text-right font-mono-tabular whitespace-nowrap">
+                        <div className="inline-flex flex-col items-end gap-1 w-28">
+                          <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
+                            <Hand className="w-3 h-3 text-[#064CFA]" />
+                            {fmtInt(p.totalRespon)}
+                          </span>
+                          <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-[#064CFA] rounded-full"
+                              style={{ width: `${pctOfTop}%` }}
+                            />
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// 6. Rata-rata Engagement Rate per Kanal vs Batas Ideal (Speedometer Arc + Target Gauge)
+// ---------------------------------------------------------------------------
+
+const describeArc = (
+  cx: number,
+  cy: number,
+  r: number,
+  startDeg: number,
+  endDeg: number
+): string => {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const x1 = cx + r * Math.cos(rad(startDeg));
+  const y1 = cy + r * Math.sin(rad(startDeg));
+  const x2 = cx + r * Math.cos(rad(endDeg));
+  const y2 = cy + r * Math.sin(rad(endDeg));
+  const largeArc = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+  return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`;
+};
+
+export const EngagementRateGaugeGrid: React.FC<{
+  benchmarks: ChannelErBenchmark[];
+}> = ({ benchmarks }) => {
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">
+            6. Rata-rata Engagement Rate (ER) per Kanal vs Batas Ideal
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Speedometer pulse capaian rata-rata ER unggahan aktif terhadap zona ideal hijau masing-masing platform
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {benchmarks.map((b) => {
+          const maxScale = Math.max(
+            b.idealMax * 1.4,
+            b.avgEr !== null ? b.avgEr * 1.15 : b.idealMax * 1.4
+          );
+
+          // Map value [0..maxScale] -> angle [-180..0] degrees (left to right upper semicircle)
+          const valToDeg = (v: number) =>
+            -180 + Math.min(1, Math.max(0, v / maxScale)) * 180;
+
+          const idealStartDeg = valToDeg(b.idealMin);
+          const idealEndDeg = valToDeg(b.idealMax);
+          const avgDeg = b.avgEr !== null ? valToDeg(b.avgEr) : -180;
+          const medianDeg = b.medianEr !== null ? valToDeg(b.medianEr) : null;
+
+          const cx = 100;
+          const cy = 96;
+          const r = 72;
+          const needleLen = 58;
+          const avgRad = (avgDeg * Math.PI) / 180;
+          const nx = cx + needleLen * Math.cos(avgRad);
+          const ny = cy + needleLen * Math.sin(avgRad);
+
+          const tipX = cx + r * Math.cos(avgRad);
+          const tipY = cy + r * Math.sin(avgRad);
+
+          const statusTone =
+            b.status === 'Dalam Batas Ideal'
+              ? 'text-emerald-700'
+              : b.status === 'Di Atas Batas Ideal'
+                ? 'text-blue-700'
+                : b.status === 'Di Bawah Batas Ideal'
+                  ? 'text-amber-700'
+                  : 'text-slate-500';
+
+          return (
+            <div
+              key={b.key}
+              className="border border-slate-200 rounded-lg p-4 bg-white space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <SocialPlatformBadge channel={b.key} color={b.color} size="sm" />
+                  <div>
+                    <div
+                      className="text-sm font-semibold"
+                      style={{ color: SOCIAL_CHANNEL_BRANDS[b.key].textColor }}
+                    >
+                      {b.label}
+                    </div>
+                    <div className="text-xs text-slate-500 font-mono-tabular">
+                      Target Ideal: {b.idealLabel}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <div
+                    className={`inline-flex items-center gap-1 text-xs font-medium ${statusTone}`}
+                  >
+                    {b.status === 'Dalam Batas Ideal' ||
+                    b.status === 'Di Atas Batas Ideal' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    ) : b.status === 'Di Bawah Batas Ideal' ? (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    ) : null}
+                    <span>{b.status}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Semi-Circular Social Signal Speedometer Gauge */}
+              <div className="flex flex-col items-center">
+                <svg
+                  viewBox="0 0 200 112"
+                  className="w-56 h-auto select-none"
+                  role="img"
+                  aria-label={`Speedometer ER ${b.label}`}
+                >
+                  {b.key === 'ig' && (
+                    <defs>
+                      <linearGradient id="gauge-ig-grad" x1="0%" y1="100%" x2="100%" y2="0%">
+                        <stop offset="0%" stopColor="#F58529" />
+                        <stop offset="38%" stopColor="#E1306C" />
+                        <stop offset="68%" stopColor="#DD2A7B" />
+                        <stop offset="100%" stopColor="#8134AF" />
+                      </linearGradient>
+                    </defs>
+                  )}
+
+                  {/* Base track arc */}
+                  <path
+                    d={describeArc(cx, cy, r, -180, 0)}
+                    fill="none"
+                    stroke="#F1F5F9"
+                    strokeWidth={14}
+                    strokeLinecap="round"
+                  />
+
+                  {/* Ideal green zone arc */}
+                  <path
+                    d={describeArc(cx, cy, r, idealStartDeg, idealEndDeg)}
+                    fill="none"
+                    stroke="#A7F3D0"
+                    strokeWidth={14}
+                  />
+                  <path
+                    d={describeArc(cx, cy, r + 8, idealStartDeg, idealEndDeg)}
+                    fill="none"
+                    stroke="#10B981"
+                    strokeWidth={2}
+                  />
+
+                  {/* Median marker tick */}
+                  {medianDeg !== null && (() => {
+                    const mRad = (medianDeg * Math.PI) / 180;
+                    const x1 = cx + (r - 10) * Math.cos(mRad);
+                    const y1 = cy + (r - 10) * Math.sin(mRad);
+                    const x2 = cx + (r + 9) * Math.cos(mRad);
+                    const y2 = cy + (r + 9) * Math.sin(mRad);
+                    return (
+                      <line
+                        x1={x1}
+                        y1={y1}
+                        x2={x2}
+                        y2={y2}
+                        stroke="#64748B"
+                        strokeWidth={2}
+                      />
+                    );
+                  })()}
+
+                  {/* Needle + Beacon at Actual Avg ER */}
+                  {b.avgEr !== null && (
+                    <>
+                      <line
+                        x1={cx}
+                        y1={cy}
+                        x2={nx}
+                        y2={ny}
+                        stroke={b.key === 'ig' ? 'url(#gauge-ig-grad)' : b.color}
+                        strokeWidth={2.8}
+                        strokeLinecap="round"
+                      />
+                      <circle
+                        cx={tipX}
+                        cy={tipY}
+                        r={5}
+                        fill={
+                          b.key === 'ig'
+                            ? 'url(#gauge-ig-grad)'
+                            : b.key === 'tiktok'
+                              ? '#FFFFFF'
+                              : b.color
+                        }
+                        stroke={b.key === 'tiktok' ? '#000000' : '#FFFFFF'}
+                        strokeWidth={2}
+                      />
+                      <circle cx={cx} cy={cy} r={4.5} fill="#0F172A" />
+                    </>
+                  )}
+
+                  {/* Center Value Readout */}
+                  <text
+                    x={cx}
+                    y={cy - 14}
+                    textAnchor="middle"
+                    fontSize="18"
+                    fontWeight="700"
+                    fill="#0F172A"
+                  >
+                    {b.avgEr !== null ? `${fmtDec(b.avgEr, 2)}%` : '-'}
+                  </text>
+
+                  {/* Scale ends */}
+                  <text x={22} y={108} textAnchor="middle" fontSize="9.5" fill="#94A3B8">
+                    0%
+                  </text>
+                  <text x={178} y={108} textAnchor="middle" fontSize="9.5" fill="#94A3B8">
+                    {fmtDec(maxScale, 0)}%
+                  </text>
+                </svg>
+
+                <div className="text-[11px] text-slate-500 font-mono-tabular -mt-1">
+                  Zona hijau: {b.idealLabel} · Median:{' '}
+                  {b.medianEr !== null ? `${fmtDec(b.medianEr, 2)}%` : '-'}
+                </div>
+              </div>
+
+              <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <span className="font-mono-tabular">
+                  {b.validErCount} unggahan terukur
+                </span>
+                {b.excludedAnomalyCount > 0 && (
+                  <span className="text-amber-700">
+                    {b.excludedAnomalyCount} nilai anomali (&gt;1000%) dikecualikan
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// 7. Rata-rata Proporsi Sentimen (Sheet Sentimen) + Motif Reaksi Medsos
+// ---------------------------------------------------------------------------
+
+export const SentimentMonthlyPanel: React.FC<{
+  summary: SentimentSummaryResult;
+  availableMonths: Array<{ key: string; label: string }>;
+  selectedMonth: string;
+  onSelectMonth: (monthKey: string) => void;
+}> = ({ summary, availableMonths, selectedMonth, onSelectMonth }) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">
+            7. Proporsi Sentimen Komentar (Worksheet Sentimen)
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Ekspresi reaksi komentar Positif, Netral, dan Negatif lintas 4 kanal beserta tren momentum bulanan
+          </p>
+        </div>
+
+        <div className="no-print flex items-center gap-2 shrink-0">
+          <label
+            htmlFor="sentimen-month-select"
+            className="text-xs text-slate-600 whitespace-nowrap"
+          >
+            Pilih Bulan:
+          </label>
+          <select
+            id="sentimen-month-select"
+            value={selectedMonth}
+            onChange={(e) => onSelectMonth(e.target.value)}
+            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+          >
+            <option value="all">Semua Bulan (2026)</option>
+            {availableMonths.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* 3 Reaction Metric Cards with Social Emoji Motif */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs text-slate-500">Sentimen Positif</div>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="text-xl font-semibold text-emerald-700 font-mono-tabular">
+                  {fmtDec(summary.posPct, 1)}%
+                </span>
+                <span className="text-xs text-slate-500 font-mono-tabular">
+                  {fmtInt(summary.totalPos)} kom
+                </span>
+              </div>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
+              <Smile className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs text-slate-500">Sentimen Netral</div>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="text-xl font-semibold text-slate-700 font-mono-tabular">
+                  {fmtDec(summary.netPct, 1)}%
+                </span>
+                <span className="text-xs text-slate-500 font-mono-tabular">
+                  {fmtInt(summary.totalNet)} kom
+                </span>
+              </div>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
+              <Meh className="w-5 h-5" />
+            </div>
+          </div>
+
+          <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-xs text-slate-500">Sentimen Negatif</div>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="text-xl font-semibold text-red-700 font-mono-tabular">
+                  {fmtDec(summary.negPct, 1)}%
+                </span>
+                <span className="text-xs text-slate-500 font-mono-tabular">
+                  {fmtInt(summary.totalNeg)} kom
+                </span>
+              </div>
+            </div>
+            <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+              <Frown className="w-5 h-5" />
+            </div>
+          </div>
+        </div>
+
+        {/* Full stacked ratio bar with rounded reaction capsule look */}
+        {summary.totalComments > 0 && (
+          <div className="space-y-1.5">
+            <div className="w-full h-5 rounded-full overflow-hidden flex bg-slate-100 p-0.5 gap-0.5">
+              {summary.posPct > 0 && (
+                <div
+                  style={{ width: `${summary.posPct}%` }}
+                  className="bg-emerald-600 h-full rounded-l-full flex items-center justify-center text-[10px] font-semibold text-white"
+                  title={`Positif: ${fmtDec(summary.posPct, 1)}%`}
+                >
+                  {summary.posPct >= 14 ? `+${fmtDec(summary.posPct, 0)}%` : ''}
+                </div>
+              )}
+              {summary.netPct > 0 && (
+                <div
+                  style={{ width: `${summary.netPct}%` }}
+                  className="bg-slate-400 h-full flex items-center justify-center text-[10px] font-semibold text-white"
+                  title={`Netral: ${fmtDec(summary.netPct, 1)}%`}
+                >
+                  {summary.netPct >= 14 ? `${fmtDec(summary.netPct, 0)}%` : ''}
+                </div>
+              )}
+              {summary.negPct > 0 && (
+                <div
+                  style={{ width: `${summary.negPct}%` }}
+                  className="bg-red-600 h-full rounded-r-full flex items-center justify-center text-[10px] font-semibold text-white"
+                  title={`Negatif: ${fmtDec(summary.negPct, 1)}%`}
+                >
+                  {summary.negPct >= 14 ? `-${fmtDec(summary.negPct, 0)}%` : ''}
+                </div>
+              )}
+            </div>
+            <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2 font-mono-tabular">
+              <span>
+                Total {fmtInt(summary.totalComments)} sentimen dari {fmtInt(summary.postCount)} konten
+              </span>
+              <span>Positif · Netral · Negatif</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Breakdown per platform & monthly trend */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-3 border-t border-slate-100">
+        {/* Per Platform with brand badges */}
+        <div className="space-y-3">
+          <div className="text-xs font-semibold text-slate-700">
+            Rincian Sentimen per Kanal
+          </div>
+          <div className="space-y-3">
+            {summary.byChannel.map((ch) => {
+              const lower = ch.label.toLowerCase();
+              const chKey: SocialChannelKey = lower.includes('ig') || lower.includes('instagram')
+                ? 'ig'
+                : lower.includes('tik')
+                  ? 'tiktok'
+                  : lower.includes('fb') || lower.includes('face')
+                    ? 'fb'
+                    : 'x';
+              return (
+                <div key={ch.label} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <SocialPlatformBadge
+                        channel={chKey}
+                        color={channelColorMap[chKey]}
+                        size="sm"
+                      />
+                      <span
+                        className="font-semibold truncate"
+                        style={{ color: SOCIAL_CHANNEL_BRANDS[chKey].textColor }}
+                      >
+                        {ch.label}
+                      </span>
+                    </div>
+                    <span className="font-mono-tabular text-slate-600 shrink-0">
+                      <span className="text-emerald-700">+{fmtDec(ch.posPct, 1)}%</span>
+                      {' · '}
+                      <span>{fmtDec(ch.netPct, 1)}%</span>
+                      {' · '}
+                      <span className="text-red-700">-{fmtDec(ch.negPct, 1)}%</span>
+                      {' · '}
+                      <span className="text-slate-400">({fmtInt(ch.total)})</span>
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+                    <div style={{ width: `${ch.posPct}%` }} className="bg-emerald-600" />
+                    <div style={{ width: `${ch.netPct}%` }} className="bg-slate-400" />
+                    <div style={{ width: `${ch.negPct}%` }} className="bg-red-600" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Monthly stacked bar + Net Positivity Momentum curve */}
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-slate-700">
+              Tren Reaksi Sentimen per Bulan (Klik bulan untuk filter)
+            </span>
+            <CopyPngBtn
+              svgRef={svgRef}
+              title="Tren Proporsi Sentimen Bulanan BRIN"
+              subtitle="Persentase Positif, Netral, Negatif per bulan"
+              legendLabels={[
+                { label: 'Positif', color: '#059669' },
+                { label: 'Netral', color: '#94A3B8' },
+                { label: 'Negatif', color: '#DC2626' },
+              ]}
+              filename="brin-sentimen-bulanan.png"
+            />
+          </div>
+
+          {summary.monthlyTrend.length > 0 && (
+            <svg
+              ref={svgRef}
+              viewBox="0 0 460 178"
+              className="w-full h-auto select-none"
+              role="img"
+              aria-label="Grafik batang proporsi sentimen bulanan"
+            >
+              {summary.monthlyTrend.map((m, idx) => {
+                const count = summary.monthlyTrend.length;
+                const slotW = 420 / Math.max(1, count);
+                const barW = Math.min(24, slotW * 0.6);
+                const x = 22 + idx * slotW + (slotW - barW) / 2;
+                const chartH = 118;
+                const posH = (m.posPct / 100) * chartH;
+                const netH = (m.netPct / 100) * chartH;
+                const negH = (m.negPct / 100) * chartH;
+                const isSelected = selectedMonth === m.monthKey;
+
+                return (
+                  <g
+                    key={m.monthKey}
+                    onClick={() =>
+                      onSelectMonth(
+                        selectedMonth === m.monthKey ? 'all' : m.monthKey
+                      )
+                    }
+                    className="cursor-pointer"
+                  >
+                    {isSelected && (
+                      <rect
+                        x={x - 3}
+                        y={10}
+                        width={barW + 6}
+                        height={chartH + 4}
+                        fill="#F1F5F9"
+                        stroke="#0F172A"
+                        strokeWidth={1.2}
+                        rx={4}
+                      />
+                    )}
+                    {/* Negatif top, Netral middle, Positif bottom */}
+                    <rect
+                      x={x}
+                      y={12}
+                      width={barW}
+                      height={negH}
+                      rx={2}
+                      fill="#DC2626"
+                    />
+                    <rect
+                      x={x}
+                      y={12 + negH}
+                      width={barW}
+                      height={netH}
+                      fill="#94A3B8"
+                    />
+                    <rect
+                      x={x}
+                      y={12 + negH + netH}
+                      width={barW}
+                      height={posH}
+                      rx={2}
+                      fill="#059669"
+                    />
+                    {/* Smile indicator dot at top of positive boundary */}
+                    <circle
+                      cx={x + barW / 2}
+                      cy={12 + negH + netH}
+                      r={2.5}
+                      fill="#FFFFFF"
+                      stroke="#047857"
+                      strokeWidth={1.2}
+                    />
+                    <text
+                      x={x + barW / 2}
+                      y={152}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight={isSelected ? '700' : '400'}
+                      fill={isSelected ? '#0F172A' : '#64748B'}
+                    >
+                      {m.label}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Positivity Momentum Line connecting Positif boundary across months */}
+              {summary.monthlyTrend.length >= 2 && (
+                <path
+                  d={summary.monthlyTrend
+                    .map((m, idx) => {
+                      const count = summary.monthlyTrend.length;
+                      const slotW = 420 / Math.max(1, count);
+                      const barW = Math.min(24, slotW * 0.6);
+                      const cx = 22 + idx * slotW + slotW / 2;
+                      const chartH = 118;
+                      const posY = 12 + chartH - (m.posPct / 100) * chartH;
+                      return `${idx === 0 ? 'M' : 'L'} ${cx.toFixed(1)} ${posY.toFixed(1)}`;
+                    })
+                    .join(' ')}
+                  fill="none"
+                  stroke="#047857"
+                  strokeWidth={1.5}
+                  strokeDasharray="3 2"
+                  pointerEvents="none"
+                />
+              )}
+            </svg>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

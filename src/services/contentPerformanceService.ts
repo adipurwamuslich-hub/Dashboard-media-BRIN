@@ -1,0 +1,1315 @@
+import {
+  ChannelErBenchmark,
+  DimensiCommentEntry,
+  FollowerGranularity,
+  LightweightTone,
+  RawContentRow,
+  SentimenPostRow,
+  SocialChannelKey,
+} from '../types/monitoring';
+import {
+  fetchSheetValues,
+  fetchSpreadsheetMetadata,
+  parseCsvMatrix,
+} from './sheetsService';
+
+export const BUNDLED_BAHAN_RAW_URL =
+  '/assets/aistudio/Bahan_Dasbor_Medsos_BRIN_2026_8151665f';
+export const BUNDLED_SENTIMEN_URL =
+  '/assets/aistudio/Sentimen_Medsos_2026_f0418280';
+
+export const OFFICIAL_PERFORMA_SHEETS = {
+  bahan: {
+    id: '16TPa2iLXdLoCo6CL6LCn7Q_vwRPOXhvs1o_G7uZdKuQ',
+    url: 'https://docs.google.com/spreadsheets/d/16TPa2iLXdLoCo6CL6LCn7Q_vwRPOXhvs1o_G7uZdKuQ/edit',
+    title: 'Bahan Dasbor Medsos BRIN_2026',
+  },
+  sentimen: {
+    id: '1UMBiBTmO-_Ygi2fgo5q4x4_KxfdYpK1UuvcoAW_ro4c',
+    url: 'https://docs.google.com/spreadsheets/d/1UMBiBTmO-_Ygi2fgo5q4x4_KxfdYpK1UuvcoAW_ro4c/edit#gid=533533134',
+    title: 'Sentimen Medsos 2026 (Tab Dimensi)',
+  },
+};
+
+export interface SocialChannelBrandTheme {
+  key: SocialChannelKey;
+  label: string;
+  short: string;
+  tag: string;
+  color: string;
+  textColor: string;
+  cssFill: string;
+  cssGradientOrPattern: string;
+  isMonochromeBW?: boolean;
+  isGradient?: boolean;
+}
+
+export const SOCIAL_CHANNEL_BRANDS: Record<
+  SocialChannelKey,
+  SocialChannelBrandTheme
+> = {
+  ig: {
+    key: 'ig',
+    label: 'Instagram',
+    short: 'Instagram',
+    tag: 'IG',
+    color: '#DD2A7B',
+    textColor: '#C11B65',
+    cssFill:
+      'linear-gradient(135deg, #F58529 0%, #E1306C 35%, #DD2A7B 64%, #8134AF 100%)',
+    cssGradientOrPattern:
+      'linear-gradient(90deg, #F58529 0%, #E1306C 35%, #DD2A7B 64%, #8134AF 100%)',
+    isGradient: true,
+  },
+  tiktok: {
+    key: 'tiktok',
+    label: 'TikTok',
+    short: 'TikTok',
+    tag: 'TT',
+    color: '#27272A',
+    textColor: '#18181B',
+    cssFill: '#FFFFFF',
+    cssGradientOrPattern:
+      'linear-gradient(90deg, #18181B 0%, #3F3F46 70%, #52525B 100%)',
+    isMonochromeBW: true,
+  },
+  x: {
+    key: 'x',
+    label: 'X (Twitter)',
+    short: 'X (Twitter)',
+    tag: 'X',
+    color: '#000000',
+    textColor: '#000000',
+    cssFill: '#000000',
+    cssGradientOrPattern: '#000000',
+  },
+  fb: {
+    key: 'fb',
+    label: 'Facebook BRIN',
+    short: 'Facebook BRIN',
+    tag: 'FB',
+    color: '#1877F2',
+    textColor: '#1877F2',
+    cssFill: '#1877F2',
+    cssGradientOrPattern: '#1877F2',
+  },
+};
+
+const ID_MONTHS: Record<string, number> = {
+  jan: 1,
+  januari: 1,
+  feb: 2,
+  februari: 2,
+  mar: 3,
+  maret: 3,
+  apr: 4,
+  april: 4,
+  mei: 5,
+  may: 5,
+  jun: 6,
+  juni: 6,
+  jul: 7,
+  juli: 7,
+  agu: 8,
+  agt: 8,
+  agustus: 8,
+  aug: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  okt: 10,
+  oct: 10,
+  oktober: 10,
+  nov: 11,
+  november: 11,
+  des: 12,
+  dec: 12,
+  desember: 12,
+};
+
+const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+const FULL_MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+export const parseIndonesianDate = (
+  raw: string
+): { iso: string; monthKey: string; monthLabel: string; display: string } => {
+  const s = (raw || '').trim();
+  if (!s) {
+    return { iso: '', monthKey: '', monthLabel: 'Tidak diketahui', display: '-' };
+  }
+
+  // Match D-Mon-YYYY or D Mon YYYY (e.g. 1-Jan-2026, 29-Okt-2026)
+  const dmyText = s.match(/^(\d{1,2})[-/\s]+([A-Za-z]+)[-/\s]+(\d{2,4})$/);
+  if (dmyText) {
+    const day = Number(dmyText[1]);
+    const monKey = dmyText[2].toLowerCase();
+    const month = ID_MONTHS[monKey];
+    let year = Number(dmyText[3]);
+    if (year < 100) year += 2000;
+    if (month && day >= 1 && day <= 31) {
+      const iso = `${year}-${pad2(month)}-${pad2(day)}`;
+      return {
+        iso,
+        monthKey: `${year}-${pad2(month)}`,
+        monthLabel: `${FULL_MONTH_NAMES[month - 1]} ${year}`,
+        display: `${day} ${SHORT_MONTH_NAMES[month - 1]} ${year}`,
+      };
+    }
+  }
+
+  // Match YYYY-MM-DD
+  const isoMatch = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const iso = `${year}-${pad2(month)}-${pad2(day)}`;
+      return {
+        iso,
+        monthKey: `${year}-${pad2(month)}`,
+        monthLabel: `${FULL_MONTH_NAMES[month - 1]} ${year}`,
+        display: `${day} ${SHORT_MONTH_NAMES[month - 1]} ${year}`,
+      };
+    }
+  }
+
+  // Match DD/MM/YYYY or DD-MM-YYYY
+  const dmyNum = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})/);
+  if (dmyNum) {
+    const day = Number(dmyNum[1]);
+    const month = Number(dmyNum[2]);
+    let year = Number(dmyNum[3]);
+    if (year < 100) year += 2000;
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      const iso = `${year}-${pad2(month)}-${pad2(day)}`;
+      return {
+        iso,
+        monthKey: `${year}-${pad2(month)}`,
+        monthLabel: `${FULL_MONTH_NAMES[month - 1]} ${year}`,
+        display: `${day} ${SHORT_MONTH_NAMES[month - 1]} ${year}`,
+      };
+    }
+  }
+
+  return { iso: '', monthKey: '', monthLabel: 'Lainnya', display: s };
+};
+
+export const parseIdNumber = (raw: string | undefined): number | null => {
+  if (!raw) return null;
+  let s = raw.trim();
+  if (!s || s === '-' || s.startsWith('#')) return null;
+
+  const isPercent = s.endsWith('%');
+  if (isPercent) s = s.slice(0, -1).trim();
+
+  // Handle Indonesian thousands dots e.g. 732.218 or 1.690.292
+  if (s.includes(',') && s.includes('.')) {
+    s = s.replace(/\./g, '').replace(/,/g, '.');
+  } else if (s.includes(',')) {
+    s = s.replace(/,/g, '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+    s = s.replace(/\./g, '');
+  }
+
+  const num = Number(s);
+  return Number.isFinite(num) ? num : null;
+};
+
+const findHeaderIndex = (
+  headers: string[],
+  candidates: string[],
+  fallbackIndex: number
+): number => {
+  const normalized = headers.map((h) => h.trim().toLowerCase());
+  for (const cand of candidates) {
+    const idx = normalized.indexOf(cand.toLowerCase());
+    if (idx >= 0) return idx;
+  }
+  return fallbackIndex < headers.length ? fallbackIndex : -1;
+};
+
+export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
+  if (matrix.length < 2) return [];
+  const headers = matrix[0];
+
+  const colDate = findHeaderIndex(headers, ['Tanggal', 'Date'], 0);
+  const colTopic = findHeaderIndex(headers, ['Topik', 'Judul', 'Judul Konten'], 1);
+  const colCategory = findHeaderIndex(headers, ['Kategori', 'Category'], 2); // C
+  const colHeuristic = findHeaderIndex(
+    headers,
+    ['Elemen Heuristik', 'Kemasan', 'Heuristik'],
+    3
+  ); // D
+
+  const colIgPost = findHeaderIndex(headers, ['IG Post'], 4); // E
+  const colIgFol = findHeaderIndex(headers, ['IG Follower', 'IG Followers'], 5); // F
+  const colIgEr = findHeaderIndex(headers, ['IG ER'], 11); // L
+
+  const colTikPost = findHeaderIndex(headers, ['Tik Post', 'TikTok Post'], 14); // O
+  const colTikFol = findHeaderIndex(
+    headers,
+    ['Tik Follower', 'TikTok Follower', 'Tik Followers'],
+    15
+  ); // P
+  const colTikEr = findHeaderIndex(headers, ['Tik ER', 'TikTok ER'], 21); // V
+
+  const colXPost = findHeaderIndex(headers, ['X Post'], 24); // Y
+  const colXFol = findHeaderIndex(headers, ['X Follower', 'X Followers'], 25); // Z
+  const colXEr = findHeaderIndex(headers, ['X ER'], 31); // AF
+
+  const colFbPost = findHeaderIndex(headers, ['FB Post'], 34); // AI
+  const colFbFol = findHeaderIndex(headers, ['FB Follower', 'FB Followers'], 35); // AJ
+  const colFbEr = findHeaderIndex(headers, ['FB ER'], 41); // AP
+
+  const colTotalFol = findHeaderIndex(headers, ['Total Followers'], 44);
+  const colTotalPost = findHeaderIndex(headers, ['Total Post'], 45);
+  const colTotalViews = findHeaderIndex(headers, ['Total Views'], 46);
+  const colTotalRespon = findHeaderIndex(headers, ['Total Respon'], 51); // AZ
+  const colProduksi = findHeaderIndex(headers, ['Produksi'], 56);
+
+  const getCell = (row: string[], idx: number): string =>
+    idx >= 0 && idx < row.length ? row[idx] || '' : '';
+
+  const result: RawContentRow[] = [];
+
+  for (let i = 1; i < matrix.length; i++) {
+    const row = matrix[i];
+    const dateRaw = getCell(row, colDate).trim();
+    const topic = getCell(row, colTopic).trim();
+    const category = getCell(row, colCategory).trim() || 'Tidak Dikategorikan';
+    const heuristic = getCell(row, colHeuristic).trim() || 'Lainnya';
+
+    if (!dateRaw && !topic) continue;
+
+    const parsedDate = parseIndonesianDate(dateRaw);
+    const igPost = parseIdNumber(getCell(row, colIgPost)) ?? 0;
+    const tikPost = parseIdNumber(getCell(row, colTikPost)) ?? 0;
+    const xPost = parseIdNumber(getCell(row, colXPost)) ?? 0;
+    const fbPost = parseIdNumber(getCell(row, colFbPost)) ?? 0;
+
+    const igFollower = parseIdNumber(getCell(row, colIgFol));
+    const tikFollower = parseIdNumber(getCell(row, colTikFol));
+    const xFollower = parseIdNumber(getCell(row, colXFol));
+    const fbFollower = parseIdNumber(getCell(row, colFbFol));
+
+    const igEr = parseIdNumber(getCell(row, colIgEr));
+    const tikEr = parseIdNumber(getCell(row, colTikEr));
+    const xEr = parseIdNumber(getCell(row, colXEr));
+    const fbEr = parseIdNumber(getCell(row, colFbEr));
+
+    const totalRespon = parseIdNumber(getCell(row, colTotalRespon)) ?? 0;
+    const totalPost =
+      parseIdNumber(getCell(row, colTotalPost)) ??
+      igPost + tikPost + xPost + fbPost;
+
+    result.push({
+      id: `raw-${i}`,
+      rowIndex: i + 1,
+      dateRaw,
+      dateISO: parsedDate.iso,
+      monthKey: parsedDate.monthKey,
+      monthLabel: parsedDate.monthLabel,
+      topic: topic || '(Tanpa Judul)',
+      category,
+      heuristic,
+      igPost,
+      igFollower,
+      igEr,
+      tikPost,
+      tikFollower,
+      tikEr,
+      xPost,
+      xFollower,
+      xEr,
+      fbPost,
+      fbFollower,
+      fbEr,
+      totalFollowers: parseIdNumber(getCell(row, colTotalFol)),
+      totalPost,
+      totalViews: parseIdNumber(getCell(row, colTotalViews)) ?? 0,
+      totalRespon,
+      produksi: getCell(row, colProduksi).trim(),
+    });
+  }
+
+  return result;
+};
+
+export const parseSentimenMatrix = (matrix: string[][]): SentimenPostRow[] => {
+  if (matrix.length < 2) return [];
+  const headers = matrix[0];
+
+  const colDate = findHeaderIndex(headers, ['Tanggal', 'Date'], 0);
+  const colTitle = findHeaderIndex(headers, ['Judul', 'Topik', 'Konten'], 1);
+  const colNegIg = findHeaderIndex(headers, ['Negatif IG'], 2);
+  const colNetIg = findHeaderIndex(headers, ['Netral IG'], 3);
+  const colPosIg = findHeaderIndex(headers, ['Positif IG'], 4);
+  const colNegTik = findHeaderIndex(headers, ['Negatif Tik', 'Negatif TikTok'], 5);
+  const colNetTik = findHeaderIndex(headers, ['Netral Tik', 'Netral TikTok'], 6);
+  const colPosTik = findHeaderIndex(headers, ['Positif Tik', 'Positif TikTok'], 7);
+  const colNegX = findHeaderIndex(headers, ['Negatif X'], 8);
+  const colNetX = findHeaderIndex(headers, ['Netral X'], 9);
+  const colPosX = findHeaderIndex(headers, ['Positif X'], 10);
+  const colNegFb = findHeaderIndex(headers, ['Negatif FB'], 11);
+  const colNetFb = findHeaderIndex(headers, ['Netral FB'], 12);
+  const colPosFb = findHeaderIndex(headers, ['Positif FB'], 13);
+  const colTotalNeg = findHeaderIndex(headers, ['Total Negatif', 'Total Neg'], 14);
+  const colTotalNet = findHeaderIndex(headers, ['Total Netral', 'Total Net'], 15);
+  const colTotalPos = findHeaderIndex(headers, ['Total Pos', 'Total Positif'], 16);
+  const colTotalAll = findHeaderIndex(headers, ['Jumlah Sentimen', 'Total Sentimen'], 17);
+
+  const getNum = (row: string[], idx: number): number =>
+    idx >= 0 && idx < row.length ? parseIdNumber(row[idx]) ?? 0 : 0;
+
+  const out: SentimenPostRow[] = [];
+  for (let i = 1; i < matrix.length; i++) {
+    const row = matrix[i];
+    const dateRaw = (row[colDate] || '').trim();
+    const title = (row[colTitle] || '').trim();
+    if (!dateRaw && !title) continue;
+
+    const parsedDate = parseIndonesianDate(dateRaw);
+    const ig = {
+      neg: getNum(row, colNegIg),
+      net: getNum(row, colNetIg),
+      pos: getNum(row, colPosIg),
+    };
+    const tik = {
+      neg: getNum(row, colNegTik),
+      net: getNum(row, colNetTik),
+      pos: getNum(row, colPosTik),
+    };
+    const x = {
+      neg: getNum(row, colNegX),
+      net: getNum(row, colNetX),
+      pos: getNum(row, colPosX),
+    };
+    const fb = {
+      neg: getNum(row, colNegFb),
+      net: getNum(row, colNetFb),
+      pos: getNum(row, colPosFb),
+    };
+
+    const totalNeg =
+      colTotalNeg >= 0
+        ? getNum(row, colTotalNeg)
+        : ig.neg + tik.neg + x.neg + fb.neg;
+    const totalNet =
+      colTotalNet >= 0
+        ? getNum(row, colTotalNet)
+        : ig.net + tik.net + x.net + fb.net;
+    const totalPos =
+      colTotalPos >= 0
+        ? getNum(row, colTotalPos)
+        : ig.pos + tik.pos + x.pos + fb.pos;
+    const totalAll =
+      colTotalAll >= 0 ? getNum(row, colTotalAll) : totalNeg + totalNet + totalPos;
+
+    out.push({
+      id: `sent-${i}`,
+      rowIndex: i + 1,
+      dateRaw,
+      dateISO: parsedDate.iso,
+      monthKey: parsedDate.monthKey,
+      monthLabel: parsedDate.monthLabel,
+      title: title || '(Tanpa Judul)',
+      ig,
+      tik,
+      x,
+      fb,
+      totalNeg,
+      totalNet,
+      totalPos,
+      totalAll,
+    });
+  }
+
+  return out;
+};
+
+const normalizeSentimentLabel = (raw: string): LightweightTone => {
+  const s = (raw || '').trim().toLowerCase();
+  if (s.includes('pos')) return 'Positif';
+  if (s.includes('neg')) return 'Negatif';
+  return 'Netral';
+};
+
+const classifyCommentDimension = (
+  comment: string,
+  sentiment: LightweightTone
+): string => {
+  const lower = comment.toLowerCase();
+
+  if (
+    /\b(anggaran|dana|biaya|korupsi|pajak|gaji|tunjangan|dpr|polit|mulyono|jokowi|pemerintah|rezim|jabat|pejabat|birokrasi|pns|asn|p3k|pppk)\b/.test(
+      lower
+    )
+  ) {
+    return 'Tata Kelola, Kebijakan & Anggaran';
+  }
+  if (
+    /\b(hilirisasi|implementasi|manfaat|realisasi|nyata|aplikasi|lapangan|warga|masyarakat|petani|nelayan|umkm|industri|banjir|bencana|solusi)\b/.test(
+      lower
+    )
+  ) {
+    return 'Relevansi & Manfaat Nyata Riset';
+  }
+  if (
+    /\b(bangga|keren|mantap|hebat|luar biasa|salut|sukses|maju terus|semangat|terima kasih|makasih|informatif|edukatif|bermanfaat|bagus|top|clap|aamiin|amin|bravo)\b/.test(
+      lower
+    )
+  ) {
+    return 'Apresiasi & Kebanggaan Publik';
+  }
+  if (
+    /\b(info|informasi|penjelasan|daftar|pendaftaran|syarat|jadwal|magang|beasiswa|link|akses|kurang jelas|hoax|hoaks|bohong|fakta|sumber)\b/.test(
+      lower
+    )
+  ) {
+    return 'Kejelasan Informasi & Layanan';
+  }
+  if (
+    /\b(riset|peneliti|penelitian|inovasi|teknologi|sains|ilmu|satelit|nuklir|lab|laboratorium|alat|temuan|spesies)\b/.test(
+      lower
+    )
+  ) {
+    return 'Kualitas Riset & Kapabilitas Iptek';
+  }
+
+  return sentiment === 'Positif'
+    ? 'Dukungan & Respons Positif Umum'
+    : sentiment === 'Negatif'
+      ? 'Kritik & Skeptisisme Umum'
+      : 'Tanggapan Netral';
+};
+
+export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] => {
+  if (matrix.length < 2) return [];
+  const headers = matrix[0].map((h) => h.trim());
+  const norm = headers.map((h) => h.toLowerCase());
+
+  const findFlex = (patterns: string[]): number =>
+    norm.findIndex((h) => patterns.some((p) => h === p || h.includes(p)));
+
+  const colDate = findFlex(['tanggal', 'date', 'waktu', 'bulan']);
+  const colChannel = findFlex(['kanal', 'platform', 'channel', 'media', 'sosmed']);
+  const colTitle = findFlex(['judul', 'topik', 'konten', 'post', 'tema']);
+  const colDimension = findFlex(['dimensi', 'aspek', 'kategori', 'indikator']);
+  const colSentLabel = findFlex(['sentimen', 'sentiment', 'nada', 'label']);
+  const colComment = findFlex(['isi komentar', 'komentar', 'comment', 'ulasan', 'tanggapan']);
+  const colPosComment = findFlex(['komentar positif', 'positif', 'positive']);
+  const colNegComment = findFlex(['komentar negatif', 'negatif', 'negative']);
+
+  const entries: DimensiCommentEntry[] = [];
+  let seq = 1;
+
+  for (let i = 1; i < matrix.length; i++) {
+    const row = matrix[i];
+    const dateRaw = colDate >= 0 ? (row[colDate] || '').trim() : '';
+    const parsedDate = parseIndonesianDate(dateRaw);
+    const channel =
+      colChannel >= 0 && row[colChannel]?.trim()
+        ? row[colChannel].trim()
+        : 'All Platform';
+    const title = colTitle >= 0 ? (row[colTitle] || '').trim() : '';
+    const explicitDimension =
+      colDimension >= 0 && row[colDimension]?.trim()
+        ? row[colDimension].trim()
+        : '';
+
+    // Mode A: Separate Positive & Negative comment columns (e.g. "Komentar Negatif (All Platform)" & "Komentar Positif (All Platform)")
+    const hasSideBySide =
+      colPosComment >= 0 &&
+      colNegComment >= 0 &&
+      colPosComment !== colNegComment;
+
+    if (hasSideBySide) {
+      const posCell = (row[colPosComment] || '').trim();
+      const negCell = (row[colNegComment] || '').trim();
+
+      const splitLines = (cell: string): string[] =>
+        cell
+          .split(/\r?\n+/)
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0 && l !== '-');
+
+      for (const line of splitLines(posCell)) {
+        if (/^\d+$/.test(line)) continue;
+        entries.push({
+          id: `dim-${seq++}`,
+          dateRaw,
+          dateISO: parsedDate.iso,
+          monthKey: parsedDate.monthKey,
+          channel,
+          title,
+          dimension:
+            explicitDimension || classifyCommentDimension(line, 'Positif'),
+          sentiment: 'Positif',
+          comment: line,
+        });
+      }
+
+      for (const line of splitLines(negCell)) {
+        if (/^\d+$/.test(line)) continue;
+        entries.push({
+          id: `dim-${seq++}`,
+          dateRaw,
+          dateISO: parsedDate.iso,
+          monthKey: parsedDate.monthKey,
+          channel,
+          title,
+          dimension:
+            explicitDimension || classifyCommentDimension(line, 'Negatif'),
+          sentiment: 'Negatif',
+          comment: line,
+        });
+      }
+      continue;
+    }
+
+    // Mode B: Row-per-comment
+    const commentText =
+      colComment >= 0
+        ? (row[colComment] || '').trim()
+        : row.find((c) => c.trim().length > 15)?.trim() || '';
+    if (!commentText || commentText === '-') continue;
+
+    const sentimentRaw = colSentLabel >= 0 ? row[colSentLabel] || '' : '';
+    const sentiment = normalizeSentimentLabel(sentimentRaw);
+
+    entries.push({
+      id: `dim-${seq++}`,
+      dateRaw,
+      dateISO: parsedDate.iso,
+      monthKey: parsedDate.monthKey,
+      channel,
+      title,
+      dimension:
+        explicitDimension || classifyCommentDimension(commentText, sentiment),
+      sentiment,
+      comment: commentText,
+    });
+  }
+
+  return entries;
+};
+
+export const loadBundledPerformaData = async (): Promise<{
+  rawRows: RawContentRow[];
+  sentimenRows: SentimenPostRow[];
+}> => {
+  const [rawRes, sentRes] = await Promise.all([
+    fetch(BUNDLED_BAHAN_RAW_URL),
+    fetch(BUNDLED_SENTIMEN_URL),
+  ]);
+
+  const rawText = rawRes.ok ? await rawRes.text() : '';
+  const sentText = sentRes.ok ? await sentRes.text() : '';
+
+  return {
+    rawRows: rawText ? parseRawContentMatrix(parseCsvMatrix(rawText)) : [],
+    sentimenRows: sentText ? parseSentimenMatrix(parseCsvMatrix(sentText)) : [],
+  };
+};
+
+export const syncBahanSpreadsheet = async (
+  spreadsheetId: string
+): Promise<{
+  title: string;
+  rawTab: string;
+  sentimenTab: string | null;
+  rawRows: RawContentRow[];
+  sentimenRows: SentimenPostRow[] | null;
+}> => {
+  const meta = await fetchSpreadsheetMetadata(spreadsheetId);
+  const rawTab =
+    meta.tabs.find((t) => t.trim().toLowerCase() === 'raw') ||
+    meta.tabs.find((t) => t.toLowerCase().includes('raw')) ||
+    meta.tabs[0];
+  const sentimenTab =
+    meta.tabs.find((t) => t.trim().toLowerCase() === 'sentimen') ||
+    meta.tabs.find((t) => t.toLowerCase().includes('sentimen')) ||
+    null;
+
+  const rawValues = await fetchSheetValues(
+    spreadsheetId,
+    rawTab,
+    meta.tabGids[rawTab]
+  );
+  const rawRows = parseRawContentMatrix(rawValues);
+
+  let sentimenRows: SentimenPostRow[] | null = null;
+  if (sentimenTab) {
+    const sentValues = await fetchSheetValues(
+      spreadsheetId,
+      sentimenTab,
+      meta.tabGids[sentimenTab]
+    );
+    sentimenRows = parseSentimenMatrix(sentValues);
+  }
+
+  return {
+    title: meta.title,
+    rawTab,
+    sentimenTab,
+    rawRows,
+    sentimenRows,
+  };
+};
+
+export const syncDimensiSpreadsheet = async (
+  spreadsheetId: string
+): Promise<{
+  title: string;
+  dimensiTab: string;
+  entries: DimensiCommentEntry[];
+}> => {
+  const meta = await fetchSpreadsheetMetadata(spreadsheetId);
+  const dimensiTab =
+    meta.tabs.find((t) => t.trim().toLowerCase() === 'dimensi') ||
+    meta.tabs.find((t) => t.toLowerCase().includes('dimensi')) ||
+    meta.tabs[0];
+
+  const values = await fetchSheetValues(
+    spreadsheetId,
+    dimensiTab,
+    meta.tabGids[dimensiTab]
+  );
+
+  return {
+    title: meta.title,
+    dimensiTab,
+    entries: parseDimensiMatrix(values),
+  };
+};
+
+// ---------------------------------------------------------------------------
+// Analytical aggregations for Performa Konten (Items 1-8)
+// ---------------------------------------------------------------------------
+
+export interface ChannelUploadShare {
+  key: SocialChannelKey;
+  label: string;
+  posts: number;
+  pct: number;
+  color: string;
+}
+
+export const computeChannelPostShare = (
+  rows: RawContentRow[]
+): { items: ChannelUploadShare[]; totalPosts: number } => {
+  let ig = 0;
+  let tiktok = 0;
+  let x = 0;
+  let fb = 0;
+
+  for (const r of rows) {
+    ig += r.igPost;
+    tiktok += r.tikPost;
+    x += r.xPost;
+    fb += r.fbPost;
+  }
+
+  const totalPosts = ig + tiktok + x + fb;
+  const pct = (v: number) => (totalPosts > 0 ? (v / totalPosts) * 100 : 0);
+
+  return {
+    totalPosts,
+    items: [
+      { key: 'ig', label: 'Instagram', posts: ig, pct: pct(ig), color: SOCIAL_CHANNEL_BRANDS.ig.color },
+      { key: 'tiktok', label: 'TikTok', posts: tiktok, pct: pct(tiktok), color: SOCIAL_CHANNEL_BRANDS.tiktok.color },
+      { key: 'x', label: 'X (Twitter)', posts: x, pct: pct(x), color: SOCIAL_CHANNEL_BRANDS.x.color },
+      { key: 'fb', label: 'Facebook BRIN', posts: fb, pct: pct(fb), color: SOCIAL_CHANNEL_BRANDS.fb.color },
+    ],
+  };
+};
+
+export interface FollowerTrendPoint {
+  key: string;
+  label: string;
+  ig: number | null;
+  tiktok: number | null;
+  x: number | null;
+  fb: number | null;
+}
+
+const getIsoWeekKey = (isoDate: string): { key: string; label: string } => {
+  const d = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return { key: isoDate, label: isoDate };
+  const day = d.getDay();
+  const diffToMon = (day === 0 ? -6 : 1) - day;
+  const monday = new Date(d);
+  monday.setDate(d.getDate() + diffToMon);
+  const mIso = monday.toISOString().slice(0, 10);
+  const parsed = parseIndonesianDate(mIso);
+  return {
+    key: mIso,
+    label: `Mg ${parsed.display.replace(/\s+\d{4}$/, '')}`,
+  };
+};
+
+// Strictly NOT accumulated: takes the observed follower snapshot per date/week/month
+export const computeFollowerSeries = (
+  rows: RawContentRow[],
+  granularity: FollowerGranularity
+): FollowerTrendPoint[] => {
+  const sorted = [...rows]
+    .filter((r) => Boolean(r.dateISO))
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO) || a.rowIndex - b.rowIndex);
+
+  const buckets = new Map<string, FollowerTrendPoint>();
+
+  for (const r of sorted) {
+    let key = r.dateISO;
+    let label = r.dateRaw;
+
+    if (granularity === 'daily') {
+      const d = parseIndonesianDate(r.dateISO);
+      label = d.display.replace(/\s+\d{4}$/, '');
+    } else if (granularity === 'weekly') {
+      const wk = getIsoWeekKey(r.dateISO);
+      key = wk.key;
+      label = wk.label;
+    } else {
+      key = r.monthKey || r.dateISO.slice(0, 7);
+      const mIdx = Number(key.slice(5, 7)) - 1;
+      label =
+        mIdx >= 0 && mIdx < 12
+          ? `${SHORT_MONTH_NAMES[mIdx]} ${key.slice(0, 4)}`
+          : key;
+    }
+
+    const existing = buckets.get(key) || {
+      key,
+      label,
+      ig: null,
+      tiktok: null,
+      x: null,
+      fb: null,
+    };
+
+    // Overwrite with latest valid snapshot for that period (never accumulate)
+    if (r.igFollower !== null && r.igFollower > 0) existing.ig = r.igFollower;
+    if (r.tikFollower !== null && r.tikFollower > 0) existing.tiktok = r.tikFollower;
+    if (r.xFollower !== null && r.xFollower > 0) existing.x = r.xFollower;
+    if (r.fbFollower !== null && r.fbFollower > 0) existing.fb = r.fbFollower;
+
+    buckets.set(key, existing);
+  }
+
+  return Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+};
+
+export interface LatestFollowersSnapshot {
+  ig: number | null;
+  tiktok: number | null;
+  x: number | null;
+  fb: number | null;
+  total: number;
+  latestDateLabel: string;
+}
+
+/**
+ * Mengambil angka followers terbaru (non-kosong) masing-masing dari 4 kanal
+ * lalu menjumlahkan keempat kanal tersebut (bukan akumulasi antar tanggal).
+ */
+export const computeLatestFollowersSnapshot = (
+  rows: RawContentRow[]
+): LatestFollowersSnapshot => {
+  const sorted = [...rows].sort((a, b) => {
+    if (a.dateISO && b.dateISO && a.dateISO !== b.dateISO) {
+      return a.dateISO.localeCompare(b.dateISO);
+    }
+    return a.rowIndex - b.rowIndex;
+  });
+
+  let ig: number | null = null;
+  let tiktok: number | null = null;
+  let x: number | null = null;
+  let fb: number | null = null;
+  let latestDateISO = '';
+
+  for (const r of sorted) {
+    if (r.igFollower !== null && r.igFollower > 0) {
+      ig = r.igFollower;
+      if (r.dateISO && r.dateISO > latestDateISO) latestDateISO = r.dateISO;
+    }
+    if (r.tikFollower !== null && r.tikFollower > 0) {
+      tiktok = r.tikFollower;
+      if (r.dateISO && r.dateISO > latestDateISO) latestDateISO = r.dateISO;
+    }
+    if (r.xFollower !== null && r.xFollower > 0) {
+      x = r.xFollower;
+      if (r.dateISO && r.dateISO > latestDateISO) latestDateISO = r.dateISO;
+    }
+    if (r.fbFollower !== null && r.fbFollower > 0) {
+      fb = r.fbFollower;
+      if (r.dateISO && r.dateISO > latestDateISO) latestDateISO = r.dateISO;
+    }
+  }
+
+  return {
+    ig,
+    tiktok,
+    x,
+    fb,
+    total: (ig || 0) + (tiktok || 0) + (x || 0) + (fb || 0),
+    latestDateLabel: latestDateISO ? parseIndonesianDate(latestDateISO).display : '-',
+  };
+};
+
+export interface CategoryBreakdownItem {
+  name: string;
+  count: number;
+  sharePct: number;
+  totalRespon: number;
+  avgRespon: number;
+  responSharePct: number;
+}
+
+export const computeBreakdownStats = (
+  rows: RawContentRow[],
+  field: 'category' | 'heuristic'
+): CategoryBreakdownItem[] => {
+  const map = new Map<string, { count: number; totalRespon: number }>();
+  let grandTotalRespon = 0;
+
+  for (const r of rows) {
+    const key = r[field] || 'Lainnya';
+    const cur = map.get(key) || { count: 0, totalRespon: 0 };
+    cur.count += 1;
+    cur.totalRespon += r.totalRespon;
+    grandTotalRespon += r.totalRespon;
+    map.set(key, cur);
+  }
+
+  const totalRows = rows.length || 1;
+  return Array.from(map.entries())
+    .map(([name, val]) => ({
+      name,
+      count: val.count,
+      sharePct: (val.count / totalRows) * 100,
+      totalRespon: val.totalRespon,
+      avgRespon: val.count > 0 ? val.totalRespon / val.count : 0,
+      responSharePct:
+        grandTotalRespon > 0 ? (val.totalRespon / grandTotalRespon) * 100 : 0,
+    }))
+    .sort((a, b) => b.count - a.count);
+};
+
+export const computeErBenchmarks = (
+  rows: RawContentRow[]
+): ChannelErBenchmark[] => {
+  const configs: Array<{
+    key: SocialChannelKey;
+    label: string;
+    color: string;
+    idealMin: number;
+    idealMax: number;
+    idealLabel: string;
+    getPost: (r: RawContentRow) => number;
+    getEr: (r: RawContentRow) => number | null;
+  }> = [
+    {
+      key: 'ig',
+      label: 'Instagram',
+      color: SOCIAL_CHANNEL_BRANDS.ig.color,
+      idealMin: 1.5,
+      idealMax: 4.0,
+      idealLabel: '1,5% – 4,0%',
+      getPost: (r) => r.igPost,
+      getEr: (r) => r.igEr,
+    },
+    {
+      key: 'tiktok',
+      label: 'TikTok',
+      color: SOCIAL_CHANNEL_BRANDS.tiktok.color,
+      idealMin: 5.0,
+      idealMax: 15.0,
+      idealLabel: '5,0% – 15,0%',
+      getPost: (r) => r.tikPost,
+      getEr: (r) => r.tikEr,
+    },
+    {
+      key: 'x',
+      label: 'X (Twitter)',
+      color: SOCIAL_CHANNEL_BRANDS.x.color,
+      idealMin: 1.0,
+      idealMax: 2.5,
+      idealLabel: '1,0% – 2,5%',
+      getPost: (r) => r.xPost,
+      getEr: (r) => r.xEr,
+    },
+    {
+      key: 'fb',
+      label: 'Facebook BRIN',
+      color: SOCIAL_CHANNEL_BRANDS.fb.color,
+      idealMin: 0.5,
+      idealMax: 1.5,
+      idealLabel: '0,5% – 1,5%',
+      getPost: (r) => r.fbPost,
+      getEr: (r) => r.fbEr,
+    },
+  ];
+
+  return configs.map((cfg) => {
+    let postCount = 0;
+    const validVals: number[] = [];
+    let excludedAnomalyCount = 0;
+
+    for (const r of rows) {
+      const p = cfg.getPost(r);
+      if (p > 0) postCount += p;
+      const er = cfg.getEr(r);
+      if (p > 0 && er !== null) {
+        // Exclude extreme input anomalies > 1000% (e.g. 170000,00% Reach typo)
+        if (er > 1000) {
+          excludedAnomalyCount += 1;
+        } else {
+          validVals.push(er);
+        }
+      }
+    }
+
+    if (validVals.length === 0) {
+      return {
+        key: cfg.key,
+        label: cfg.label,
+        color: cfg.color,
+        idealMin: cfg.idealMin,
+        idealMax: cfg.idealMax,
+        idealLabel: cfg.idealLabel,
+        avgEr: null,
+        medianEr: null,
+        postCount,
+        validErCount: 0,
+        excludedAnomalyCount,
+        status: 'Belum Ada Data',
+      };
+    }
+
+    const sum = validVals.reduce((acc, v) => acc + v, 0);
+    const avgEr = sum / validVals.length;
+    const sorted = [...validVals].sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    const medianEr =
+      sorted.length % 2 === 0
+        ? (sorted[mid - 1] + sorted[mid]) / 2
+        : sorted[mid];
+
+    const status =
+      avgEr < cfg.idealMin
+        ? 'Di Bawah Batas Ideal'
+        : avgEr > cfg.idealMax
+          ? 'Di Atas Batas Ideal'
+          : 'Dalam Batas Ideal';
+
+    return {
+      key: cfg.key,
+      label: cfg.label,
+      color: cfg.color,
+      idealMin: cfg.idealMin,
+      idealMax: cfg.idealMax,
+      idealLabel: cfg.idealLabel,
+      avgEr,
+      medianEr,
+      postCount,
+      validErCount: validVals.length,
+      excludedAnomalyCount,
+      status,
+    };
+  });
+};
+
+export interface SentimentSummaryResult {
+  postCount: number;
+  totalComments: number;
+  totalPos: number;
+  totalNet: number;
+  totalNeg: number;
+  posPct: number;
+  netPct: number;
+  negPct: number;
+  byChannel: Array<{
+    label: string;
+    pos: number;
+    net: number;
+    neg: number;
+    total: number;
+    posPct: number;
+    netPct: number;
+    negPct: number;
+  }>;
+  monthlyTrend: Array<{
+    monthKey: string;
+    label: string;
+    pos: number;
+    net: number;
+    neg: number;
+    total: number;
+    posPct: number;
+    netPct: number;
+    negPct: number;
+  }>;
+}
+
+export const computeSentimentSummary = (
+  allRows: SentimenPostRow[],
+  selectedMonthKey: string
+): SentimentSummaryResult => {
+  const filtered =
+    selectedMonthKey === 'all'
+      ? allRows
+      : allRows.filter((r) => r.monthKey === selectedMonthKey);
+
+  let totalPos = 0;
+  let totalNet = 0;
+  let totalNeg = 0;
+
+  const chTotals = {
+    Instagram: { pos: 0, net: 0, neg: 0 },
+    TikTok: { pos: 0, net: 0, neg: 0 },
+    'X (Twitter)': { pos: 0, net: 0, neg: 0 },
+    'Facebook BRIN': { pos: 0, net: 0, neg: 0 },
+  };
+
+  for (const r of filtered) {
+    totalPos += r.totalPos;
+    totalNet += r.totalNet;
+    totalNeg += r.totalNeg;
+
+    chTotals.Instagram.pos += r.ig.pos;
+    chTotals.Instagram.net += r.ig.net;
+    chTotals.Instagram.neg += r.ig.neg;
+
+    chTotals.TikTok.pos += r.tik.pos;
+    chTotals.TikTok.net += r.tik.net;
+    chTotals.TikTok.neg += r.tik.neg;
+
+    chTotals['X (Twitter)'].pos += r.x.pos;
+    chTotals['X (Twitter)'].net += r.x.net;
+    chTotals['X (Twitter)'].neg += r.x.neg;
+
+    chTotals['Facebook BRIN'].pos += r.fb.pos;
+    chTotals['Facebook BRIN'].net += r.fb.net;
+    chTotals['Facebook BRIN'].neg += r.fb.neg;
+  }
+
+  const totalComments = totalPos + totalNet + totalNeg;
+  const pct = (v: number, denom: number) => (denom > 0 ? (v / denom) * 100 : 0);
+
+  const byChannel = Object.entries(chTotals).map(([label, c]) => {
+    const t = c.pos + c.net + c.neg;
+    return {
+      label,
+      pos: c.pos,
+      net: c.net,
+      neg: c.neg,
+      total: t,
+      posPct: pct(c.pos, t),
+      netPct: pct(c.net, t),
+      negPct: pct(c.neg, t),
+    };
+  });
+
+  // Always compute full monthly trend across allRows so user can compare months
+  const monthMap = new Map<
+    string,
+    { label: string; pos: number; net: number; neg: number }
+  >();
+  for (const r of allRows) {
+    if (!r.monthKey) continue;
+    const mIdx = Number(r.monthKey.slice(5, 7)) - 1;
+    const label =
+      mIdx >= 0 && mIdx < 12 ? SHORT_MONTH_NAMES[mIdx] : r.monthKey;
+    const cur = monthMap.get(r.monthKey) || { label, pos: 0, net: 0, neg: 0 };
+    cur.pos += r.totalPos;
+    cur.net += r.totalNet;
+    cur.neg += r.totalNeg;
+    monthMap.set(r.monthKey, cur);
+  }
+
+  const monthlyTrend = Array.from(monthMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([monthKey, m]) => {
+      const t = m.pos + m.net + m.neg;
+      return {
+        monthKey,
+        label: m.label,
+        pos: m.pos,
+        net: m.net,
+        neg: m.neg,
+        total: t,
+        posPct: pct(m.pos, t),
+        netPct: pct(m.net, t),
+        negPct: pct(m.neg, t),
+      };
+    });
+
+  return {
+    postCount: filtered.length,
+    totalComments,
+    totalPos,
+    totalNet,
+    totalNeg,
+    posPct: pct(totalPos, totalComments),
+    netPct: pct(totalNet, totalComments),
+    negPct: pct(totalNeg, totalComments),
+    byChannel,
+    monthlyTrend,
+  };
+};
+
+const COMMENT_STOPWORDS = new Set([
+  'yang',
+  'dan',
+  'di',
+  'ke',
+  'dari',
+  'untuk',
+  'ini',
+  'itu',
+  'ada',
+  'tidak',
+  'yg',
+  'nya',
+  'dengan',
+  'saya',
+  'kami',
+  'kita',
+  'bisa',
+  'juga',
+  'sudah',
+  'belum',
+  'akan',
+  'atau',
+  'kalau',
+  'karena',
+  'pada',
+  'lebih',
+  'sangat',
+  'masih',
+  'jadi',
+  'lagi',
+  'brin',
+  'aja',
+  'ga',
+  'gak',
+  'enggak',
+  'sama',
+  'apa',
+  'dalam',
+  'terima',
+  'kasih',
+]);
+
+export const analyzeDimensiEntries = (entries: DimensiCommentEntry[]) => {
+  const byDimensi = new Map<
+    string,
+    { pos: number; net: number; neg: number; total: number }
+  >();
+  const posWords = new Map<string, number>();
+  const negWords = new Map<string, number>();
+
+  let posCount = 0;
+  let netCount = 0;
+  let negCount = 0;
+
+  for (const e of entries) {
+    const dim = e.dimension || 'Umum';
+    const cur = byDimensi.get(dim) || { pos: 0, net: 0, neg: 0, total: 0 };
+    if (e.sentiment === 'Positif') {
+      cur.pos += 1;
+      posCount += 1;
+    } else if (e.sentiment === 'Negatif') {
+      cur.neg += 1;
+      negCount += 1;
+    } else {
+      cur.net += 1;
+      netCount += 1;
+    }
+    cur.total += 1;
+    byDimensi.set(dim, cur);
+
+    const words = e.comment
+      .toLowerCase()
+      .replace(/[^a-z0-9\s-]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length >= 4 && !COMMENT_STOPWORDS.has(w));
+    const targetMap =
+      e.sentiment === 'Positif'
+        ? posWords
+        : e.sentiment === 'Negatif'
+          ? negWords
+          : null;
+    if (targetMap) {
+      for (const w of words) {
+        targetMap.set(w, (targetMap.get(w) || 0) + 1);
+      }
+    }
+  }
+
+  const total = entries.length || 1;
+  const dimensionBreakdown = Array.from(byDimensi.entries())
+    .map(([dimension, val]) => ({
+      dimension,
+      ...val,
+      posPct: val.total > 0 ? (val.pos / val.total) * 100 : 0,
+      netPct: val.total > 0 ? (val.net / val.total) * 100 : 0,
+      negPct: val.total > 0 ? (val.neg / val.total) * 100 : 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  const topPositiveThemes = Array.from(posWords.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([word, count]) => ({ word, count }));
+
+  const topNegativeThemes = Array.from(negWords.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8)
+    .map(([word, count]) => ({ word, count }));
+
+  return {
+    total: entries.length,
+    posCount,
+    netCount,
+    negCount,
+    posPct: entries.length > 0 ? (posCount / total) * 100 : 0,
+    netPct: entries.length > 0 ? (netCount / total) * 100 : 0,
+    negPct: entries.length > 0 ? (negCount / total) * 100 : 0,
+    dimensionBreakdown,
+    topPositiveThemes,
+    topNegativeThemes,
+  };
+};

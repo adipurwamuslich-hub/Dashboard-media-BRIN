@@ -1,0 +1,240 @@
+export type ChannelType = 'medsos' | 'berita';
+
+export type LightweightTone = 'Positif' | 'Netral' | 'Negatif';
+
+export type SignalLevel = 'Aman' | 'Waspada' | 'Peringatan' | 'Belum Ada Data';
+
+export interface RapidMinerRuleResult {
+  id: string;
+  number: number;
+  title: string;
+  thresholdLabel: string;
+  observedLabel: string;
+  triggered: boolean;
+  severityLabel: string;
+}
+
+export interface DailySignalStatus {
+  level: SignalLevel;
+  total: number;
+  beritaTotal: number;
+  medsosTotal: number;
+  positiveNeutralCount: number;
+  negativeCount: number;
+  positiveNeutralPct: number;
+  negativePct: number;
+  sentimentLevel: SignalLevel;
+  rapidMinerTriggeredCount: number;
+  rapidMinerRules: RapidMinerRuleResult[];
+  ruleDescription: string;
+}
+
+export interface ColumnMapping {
+  crawledAt: string; // Tanggal crawling (Timestamp Tarik / Waktu Crawling)
+  publishedAt: string; // Tanggal berita/konten rilis (Tanggal Publikasi / Tanggal Terbit)
+  title: string; // Judul berita / Judul konten
+  source: string; // Sumber Media atau Platform single column
+  author: string; // Nama Akun / Penulis
+  url: string; // URL Konten / Link Asli Berita
+  fallbackUrl: string; // Link Berita (aggregator fallback)
+  // Optional boolean-flag platform columns (e.g., Instagram, TikTok, X, Facebook = "1")
+  platformFlags: string[];
+}
+
+export interface MediaItem {
+  id: string;
+  channel: ChannelType;
+  crawledAtRaw: string;
+  crawledDateISO: string; // YYYY-MM-DD
+  crawledDisplay: string;
+  publishedAtRaw: string;
+  publishedDateISO: string; // YYYY-MM-DD (resolved from relative time against crawledAt when needed)
+  publishedDisplay: string;
+  source: string; // Instagram | TikTok | X | Facebook | Nama Media Berita
+  author: string; // @handle or Nama Akun
+  title: string; // Judul berita atau Judul/cuplikan konten
+  url: string; // Primary URL (Link Asli Berita / URL Konten)
+  secondaryUrl: string; // Link Berita jika berbeda dari Link Asli Berita
+  isRelevantBrin: boolean; // False if detected as false-positive noise (e.g. Sergey Brin)
+  noiseReason: string;
+  topic: string; // Auto-classified lightweight topic cluster
+  tone: LightweightTone; // Lightweight keyword-based tone or manually verified tone
+  isToneVerified?: boolean; // True when manually overridden by user
+  overrideKey: string; // Stable key across daily sheet syncs
+  rawRowIndex: number;
+}
+
+export interface SheetSourceConfig {
+  channel: ChannelType;
+  rawInput: string;
+  spreadsheetId: string;
+  spreadsheetTitle: string;
+  sheetName: string;
+  availableTabs: string[];
+  tabGids?: Record<string, string>;
+  headers: string[];
+  mapping: ColumnMapping;
+  lastSyncedAt: string | null;
+  rowCount: number;
+  error: string | null;
+}
+
+export interface DailyBriefTopic {
+  topic: string;
+  count: number;
+  beritaCount: number;
+  medsosCount: number;
+  uniqueMediaCount: number;
+  uniqueBeritaMediaCount: number;
+}
+
+export interface DailyBrief {
+  dateISO: string;
+  dateDisplay: string;
+  totalAll: number;
+  totalRelevant: number;
+  totalNoise: number;
+  beritaCount: number;
+  medsosCount: number;
+  platformCounts: Record<string, number>;
+  topMedia: Array<{ name: string; count: number }>;
+  topSocialPlatforms: Array<{ name: string; count: number }>;
+  topSocialAccounts: Array<{ name: string; platform: string; count: number }>;
+  prominentIssue: {
+    topic: string;
+    count: number;
+    uniqueMediaCount: number;
+    description: string;
+  };
+  topTopics: DailyBriefTopic[];
+  topKeywords: Array<{ word: string; count: number }>;
+  toneCounts: { Positif: number; Netral: number; Negatif: number };
+  tonePercentages: { Positif: number; Netral: number; Negatif: number };
+  positiveSummary: {
+    berita: string;
+    medsos: string;
+    beritaCount: number;
+    medsosCount: number;
+  };
+  negativeSummary: {
+    berita: string;
+    medsos: string;
+    beritaCount: number;
+    medsosCount: number;
+  };
+  signal: DailySignalStatus;
+  highlightsBerita: MediaItem[];
+  highlightsMedsos: MediaItem[];
+  summarySentence: string;
+}
+
+export type SyncIntervalMinutes = 0 | 5 | 15 | 60;
+
+export type DateRangePreset = 'today' | '7d' | '14d' | '30d' | 'all';
+
+export type NavSection = 'overview' | 'medsos' | 'berita' | 'daily-analysis' | 'sources';
+
+export type TopMenuMode = 'performa' | 'eksternal';
+
+export type PerformaSubSection =
+  | 'ringkasan'
+  | 'proporsi-followers'
+  | 'kategori-respon'
+  | 'er-sentimen'
+  | 'sumber-performa';
+
+export type SocialChannelKey = 'ig' | 'tiktok' | 'x' | 'fb';
+
+export type FollowerGranularity = 'daily' | 'weekly' | 'monthly';
+
+export interface RawContentRow {
+  id: string;
+  rowIndex: number;
+  dateRaw: string;
+  dateISO: string;
+  monthKey: string; // YYYY-MM
+  monthLabel: string; // e.g. Jan 2026
+  topic: string;
+  category: string; // Col C
+  heuristic: string; // Col D
+  igPost: number; // Col E
+  igFollower: number | null; // Col F
+  igEr: number | null; // Col L
+  tikPost: number; // Col O
+  tikFollower: number | null; // Col P
+  tikEr: number | null; // Col V
+  xPost: number; // Col Y
+  xFollower: number | null; // Col Z
+  xEr: number | null; // Col AF
+  fbPost: number; // Col AI
+  fbFollower: number | null; // Col AJ
+  fbEr: number | null; // Col AP
+  totalFollowers: number | null;
+  totalPost: number;
+  totalViews: number;
+  totalRespon: number; // Col AZ
+  produksi: string;
+}
+
+export interface SentimenPostRow {
+  id: string;
+  rowIndex: number;
+  dateRaw: string;
+  dateISO: string;
+  monthKey: string; // YYYY-MM
+  monthLabel: string;
+  title: string;
+  ig: { neg: number; net: number; pos: number };
+  tik: { neg: number; net: number; pos: number };
+  x: { neg: number; net: number; pos: number };
+  fb: { neg: number; net: number; pos: number };
+  totalNeg: number;
+  totalNet: number;
+  totalPos: number;
+  totalAll: number;
+}
+
+export interface DimensiCommentEntry {
+  id: string;
+  dateRaw: string;
+  dateISO: string;
+  monthKey: string;
+  channel: string;
+  title: string;
+  dimension: string;
+  sentiment: LightweightTone;
+  comment: string;
+}
+
+export interface ChannelErBenchmark {
+  key: SocialChannelKey;
+  label: string;
+  color: string;
+  idealMin: number;
+  idealMax: number;
+  idealLabel: string;
+  avgEr: number | null;
+  medianEr: number | null;
+  postCount: number;
+  validErCount: number;
+  excludedAnomalyCount: number;
+  status: 'Dalam Batas Ideal' | 'Di Atas Batas Ideal' | 'Di Bawah Batas Ideal' | 'Belum Ada Data';
+}
+
+export interface PerformaSourceConfig {
+  bahanSheetUrl: string;
+  bahanSpreadsheetId: string;
+  bahanTitle: string;
+  rawTabName: string;
+  sentimenTabName: string;
+  sentimenSheetUrl: string;
+  sentimenSpreadsheetId: string;
+  sentimenTitle: string;
+  dimensiTabName: string;
+  lastSyncedAt: string | null;
+  error: string | null;
+  rawSourceLabel: string;
+  sentimenSourceLabel: string;
+  dimensiSourceLabel: string;
+}
+

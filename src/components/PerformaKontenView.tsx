@@ -1,0 +1,1214 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileSpreadsheet,
+  Heart,
+  Printer,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Smile,
+  Upload,
+  Users,
+} from 'lucide-react';
+import {
+  DimensiCommentEntry,
+  FollowerGranularity,
+  LightweightTone,
+  PerformaSourceConfig,
+  PerformaSubSection,
+  RawContentRow,
+  SentimenPostRow,
+} from '../types/monitoring';
+import {
+  SOCIAL_CHANNEL_BRANDS,
+  analyzeDimensiEntries,
+  computeBreakdownStats,
+  computeChannelPostShare,
+  computeErBenchmarks,
+  computeFollowerSeries,
+  computeLatestFollowersSnapshot,
+  computeSentimentSummary,
+} from '../services/contentPerformanceService';
+import {
+  AudienceResponsePanel,
+  BreakdownPieCard,
+  ChannelUploadPieChart,
+  EngagementRateGaugeGrid,
+  FollowerMultiLineChart,
+  SentimentMonthlyPanel,
+  SocialPlatformBadge,
+} from './PerformaCharts';
+
+interface PerformaKontenViewProps {
+  activeSubSection: PerformaSubSection;
+  onChangeSubSection: (sub: PerformaSubSection) => void;
+  rawRows: RawContentRow[];
+  sentimenRows: SentimenPostRow[];
+  dimensiEntries: DimensiCommentEntry[];
+  sourceConfig: PerformaSourceConfig;
+  isSyncing: boolean;
+  onConnectBahanSheet: (url: string) => Promise<void>;
+  onConnectDimensiSheet: (url: string) => Promise<void>;
+  onUploadCsv: (target: 'raw' | 'sentimen' | 'dimensi', file: File) => Promise<void>;
+  onResetToBundled: () => Promise<void>;
+  onSyncPerforma: () => Promise<void>;
+}
+
+const fmtInt = (n: number): string => Math.round(n).toLocaleString('id-ID');
+const fmtDec = (n: number, digits = 1): string =>
+  n.toFixed(digits).replace('.', ',');
+
+export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
+  activeSubSection,
+  onChangeSubSection,
+  rawRows,
+  sentimenRows,
+  dimensiEntries,
+  sourceConfig,
+  isSyncing,
+  onConnectBahanSheet,
+  onConnectDimensiSheet,
+  onUploadCsv,
+  onResetToBundled,
+  onSyncPerforma,
+}) => {
+  const [selectedMonth, setSelectedMonth] = useState<string>('all');
+  const [followerGranularity, setFollowerGranularity] =
+    useState<FollowerGranularity>('daily');
+
+  // Dimensi interactive filters
+  const [dimensiFilter, setDimensiFilter] = useState<string>('all');
+  const [dimensiSentimentFilter, setDimensiSentimentFilter] = useState<
+    'all' | LightweightTone
+  >('all');
+  const [dimensiSearch, setDimensiSearch] = useState<string>('');
+
+  // Data connector form state
+  const [bahanUrlInput, setBahanUrlInput] = useState<string>(
+    sourceConfig.bahanSheetUrl
+  );
+  const [dimensiUrlInput, setDimensiUrlInput] = useState<string>(
+    sourceConfig.sentimenSheetUrl
+  );
+  const [busyConnector, setBusyConnector] = useState<string | null>(null);
+
+  // Available months across Raw & Sentimen
+  const availableMonths = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const r of rawRows) {
+      if (r.monthKey && r.monthLabel) map.set(r.monthKey, r.monthLabel);
+    }
+    for (const s of sentimenRows) {
+      if (s.monthKey && s.monthLabel) map.set(s.monthKey, s.monthLabel);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, label]) => ({ key, label }));
+  }, [rawRows, sentimenRows]);
+
+  const selectedPeriodLabel = useMemo(() => {
+    if (selectedMonth === 'all') return 'Semua Bulan 2026';
+    return (
+      availableMonths.find((m) => m.key === selectedMonth)?.label ||
+      selectedMonth
+    );
+  }, [selectedMonth, availableMonths]);
+
+  const filteredRawRows = useMemo(
+    () =>
+      selectedMonth === 'all'
+        ? rawRows
+        : rawRows.filter((r) => r.monthKey === selectedMonth),
+    [rawRows, selectedMonth]
+  );
+
+  const uploadShare = useMemo(
+    () => computeChannelPostShare(filteredRawRows),
+    [filteredRawRows]
+  );
+
+  const followerSeries = useMemo(
+    () => computeFollowerSeries(filteredRawRows, followerGranularity),
+    [filteredRawRows, followerGranularity]
+  );
+
+  const categoryStats = useMemo(
+    () => computeBreakdownStats(filteredRawRows, 'category'),
+    [filteredRawRows]
+  );
+
+  const heuristicStats = useMemo(
+    () => computeBreakdownStats(filteredRawRows, 'heuristic'),
+    [filteredRawRows]
+  );
+
+  const topResponPosts = useMemo(
+    () =>
+      [...filteredRawRows]
+        .sort((a, b) => b.totalRespon - a.totalRespon)
+        .slice(0, 8),
+    [filteredRawRows]
+  );
+
+  const erBenchmarks = useMemo(
+    () => computeErBenchmarks(filteredRawRows),
+    [filteredRawRows]
+  );
+
+  const sentimentSummary = useMemo(
+    () => computeSentimentSummary(sentimenRows, selectedMonth),
+    [sentimenRows, selectedMonth]
+  );
+
+  const totalResponSum = useMemo(
+    () => filteredRawRows.reduce((acc, r) => acc + r.totalRespon, 0),
+    [filteredRawRows]
+  );
+
+  const { mostRespondedCategory, leastRespondedCategory } = useMemo(() => {
+    if (categoryStats.length === 0) {
+      return { mostRespondedCategory: null, leastRespondedCategory: null };
+    }
+    const sortedByAvgRespon = [...categoryStats].sort(
+      (a, b) => b.avgRespon - a.avgRespon
+    );
+    return {
+      mostRespondedCategory: sortedByAvgRespon[0],
+      leastRespondedCategory: sortedByAvgRespon[sortedByAvgRespon.length - 1],
+    };
+  }, [categoryStats]);
+
+  const latestFollowers = useMemo(
+    () => computeLatestFollowersSnapshot(filteredRawRows),
+    [filteredRawRows]
+  );
+
+  const topChannelUpload = useMemo(() => {
+    if (uploadShare.items.length === 0) return null;
+    return [...uploadShare.items].sort((a, b) => b.posts - a.posts)[0];
+  }, [uploadShare]);
+
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  // Dimensi analysis (respects selectedMonth filter)
+  const monthFilteredDimensiEntries = useMemo(
+    () =>
+      selectedMonth === 'all'
+        ? dimensiEntries
+        : dimensiEntries.filter((e) => e.monthKey === selectedMonth),
+    [dimensiEntries, selectedMonth]
+  );
+
+  const dimensiAnalysis = useMemo(
+    () => analyzeDimensiEntries(monthFilteredDimensiEntries),
+    [monthFilteredDimensiEntries]
+  );
+
+  const availableDimensions = useMemo(() => {
+    const s = new Set<string>();
+    for (const e of monthFilteredDimensiEntries) {
+      if (e.dimension) s.add(e.dimension);
+    }
+    return Array.from(s).sort();
+  }, [monthFilteredDimensiEntries]);
+
+  const filteredDimensiEntries = useMemo(() => {
+    const q = dimensiSearch.trim().toLowerCase();
+    return monthFilteredDimensiEntries.filter((e) => {
+      if (dimensiFilter !== 'all' && e.dimension !== dimensiFilter) return false;
+      if (
+        dimensiSentimentFilter !== 'all' &&
+        e.sentiment !== dimensiSentimentFilter
+      ) {
+        return false;
+      }
+      if (
+        q &&
+        !e.comment.toLowerCase().includes(q) &&
+        !e.dimension.toLowerCase().includes(q) &&
+        !e.title.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [
+    monthFilteredDimensiEntries,
+    dimensiFilter,
+    dimensiSentimentFilter,
+    dimensiSearch,
+  ]);
+
+  const handleUploadTrigger = async (
+    target: 'raw' | 'sentimen' | 'dimensi',
+    file: File | undefined
+  ) => {
+    if (!file) return;
+    setBusyConnector(`upload-${target}`);
+    try {
+      await onUploadCsv(target, file);
+    } finally {
+      setBusyConnector(null);
+    }
+  };
+
+  const renderDimensiSection = () => (
+    <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-slate-100 pb-4">
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">
+            8. Analisis Sentimen Dimensi (Sentimen Medsos 2026 — Worksheet Dimensi)
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Sumber khusus worksheet &ldquo;Dimensi&rdquo; ({selectedPeriodLabel}) · {fmtInt(monthFilteredDimensiEntries.length)} komentar positif &amp; negatif yang diperbarui manual
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onChangeSubSection('sumber-performa')}
+          className="no-print text-xs font-medium text-slate-700 border border-slate-200 px-3 py-1.5 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0 self-start"
+        >
+          Kelola Link / File Dimensi →
+        </button>
+      </div>
+
+      {dimensiEntries.length === 0 ? (
+        <div className="border border-dashed border-slate-300 rounded-lg p-5 bg-slate-50/70 space-y-4">
+          <div className="space-y-1">
+            <div className="text-sm font-semibold text-slate-900">
+              Worksheet &ldquo;Dimensi&rdquo; Belum Terhubung
+            </div>
+            <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
+              Hubungkan tautan Google Sheets <span className="font-medium">Sentimen Medsos 2026</span> (tab <span className="font-medium">Dimensi</span>) atau unggah file CSV tab Dimensi untuk menganalisis seluruh komentar positif dan negatif secara langsung.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Tempel Link Google Sheets &ldquo;Sentimen Medsos 2026&rdquo; (Tab Dimensi)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={dimensiUrlInput}
+                  onChange={(e) => setDimensiUrlInput(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
+                />
+                <button
+                  type="button"
+                  disabled={!dimensiUrlInput.trim() || busyConnector === 'dimensi-link'}
+                  onClick={async () => {
+                    setBusyConnector('dimensi-link');
+                    try {
+                      await onConnectDimensiSheet(dimensiUrlInput);
+                    } finally {
+                      setBusyConnector(null);
+                    }
+                  }}
+                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
+                >
+                  {busyConnector === 'dimensi-link' ? 'Memuat...' : 'Hubungkan'}
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <span className="block text-xs font-medium text-slate-700">
+                Atau Unggah Ekspor CSV Worksheet &ldquo;Dimensi&rdquo;
+              </span>
+              <label className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>
+                  {busyConnector === 'upload-dimensi'
+                    ? 'Memproses CSV...'
+                    : 'Pilih File CSV Tab Dimensi'}
+                </span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) =>
+                    void handleUploadTrigger('dimensi', e.target.files?.[0])
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* Summary counts */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="border border-slate-200 rounded-md p-3.5">
+              <div className="text-xs text-slate-500">
+                Komentar Positif dan Netral (Dimensi)
+              </div>
+              <div className="mt-1 flex items-baseline justify-between">
+                <span className="text-xl font-semibold text-emerald-700 font-mono-tabular">
+                  {fmtDec(dimensiAnalysis.posPct + dimensiAnalysis.netPct, 1)}%
+                </span>
+                <span className="text-xs text-slate-500 font-mono-tabular">
+                  {fmtInt(dimensiAnalysis.posCount + dimensiAnalysis.netCount)} komentar
+                </span>
+              </div>
+            </div>
+            <div className="border border-slate-200 rounded-md p-3.5">
+              <div className="text-xs text-slate-500">Total Komentar Dianalisis</div>
+              <div className="mt-1 flex items-baseline justify-between">
+                <span className="text-xl font-semibold text-slate-900 font-mono-tabular">
+                  {fmtInt(dimensiAnalysis.total)}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {selectedPeriodLabel}
+                </span>
+              </div>
+            </div>
+            <div className="border border-slate-200 rounded-md p-3.5">
+              <div className="text-xs text-slate-500">Komentar Negatif (Dimensi)</div>
+              <div className="mt-1 flex items-baseline justify-between">
+                <span className="text-xl font-semibold text-red-700 font-mono-tabular">
+                  {fmtDec(dimensiAnalysis.negPct, 1)}%
+                </span>
+                <span className="text-xs text-slate-500 font-mono-tabular">
+                  {fmtInt(dimensiAnalysis.negCount)} komentar
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Breakdown per Dimensi + Top Positive/Negative Themes */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="space-y-2.5">
+              <div className="text-xs font-semibold text-slate-700">
+                Proporsi Sentimen per Dimensi Isu
+              </div>
+              {dimensiAnalysis.dimensionBreakdown.map((d) => (
+                <div key={d.dimension} className="space-y-1">
+                  <div className="flex items-baseline justify-between text-xs gap-2">
+                    <span className="font-medium text-slate-800 truncate">
+                      {d.dimension}
+                    </span>
+                    <span className="font-mono-tabular text-slate-600 shrink-0">
+                      <span className="text-emerald-700">+{fmtInt(d.pos)}</span> /{' '}
+                      <span className="text-red-700">-{fmtInt(d.neg)}</span>
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 bg-slate-100 rounded-sm overflow-hidden flex">
+                    <div style={{ width: `${d.posPct}%` }} className="bg-emerald-600" />
+                    <div style={{ width: `${d.netPct}%` }} className="bg-slate-400" />
+                    <div style={{ width: `${d.negPct}%` }} className="bg-red-600" />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="border border-slate-200 rounded-md p-3.5 space-y-2">
+                <div className="text-xs font-semibold text-emerald-800">
+                  Kata Kunci Apresiasi (Positif)
+                </div>
+                {dimensiAnalysis.topPositiveThemes.length === 0 ? (
+                  <p className="text-xs text-slate-400">Belum ada komentar positif.</p>
+                ) : (
+                  <ul className="space-y-1 text-xs text-slate-700">
+                    {dimensiAnalysis.topPositiveThemes.map((t) => (
+                      <li key={t.word} className="flex justify-between">
+                        <span>{t.word}</span>
+                        <span className="font-mono-tabular text-slate-500">{t.count}x</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="border border-slate-200 rounded-md p-3.5 space-y-2">
+                <div className="text-xs font-semibold text-red-800">
+                  Kata Kunci Sorotan (Negatif)
+                </div>
+                {dimensiAnalysis.topNegativeThemes.length === 0 ? (
+                  <p className="text-xs text-slate-400">Belum ada komentar negatif.</p>
+                ) : (
+                  <ul className="space-y-1 text-xs text-slate-700">
+                    {dimensiAnalysis.topNegativeThemes.map((t) => (
+                      <li key={t.word} className="flex justify-between">
+                        <span>{t.word}</span>
+                        <span className="font-mono-tabular text-slate-500">{t.count}x</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Filterable Comment Table */}
+          <div className="space-y-3 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center gap-2 justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={dimensiFilter}
+                  onChange={(e) => setDimensiFilter(e.target.value)}
+                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
+                >
+                  <option value="all">Semua Dimensi</option>
+                  {availableDimensions.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={dimensiSentimentFilter}
+                  onChange={(e) =>
+                    setDimensiSentimentFilter(
+                      e.target.value as 'all' | LightweightTone
+                    )
+                  }
+                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
+                >
+                  <option value="all">Semua Sentimen</option>
+                  <option value="Positif">Positif</option>
+                  <option value="Negatif">Negatif</option>
+                </select>
+                <span className="text-xs text-slate-500 font-mono-tabular">
+                  {fmtInt(filteredDimensiEntries.length)} komentar cocok
+                </span>
+              </div>
+
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={dimensiSearch}
+                  onChange={(e) => setDimensiSearch(e.target.value)}
+                  placeholder="Cari komentar atau judul..."
+                  className="pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md w-60 focus:outline-none focus:border-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="overflow-x-auto max-h-96 overflow-y-auto border border-slate-200 rounded-md">
+              <table className="w-full text-xs">
+                <thead className="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-600 text-left">
+                  <tr>
+                    <th className="py-2 px-3 font-medium">Tanggal</th>
+                    <th className="py-2 px-3 font-medium">Judul Konten</th>
+                    <th className="py-2 px-3 font-medium">Dimensi</th>
+                    <th className="py-2 px-3 font-medium">Sentimen</th>
+                    <th className="py-2 px-3 font-medium">Komentar Audiens</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredDimensiEntries.slice(0, 120).map((e) => (
+                    <tr key={e.id} className="hover:bg-slate-50">
+                      <td className="py-2 px-3 font-mono-tabular text-slate-500 whitespace-nowrap">
+                        {e.dateRaw || '-'}
+                      </td>
+                      <td className="py-2 px-3 font-medium text-slate-800 max-w-[200px] truncate" title={e.title}>
+                        {e.title || '-'}
+                      </td>
+                      <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                        {e.dimension}
+                      </td>
+                      <td
+                        className={`py-2 px-3 font-medium whitespace-nowrap ${
+                          e.sentiment === 'Positif'
+                            ? 'text-emerald-700'
+                            : e.sentiment === 'Negatif'
+                              ? 'text-red-700'
+                              : 'text-slate-600'
+                        }`}
+                      >
+                        {e.sentiment}
+                      </td>
+                      <td className="py-2 px-3 text-slate-700 leading-relaxed min-w-[260px]">
+                        {e.comment}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  // SUB-VIEW: Sumber Data Performa Konten
+  if (activeSubSection === 'sumber-performa') {
+    return (
+      <div className="space-y-6">
+        <div className="bg-white border border-slate-200 rounded-lg p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-slate-900">
+              Sumber Data Performa Konten BRIN
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Saat ini data <span className="font-medium">Raw</span> dan{' '}
+              <span className="font-medium">Sentimen</span> otomatis dimuat dari file terlampir. Anda juga dapat menghubungkan link Google Sheets langsung (tab <span className="font-medium">Raw</span>, <span className="font-medium">Sentimen</span>, &amp; <span className="font-medium">Dimensi</span>) atau mengunggah CSV terbaru.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void onResetToBundled()}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Gunakan Data Terlampir</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void onSyncPerforma()}
+              disabled={isSyncing}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              <span>{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan Ulang'}</span>
+            </button>
+          </div>
+        </div>
+
+        {sourceConfig.error && (
+          <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{sourceConfig.error}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+          {/* Card 1: Bahan Dasbor Medsos BRIN_2026 (Raw + Sentimen) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  1. Bahan Dasbor Medsos BRIN_2026
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Membaca worksheet <span className="font-medium">Raw</span> (poin 1–6) dan <span className="font-medium">Sentimen</span> (poin 7)
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 shrink-0">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>{rawRows.length} baris Raw</span>
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Link Google Sheets Bahan Dasbor Medsos BRIN_2026
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={bahanUrlInput}
+                  onChange={(e) => setBahanUrlInput(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
+                />
+                <button
+                  type="button"
+                  disabled={!bahanUrlInput.trim() || busyConnector === 'bahan'}
+                  onClick={async () => {
+                    setBusyConnector('bahan');
+                    try {
+                      await onConnectBahanSheet(bahanUrlInput);
+                    } finally {
+                      setBusyConnector(null);
+                    }
+                  }}
+                  className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                >
+                  {busyConnector === 'bahan' ? 'Memuat...' : 'Hubungkan'}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 space-y-2 text-xs text-slate-600">
+              <div className="flex justify-between">
+                <span>Sumber aktif Raw:</span>
+                <span className="font-medium text-slate-900">{sourceConfig.rawSourceLabel}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Sumber aktif Sentimen:</span>
+                <span className="font-medium text-slate-900">
+                  {sourceConfig.sentimenSourceLabel} ({sentimenRows.length} baris)
+                </span>
+              </div>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Unggah CSV Raw</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) =>
+                    void handleUploadTrigger('raw', e.target.files?.[0])
+                  }
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Unggah CSV Sentimen</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) =>
+                    void handleUploadTrigger('sentimen', e.target.files?.[0])
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Card 2: Sentimen Medsos 2026 (Dimensi) */}
+          <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">
+                  2. Sentimen Medsos 2026 (Tab Dimensi)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Hanya membaca worksheet berlabel <span className="font-medium">Dimensi</span> untuk komentar positif &amp; negatif manual (poin 8)
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1 text-xs font-medium shrink-0 ${
+                  dimensiEntries.length > 0 ? 'text-emerald-700' : 'text-slate-400'
+                }`}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>
+                  {dimensiEntries.length > 0
+                    ? `${dimensiEntries.length} komentar`
+                    : 'Belum ada'}
+                </span>
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Link Google Sheets Sentimen Medsos 2026
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={dimensiUrlInput}
+                  onChange={(e) => setDimensiUrlInput(e.target.value)}
+                  placeholder="https://docs.google.com/spreadsheets/d/..."
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
+                />
+                <button
+                  type="button"
+                  disabled={!dimensiUrlInput.trim() || busyConnector === 'dimensi'}
+                  onClick={async () => {
+                    setBusyConnector('dimensi');
+                    try {
+                      await onConnectDimensiSheet(dimensiUrlInput);
+                    } finally {
+                      setBusyConnector(null);
+                    }
+                  }}
+                  className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                >
+                  {busyConnector === 'dimensi' ? 'Memuat...' : 'Hubungkan'}
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Pastikan akses Google Sheets diatur ke &ldquo;Anyone with the link can view&rdquo; dan terdapat tab bernama <span className="font-medium">Dimensi</span>.
+              </p>
+            </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600">
+                Sumber aktif: <strong className="text-slate-900">{sourceConfig.dimensiSourceLabel}</strong>
+              </span>
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer shrink-0">
+                <Upload className="w-3.5 h-3.5" />
+                <span>Unggah CSV Dimensi</span>
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={(e) =>
+                    void handleUploadTrigger('dimensi', e.target.files?.[0])
+                  }
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Top Month Filter & Source Context Strip */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-lg px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label
+            htmlFor="performa-month-filter"
+            className="text-xs font-medium text-slate-700 whitespace-nowrap"
+          >
+            Filter Periode:
+          </label>
+          <select
+            id="performa-month-filter"
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+          >
+            <option value="all">Semua Bulan 2026</option>
+            {availableMonths.map((m) => (
+              <option key={m.key} value={m.key}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-slate-500 font-mono-tabular">
+            · {fmtInt(filteredRawRows.length)} baris Raw · {selectedPeriodLabel}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onChangeSubSection('sumber-performa')}
+            className="text-xs font-medium text-slate-700 hover:text-slate-900 underline whitespace-nowrap mr-1"
+          >
+            Sumber: {sourceConfig.rawSourceLabel}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void onSyncPerforma()}
+            disabled={isSyncing}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            <span>{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+            title="Cetak dashboard atau simpan sebagai PDF"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            <span>Cetak / PDF</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 4-Column Dynamic Ringkasan Stack Cards */}
+      {activeSubSection === 'ringkasan' && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Card 1: Unggahan Tertinggi di Salah Satu Kanal (replaces Total Unggahan) */}
+          <button
+            type="button"
+            onClick={() => scrollToSection('sec-proporsi-kanal')}
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer group"
+            title="Klik untuk melihat grafik Proporsi Unggahan per Kanal"
+          >
+            <div
+              className="absolute top-0 left-0 right-0 h-[3px]"
+              style={{
+                background: topChannelUpload
+                  ? SOCIAL_CHANNEL_BRANDS[topChannelUpload.key].cssGradientOrPattern
+                  : '#0F172A',
+              }}
+            />
+            <div className="space-y-2 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">
+                  Unggahan Kanal Terbanyak
+                </span>
+                {topChannelUpload && (
+                  <SocialPlatformBadge
+                    channel={topChannelUpload.key}
+                    color={topChannelUpload.color}
+                    size="sm"
+                  />
+                )}
+              </div>
+
+              <div className="flex items-baseline gap-2">
+                <span className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 font-mono-tabular">
+                  {topChannelUpload ? fmtInt(topChannelUpload.posts) : '0'}
+                </span>
+                <span className="text-xs font-semibold text-slate-500">
+                  Unggahan
+                </span>
+              </div>
+
+              <div className="text-xs text-slate-600 truncate">
+                {topChannelUpload && topChannelUpload.posts > 0 ? (
+                  <>
+                    Terbanyak di{' '}
+                    <span
+                      className="font-semibold"
+                      style={{
+                        color: SOCIAL_CHANNEL_BRANDS[topChannelUpload.key].textColor,
+                      }}
+                    >
+                      {topChannelUpload.label}
+                    </span>{' '}
+                    <span className="font-mono-tabular text-slate-500">
+                      ({fmtDec(topChannelUpload.pct, 1)}%)
+                    </span>
+                  </>
+                ) : (
+                  'Belum ada unggahan pada periode ini'
+                )}
+              </div>
+            </div>
+
+            {/* Dynamic 4-channel comparison mini-bars */}
+            <div className="w-full pt-2 border-t border-slate-100 grid grid-cols-4 gap-1.5 items-end">
+              {uploadShare.items.map((ch) => {
+                const maxPosts = Math.max(1, topChannelUpload?.posts || 1);
+                const hPct = ch.posts > 0 ? Math.max(20, Math.round((ch.posts / maxPosts) * 100)) : 8;
+                const isWinner = topChannelUpload?.key === ch.key && ch.posts > 0;
+                const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+                return (
+                  <div key={ch.key} className="flex flex-col items-center gap-1">
+                    <div className="w-full h-5 bg-slate-100 rounded-xs flex items-end overflow-hidden">
+                      <div
+                        className="w-full rounded-t-xs transition-all duration-200"
+                        style={{
+                          height: `${hPct}%`,
+                          background: isWinner ? brand.cssGradientOrPattern : '#CBD5E1',
+                        }}
+                      />
+                    </div>
+                    <span
+                      className={`text-[10px] font-mono-tabular leading-none ${
+                        isWinner ? 'font-bold' : 'text-slate-400'
+                      }`}
+                      style={isWinner ? { color: brand.textColor } : undefined}
+                    >
+                      {brand.tag} {fmtInt(ch.posts)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </button>
+
+          {/* Card 2: Total Followers Terbaru (4 Kanal, Non-Akumulasi) */}
+          <button
+            type="button"
+            onClick={() => scrollToSection('sec-tren-followers')}
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200 cursor-pointer group"
+            title="Klik untuk melihat grafik Tren Followers 4 Kanal"
+          >
+            <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#064CFA]" />
+            <div className="space-y-2 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">
+                  Total Followers Terbaru (4 Kanal)
+                </span>
+                <span className="w-6 h-6 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
+                  <Users className="w-3.5 h-3.5" />
+                </span>
+              </div>
+
+              <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-[#064CFA] font-mono-tabular">
+                {fmtInt(latestFollowers.total)}
+              </div>
+
+              <div className="text-xs text-slate-600 truncate">
+                Posisi terakhir 4 kanal ({latestFollowers.latestDateLabel})
+              </div>
+            </div>
+
+            {/* Dynamic 4-channel proportional audience strip */}
+            {(() => {
+              const tot = Math.max(1, latestFollowers.total);
+              const segs = [
+                {
+                  brand: SOCIAL_CHANNEL_BRANDS.x,
+                  val: latestFollowers.x || 0,
+                },
+                {
+                  brand: SOCIAL_CHANNEL_BRANDS.ig,
+                  val: latestFollowers.ig || 0,
+                },
+                {
+                  brand: SOCIAL_CHANNEL_BRANDS.fb,
+                  val: latestFollowers.fb || 0,
+                },
+                {
+                  brand: SOCIAL_CHANNEL_BRANDS.tiktok,
+                  val: latestFollowers.tiktok || 0,
+                },
+              ];
+              return (
+                <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
+                  <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
+                    {segs.map((s) => (
+                      <div
+                        key={s.brand.key}
+                        style={{
+                          width: `${(s.val / tot) * 100}%`,
+                          background: s.brand.cssGradientOrPattern,
+                        }}
+                        title={`${s.brand.short}: ${fmtInt(s.val)}`}
+                      />
+                    ))}
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] font-semibold font-mono-tabular">
+                    {segs.map((s) => (
+                      <span
+                        key={s.brand.key}
+                        style={{ color: s.brand.textColor }}
+                      >
+                        {s.brand.tag} {fmtDec((s.val / tot) * 100, 0)}%
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+          </button>
+
+          {/* Card 3: Total Respon Audiens + Rata-rata Kategori Tertinggi/Terendah */}
+          <button
+            type="button"
+            onClick={() => scrollToSection('sec-respon-audiens')}
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-teal-200 cursor-pointer group"
+            title="Klik untuk melihat Analisis Respon Audiens"
+          >
+            <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#0D9488]" />
+            <div className="space-y-2 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">
+                  Total Respon Audiens (Kolom AZ)
+                </span>
+                <span className="w-6 h-6 rounded-md bg-[#0D9488] text-white inline-flex items-center justify-center shrink-0">
+                  <Heart className="w-3.5 h-3.5" />
+                </span>
+              </div>
+
+              <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-[#0D9488] font-mono-tabular">
+                {fmtInt(totalResponSum)}
+              </div>
+            </div>
+
+            {/* Dynamic high vs low category average response comparison */}
+            <div className="w-full pt-2 border-t border-slate-100 space-y-1.5 text-[11px]">
+              {(() => {
+                const topAvg = Math.max(1, mostRespondedCategory?.avgRespon || 1);
+                const lowAvg = leastRespondedCategory?.avgRespon || 0;
+                const lowPct = Math.max(8, Math.round((lowAvg / topAvg) * 100));
+                return (
+                  <>
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 truncate">
+                          Tertinggi:{' '}
+                          <span className="font-semibold text-slate-800">
+                            {mostRespondedCategory ? mostRespondedCategory.name : '-'}
+                          </span>
+                        </span>
+                        <span className="font-mono-tabular font-semibold text-[#0D9488] shrink-0">
+                          {mostRespondedCategory ? fmtInt(mostRespondedCategory.avgRespon) : '-'}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div className="h-full w-full bg-[#0D9488] rounded-full" />
+                      </div>
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 truncate">
+                          Terendah:{' '}
+                          <span className="font-semibold text-slate-700">
+                            {leastRespondedCategory ? leastRespondedCategory.name : '-'}
+                          </span>
+                        </span>
+                        <span className="font-mono-tabular font-medium text-slate-600 shrink-0">
+                          {leastRespondedCategory ? fmtInt(leastRespondedCategory.avgRespon) : '-'}
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-slate-400 rounded-full"
+                          style={{ width: `${lowPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </button>
+
+          {/* Card 4: Proporsi Sentimen Positif & Netral */}
+          <button
+            type="button"
+            onClick={() => scrollToSection('sec-sentimen-komentar')}
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group"
+            title="Klik untuk melihat Proporsi Sentimen Komentar"
+          >
+            <div className="absolute top-0 left-0 right-0 h-[3px] bg-emerald-600" />
+            <div className="space-y-2 w-full">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500">
+                  Sentimen Positif &amp; Netral
+                </span>
+                <span className="w-6 h-6 rounded-md bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                  <Smile className="w-3.5 h-3.5" />
+                </span>
+              </div>
+
+              <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-emerald-700 font-mono-tabular">
+                {fmtDec(sentimentSummary.posPct + sentimentSummary.netPct, 1)}%
+              </div>
+
+              <div className="text-xs text-slate-600 font-mono-tabular truncate">
+                {fmtInt(sentimentSummary.totalComments)} komentar · {selectedPeriodLabel}
+              </div>
+            </div>
+
+            {/* Dynamic tri-color sentiment spectrum bar */}
+            <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
+              <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
+                <div
+                  style={{ width: `${sentimentSummary.posPct}%` }}
+                  className="bg-emerald-600 h-full"
+                />
+                <div
+                  style={{ width: `${sentimentSummary.netPct}%` }}
+                  className="bg-slate-400 h-full"
+                />
+                <div
+                  style={{ width: `${sentimentSummary.negPct}%` }}
+                  className="bg-red-600 h-full"
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-mono-tabular">
+                <span className="text-emerald-700 font-semibold">
+                  +{fmtDec(sentimentSummary.posPct, 1)}%
+                </span>
+                <span className="text-slate-500">
+                  ={fmtDec(sentimentSummary.netPct, 1)}%
+                </span>
+                <span className="text-red-700 font-semibold">
+                  -{fmtDec(sentimentSummary.negPct, 1)}%
+                </span>
+              </div>
+            </div>
+          </button>
+        </div>
+      )}
+
+      {/* SECTION A: Items 1 & 2 (Proporsi Unggahan Pie + Tren Followers 4 Kanal) */}
+      {(activeSubSection === 'ringkasan' ||
+        activeSubSection === 'proporsi-followers') && (
+        <>
+          <div
+            id="sec-proporsi-kanal"
+            className="bg-white border border-slate-200 rounded-lg p-6 scroll-mt-4"
+          >
+            <ChannelUploadPieChart
+              items={uploadShare.items}
+              totalPosts={uploadShare.totalPosts}
+              periodLabel={selectedPeriodLabel}
+            />
+          </div>
+
+          <div
+            id="sec-tren-followers"
+            className="bg-white border border-slate-200 rounded-lg p-6 scroll-mt-4"
+          >
+            <FollowerMultiLineChart
+              series={followerSeries}
+              granularity={followerGranularity}
+              onChangeGranularity={setFollowerGranularity}
+            />
+          </div>
+        </>
+      )}
+
+      {/* SECTION B: Items 3, 4 & 5 (Kategori, Kemasan Heuristik, & Total Respon) */}
+      {(activeSubSection === 'ringkasan' ||
+        activeSubSection === 'kategori-respon') && (
+        <>
+          <div className="bg-white border border-slate-200 rounded-lg p-6 overflow-hidden">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 xl:gap-8 xl:divide-x xl:divide-slate-100">
+              <div className="min-w-0">
+                <BreakdownPieCard
+                  title="3. Produksi Konten per Kategori"
+                  subtitle="Kategorisasi judul konten (Raw kolom C)"
+                  items={categoryStats}
+                  paletteOffset={0}
+                  pngFilename="brin-produksi-kategori-pie.png"
+                />
+              </div>
+              <div className="min-w-0 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8">
+                <BreakdownPieCard
+                  title="4. Produksi Konten per Kemasan / Elemen Heuristik"
+                  subtitle="Elemen pengemasan konten (Raw kolom D)"
+                  items={heuristicStats}
+                  paletteOffset={2}
+                  pngFilename="brin-produksi-kemasan-pie.png"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div
+            id="sec-respon-audiens"
+            className="bg-white border border-slate-200 rounded-lg p-6 overflow-hidden scroll-mt-4"
+          >
+            <AudienceResponsePanel
+              byCategory={categoryStats}
+              byHeuristic={heuristicStats}
+              topPosts={topResponPosts}
+            />
+          </div>
+        </>
+      )}
+
+      {/* SECTION C: Items 6, 7 & 8 (ER Ideal Gauge, Sentimen Bulanan, & Dimensi) */}
+      {(activeSubSection === 'ringkasan' ||
+        activeSubSection === 'er-sentimen') && (
+        <>
+          <div className="bg-white border border-slate-200 rounded-lg p-6">
+            <EngagementRateGaugeGrid benchmarks={erBenchmarks} />
+          </div>
+
+          <div
+            id="sec-sentimen-komentar"
+            className="bg-white border border-slate-200 rounded-lg p-6 scroll-mt-4"
+          >
+            <SentimentMonthlyPanel
+              summary={sentimentSummary}
+              availableMonths={availableMonths}
+              selectedMonth={selectedMonth}
+              onSelectMonth={setSelectedMonth}
+            />
+          </div>
+
+          {renderDimensiSection()}
+        </>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,6 @@
+{
+  "name": "BRIN Media Monitoring",
+  "description": "Dashboard monitoring media sosial dan berita BRIN yang terhubung langsung dengan dua Google Sheets terpisah.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

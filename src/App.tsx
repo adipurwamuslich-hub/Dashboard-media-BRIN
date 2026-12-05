@@ -1,0 +1,2105 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BarChart3,
+  Check,
+  ChevronDown,
+  Copy,
+  Database,
+  FileText,
+  Gauge,
+  LayoutDashboard,
+  Layers,
+  Menu,
+  MessageSquareText,
+  Newspaper,
+  PieChart,
+  Printer,
+  Radar,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Smile,
+  X,
+} from 'lucide-react';
+import {
+  ChannelType,
+  ColumnMapping,
+  DateRangePreset,
+  DimensiCommentEntry,
+  LightweightTone,
+  MediaItem,
+  NavSection,
+  PerformaSourceConfig,
+  PerformaSubSection,
+  RawContentRow,
+  SentimenPostRow,
+  SheetSourceConfig,
+  SyncIntervalMinutes,
+  TopMenuMode,
+} from './types/monitoring';
+import {
+  autoDetectMapping,
+  emptyMapping,
+  evaluateDailySignal,
+  extractSpreadsheetGid,
+  extractSpreadsheetId,
+  fetchSheetValues,
+  fetchSpreadsheetMetadata,
+  generateDailyBriefs,
+  OFFICIAL_BRIN_SHEETS,
+  parseCsvMatrix,
+  parseRowsToMediaItems,
+  SheetsApiError,
+} from './services/sheetsService';
+import {
+  loadBundledPerformaData,
+  OFFICIAL_PERFORMA_SHEETS,
+  parseDimensiMatrix,
+  parseRawContentMatrix,
+  parseSentimenMatrix,
+  SOCIAL_CHANNEL_BRANDS,
+  syncBahanSpreadsheet,
+  syncDimensiSpreadsheet,
+} from './services/contentPerformanceService';
+import {
+  DailyTrendChart,
+  SourceLeaderboardChart,
+  ToneComparisonChart,
+} from './components/Charts';
+import { MediaDataTable } from './components/MediaDataTable';
+import { DailyAnalysisView } from './components/DailyAnalysisView';
+import { SheetsConfigView } from './components/SheetsConfigView';
+import { SocialPlatformBadge } from './components/PerformaCharts';
+import { SignalParameterCard } from './components/SignalParameterCard';
+import { PerformaKontenView } from './components/PerformaKontenView';
+import {
+  copyTextToClipboard,
+  formatDailyAnalysisCopyText,
+} from './utils/exportHelpers';
+
+const STORAGE_KEY = 'brin_media_monitoring_sheet_prefs_v1';
+const OVERRIDES_STORAGE_KEY = 'brin_media_tone_overrides_v1';
+const PERFORMA_STORAGE_KEY = 'brin_performa_konten_prefs_v1';
+
+const loadToneOverrides = (): Record<string, LightweightTone> => {
+  try {
+    const raw = localStorage.getItem(OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    const migrated: Record<string, LightweightTone> = {};
+    for (const [key, val] of Object.entries(parsed)) {
+      if (val === 'Perlu Perhatian' || val === 'Negatif') {
+        migrated[key] = 'Negatif';
+      } else if (val === 'Positif' || val === 'Netral') {
+        migrated[key] = val;
+      }
+    }
+    return migrated;
+  } catch {
+    return {};
+  }
+};
+
+const createEmptyConfig = (channel: ChannelType): SheetSourceConfig => ({
+  channel,
+  rawInput: '',
+  spreadsheetId: '',
+  spreadsheetTitle: '',
+  sheetName: '',
+  availableTabs: [],
+  tabGids: {},
+  headers: [],
+  mapping: emptyMapping(),
+  lastSyncedAt: null,
+  rowCount: 0,
+  error: null,
+});
+
+const createDefaultConfig = (channel: ChannelType): SheetSourceConfig => {
+  const official = OFFICIAL_BRIN_SHEETS[channel];
+  return {
+    channel,
+    rawInput: official.url,
+    spreadsheetId: official.id,
+    spreadsheetTitle: official.description,
+    sheetName: '',
+    availableTabs: [],
+    tabGids: {},
+    headers: [],
+    mapping: emptyMapping(),
+    lastSyncedAt: null,
+    rowCount: 0,
+    error: null,
+  };
+};
+
+interface PersistedPrefs {
+  medsos?: Partial<SheetSourceConfig>;
+  berita?: Partial<SheetSourceConfig>;
+  syncInterval?: SyncIntervalMinutes;
+}
+
+const loadPersistedPrefs = (): PersistedPrefs => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as PersistedPrefs;
+    // Auto-fix legacy typo ID for Medsos if previously saved
+    if (
+      parsed.medsos?.spreadsheetId ===
+      '1_aqQ-QIwWc3B2uidwHDlL6uQRoAthTY9bXWlgcePkq0i'
+    ) {
+      parsed.medsos.spreadsheetId = OFFICIAL_BRIN_SHEETS.medsos.id;
+      parsed.medsos.rawInput = OFFICIAL_BRIN_SHEETS.medsos.url;
+    }
+    return parsed;
+  } catch {
+    return {};
+  }
+};
+
+const savePersistedPrefs = (
+  medsos: SheetSourceConfig,
+  berita: SheetSourceConfig,
+  syncInterval: SyncIntervalMinutes
+) => {
+  try {
+    const payload: PersistedPrefs = {
+      medsos: {
+        rawInput: medsos.rawInput,
+        spreadsheetId: medsos.spreadsheetId,
+        spreadsheetTitle: medsos.spreadsheetTitle,
+        sheetName: medsos.sheetName,
+        availableTabs: medsos.availableTabs,
+        tabGids: medsos.tabGids,
+        headers: medsos.headers,
+        mapping: medsos.mapping,
+      },
+      berita: {
+        rawInput: berita.rawInput,
+        spreadsheetId: berita.spreadsheetId,
+        spreadsheetTitle: berita.spreadsheetTitle,
+        sheetName: berita.sheetName,
+        availableTabs: berita.availableTabs,
+        tabGids: berita.tabGids,
+        headers: berita.headers,
+        mapping: berita.mapping,
+      },
+      syncInterval,
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
+const formatSyncTimestamp = (): string => {
+  const now = new Date();
+  return now.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+const loadPerformaSourcePrefs = (): Partial<PerformaSourceConfig> => {
+  try {
+    const raw = localStorage.getItem(PERFORMA_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Partial<PerformaSourceConfig>) : {};
+  } catch {
+    return {};
+  }
+};
+
+export default function App() {
+  const initialPrefs = useMemo(() => loadPersistedPrefs(), []);
+  const initialPerformaPrefs = useMemo(() => loadPerformaSourcePrefs(), []);
+
+  const [menuMode, setMenuMode] = useState<TopMenuMode>('performa');
+  const [activeNav, setActiveNav] = useState<NavSection>('overview');
+  const [performaSub, setPerformaSub] = useState<PerformaSubSection>('ringkasan');
+  const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
+  const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
+
+  const [medsosConfig, setMedsosConfig] = useState<SheetSourceConfig>(() =>
+    initialPrefs.medsos
+      ? {
+          ...createEmptyConfig('medsos'),
+          ...initialPrefs.medsos,
+          channel: 'medsos',
+          error: null,
+        }
+      : createDefaultConfig('medsos')
+  );
+  const [beritaConfig, setBeritaConfig] = useState<SheetSourceConfig>(() =>
+    initialPrefs.berita
+      ? {
+          ...createEmptyConfig('berita'),
+          ...initialPrefs.berita,
+          channel: 'berita',
+          error: null,
+        }
+      : createDefaultConfig('berita')
+  );
+
+  const [medsosItems, setMedsosItems] = useState<MediaItem[]>([]);
+  const [beritaItems, setBeritaItems] = useState<MediaItem[]>([]);
+
+  const [rawValuesMap, setRawValuesMap] = useState<{
+    medsos: string[][];
+    berita: string[][];
+  }>({ medsos: [], berita: [] });
+
+  const [syncInterval, setSyncInterval] = useState<SyncIntervalMinutes>(
+    initialPrefs.syncInterval ?? 15
+  );
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [dateRange, setDateRange] = useState<DateRangePreset>('all');
+  const [hideNoise, setHideNoise] = useState<boolean>(true);
+  const [copiedOverviewBrief, setCopiedOverviewBrief] = useState<boolean>(false);
+  const [toneOverrides, setToneOverrides] = useState<
+    Record<string, LightweightTone>
+  >(() => loadToneOverrides());
+
+  // Performa Konten state (Bahan Dasbor Medsos BRIN_2026 & Sentimen Medsos 2026)
+  const [rawContentRows, setRawContentRows] = useState<RawContentRow[]>([]);
+  const [sentimenPostRows, setSentimenPostRows] = useState<SentimenPostRow[]>([]);
+  const [dimensiEntries, setDimensiEntries] = useState<DimensiCommentEntry[]>([]);
+  const [isPerformaSyncing, setIsPerformaSyncing] = useState<boolean>(false);
+  const [performaSourceConfig, setPerformaSourceConfig] =
+    useState<PerformaSourceConfig>(() => ({
+      bahanSheetUrl:
+        initialPerformaPrefs.bahanSheetUrl || OFFICIAL_PERFORMA_SHEETS.bahan.url,
+      bahanSpreadsheetId:
+        initialPerformaPrefs.bahanSpreadsheetId || OFFICIAL_PERFORMA_SHEETS.bahan.id,
+      bahanTitle:
+        initialPerformaPrefs.bahanTitle || OFFICIAL_PERFORMA_SHEETS.bahan.title,
+      rawTabName: initialPerformaPrefs.rawTabName || 'Raw',
+      sentimenTabName: initialPerformaPrefs.sentimenTabName || 'Sentimen',
+      sentimenSheetUrl:
+        initialPerformaPrefs.sentimenSheetUrl || OFFICIAL_PERFORMA_SHEETS.sentimen.url,
+      sentimenSpreadsheetId:
+        initialPerformaPrefs.sentimenSpreadsheetId ||
+        OFFICIAL_PERFORMA_SHEETS.sentimen.id,
+      sentimenTitle:
+        initialPerformaPrefs.sentimenTitle ||
+        OFFICIAL_PERFORMA_SHEETS.sentimen.title,
+      dimensiTabName: initialPerformaPrefs.dimensiTabName || 'Dimensi',
+      lastSyncedAt: null,
+      error: null,
+      rawSourceLabel: 'Google Sheet (Raw)',
+      sentimenSourceLabel: 'Google Sheet (Sentimen)',
+      dimensiSourceLabel: 'Google Sheet (Dimensi)',
+    }));
+
+  const medsosConfigRef = useRef(medsosConfig);
+  const beritaConfigRef = useRef(beritaConfig);
+  medsosConfigRef.current = medsosConfig;
+  beritaConfigRef.current = beritaConfig;
+
+  useEffect(() => {
+    savePersistedPrefs(medsosConfig, beritaConfig, syncInterval);
+  }, [medsosConfig, beritaConfig, syncInterval]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(toneOverrides));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [toneOverrides]);
+
+  const setChannelConfig = useCallback(
+    (
+      channel: ChannelType,
+      updater: (prev: SheetSourceConfig) => SheetSourceConfig
+    ) => {
+      if (channel === 'medsos') {
+        setMedsosConfig(updater);
+      } else {
+        setBeritaConfig(updater);
+      }
+    },
+    []
+  );
+
+  const setChannelItems = useCallback(
+    (channel: ChannelType, items: MediaItem[], values: string[][]) => {
+      if (channel === 'medsos') {
+        setMedsosItems(items);
+        setRawValuesMap((prev) => ({ ...prev, medsos: values }));
+      } else {
+        setBeritaItems(items);
+        setRawValuesMap((prev) => ({ ...prev, berita: values }));
+      }
+    },
+    []
+  );
+
+  const syncSingleSheet = useCallback(
+    async (config: SheetSourceConfig): Promise<void> => {
+      if (!config.spreadsheetId) return;
+
+      try {
+        let sheetTitle = config.sheetName;
+        let spreadsheetTitle = config.spreadsheetTitle;
+        let availableTabs = config.availableTabs;
+        let tabGids = config.tabGids || {};
+
+        if (!sheetTitle || availableTabs.length === 0) {
+          const preferredGid = extractSpreadsheetGid(config.rawInput) || undefined;
+          const meta = await fetchSpreadsheetMetadata(
+            config.spreadsheetId,
+            preferredGid
+          );
+          spreadsheetTitle = meta.title;
+          availableTabs = meta.tabs;
+          tabGids = meta.tabGids;
+          if (!sheetTitle || !availableTabs.includes(sheetTitle)) {
+            if (preferredGid) {
+              const matchedByGid = Object.entries(tabGids).find(
+                ([, g]) => g === preferredGid
+              )?.[0];
+              sheetTitle = matchedByGid || availableTabs[0];
+            } else {
+              sheetTitle = availableTabs[0];
+            }
+          }
+        }
+
+        const gid = tabGids[sheetTitle] || extractSpreadsheetGid(config.rawInput) || undefined;
+        const values = await fetchSheetValues(
+          config.spreadsheetId,
+          sheetTitle,
+          gid
+        );
+        const headers =
+          values.length > 0
+            ? values[0].map((h) => String(h || '').trim()).filter(Boolean)
+            : [];
+
+        const hasValidMapping =
+          config.mapping.title ||
+          config.mapping.crawledAt ||
+          config.mapping.publishedAt;
+
+        const mapping = hasValidMapping
+          ? config.mapping
+          : autoDetectMapping(headers, config.channel);
+
+        const parsed = parseRowsToMediaItems(values, config.channel, mapping);
+        setChannelItems(config.channel, parsed, values);
+
+        setChannelConfig(config.channel, (prev) => ({
+          ...prev,
+          spreadsheetTitle,
+          sheetName: sheetTitle,
+          availableTabs,
+          tabGids,
+          headers,
+          mapping,
+          lastSyncedAt: formatSyncTimestamp(),
+          rowCount: parsed.length,
+          error: null,
+        }));
+      } catch (err) {
+        const message =
+          err instanceof SheetsApiError || err instanceof Error
+            ? err.message
+            : 'Gagal membaca Google Sheet.';
+        setChannelConfig(config.channel, (prev) => ({
+          ...prev,
+          error: message,
+        }));
+      }
+    },
+    [setChannelConfig, setChannelItems]
+  );
+
+  const syncAllSheets = useCallback(async () => {
+    const mCfg = medsosConfigRef.current;
+    const bCfg = beritaConfigRef.current;
+    if (!mCfg.spreadsheetId && !bCfg.spreadsheetId) return;
+
+    setIsSyncing(true);
+    try {
+      await Promise.all([
+        mCfg.spreadsheetId ? syncSingleSheet(mCfg) : Promise.resolve(),
+        bCfg.spreadsheetId ? syncSingleSheet(bCfg) : Promise.resolve(),
+      ]);
+    } finally {
+      setIsSyncing(false);
+    }
+  }, [syncSingleSheet]);
+
+  // Initial automatic sync on mount (no Google Sign-In required)
+  useEffect(() => {
+    void syncAllSheets();
+  }, [syncAllSheets]);
+
+  // Persist Performa Konten Google Sheet URLs
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        PERFORMA_STORAGE_KEY,
+        JSON.stringify({
+          bahanSheetUrl: performaSourceConfig.bahanSheetUrl,
+          bahanSpreadsheetId: performaSourceConfig.bahanSpreadsheetId,
+          bahanTitle: performaSourceConfig.bahanTitle,
+          rawTabName: performaSourceConfig.rawTabName,
+          sentimenTabName: performaSourceConfig.sentimenTabName,
+          sentimenSheetUrl: performaSourceConfig.sentimenSheetUrl,
+          sentimenSpreadsheetId: performaSourceConfig.sentimenSpreadsheetId,
+          sentimenTitle: performaSourceConfig.sentimenTitle,
+          dimensiTabName: performaSourceConfig.dimensiTabName,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [performaSourceConfig]);
+
+  // Load bundled Performa Konten CSVs and optionally sync connected Google Sheets
+  const syncPerformaSources = useCallback(async () => {
+    setIsPerformaSyncing(true);
+    try {
+      const bundled = await loadBundledPerformaData();
+      let nextRaw = bundled.rawRows;
+      let nextSentimen = bundled.sentimenRows;
+      let nextDimensi: DimensiCommentEntry[] | null = null;
+
+      let rawLabel = 'Lampiran Bahan_Dasbor_Medsos_BRIN_2026 (Raw)';
+      let sentLabel = 'Lampiran Sentimen_Medsos_2026 (Sentimen)';
+      let dimLabel = 'Belum terhubung (tab Dimensi)';
+      let errMsg: string | null = null;
+
+      if (performaSourceConfig.bahanSpreadsheetId) {
+        try {
+          const synced = await syncBahanSpreadsheet(
+            performaSourceConfig.bahanSpreadsheetId
+          );
+          if (synced.rawRows.length > 0) {
+            nextRaw = synced.rawRows;
+            rawLabel = `Google Sheet (${synced.rawTab})`;
+          }
+          if (synced.sentimenRows && synced.sentimenRows.length > 0) {
+            nextSentimen = synced.sentimenRows;
+            sentLabel = `Google Sheet (${synced.sentimenTab})`;
+          }
+        } catch (err) {
+          errMsg =
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyinkronkan Bahan Dasbor Medsos BRIN_2026.';
+        }
+      }
+
+      if (performaSourceConfig.sentimenSpreadsheetId) {
+        try {
+          const syncedDim = await syncDimensiSpreadsheet(
+            performaSourceConfig.sentimenSpreadsheetId
+          );
+          nextDimensi = syncedDim.entries;
+          dimLabel = `Google Sheet (${syncedDim.dimensiTab})`;
+        } catch (err) {
+          errMsg =
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyinkronkan tab Dimensi Sentimen Medsos 2026.';
+        }
+      }
+
+      setRawContentRows(nextRaw);
+      setSentimenPostRows(nextSentimen);
+      if (nextDimensi !== null) {
+        setDimensiEntries(nextDimensi);
+      }
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        rawSourceLabel: rawLabel,
+        sentimenSourceLabel: sentLabel,
+        dimensiSourceLabel:
+          nextDimensi !== null ? dimLabel : prev.dimensiSourceLabel,
+        lastSyncedAt: formatSyncTimestamp(),
+        error: errMsg,
+      }));
+    } finally {
+      setIsPerformaSyncing(false);
+    }
+  }, [
+    performaSourceConfig.bahanSpreadsheetId,
+    performaSourceConfig.sentimenSpreadsheetId,
+  ]);
+
+  useEffect(() => {
+    void syncPerformaSources();
+  }, [syncPerformaSources]);
+
+  const handleConnectBahanSheet = async (urlInput: string) => {
+    const id = extractSpreadsheetId(urlInput);
+    if (!id) {
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        error: 'Format tautan Google Sheets Bahan Dasbor Medsos tidak valid.',
+      }));
+      return;
+    }
+    setIsPerformaSyncing(true);
+    try {
+      const synced = await syncBahanSpreadsheet(id);
+      if (synced.rawRows.length > 0) setRawContentRows(synced.rawRows);
+      if (synced.sentimenRows && synced.sentimenRows.length > 0) {
+        setSentimenPostRows(synced.sentimenRows);
+      }
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        bahanSheetUrl: urlInput,
+        bahanSpreadsheetId: id,
+        bahanTitle: synced.title,
+        rawTabName: synced.rawTab,
+        sentimenTabName: synced.sentimenTab || prev.sentimenTabName,
+        rawSourceLabel: `Google Sheet (${synced.rawTab})`,
+        sentimenSourceLabel: synced.sentimenTab
+          ? `Google Sheet (${synced.sentimenTab})`
+          : prev.sentimenSourceLabel,
+        lastSyncedAt: formatSyncTimestamp(),
+        error: null,
+      }));
+    } catch (err) {
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Gagal menghubungkan Google Sheets Bahan Dasbor.',
+      }));
+    } finally {
+      setIsPerformaSyncing(false);
+    }
+  };
+
+  const handleConnectDimensiSheet = async (urlInput: string) => {
+    const id = extractSpreadsheetId(urlInput);
+    if (!id) {
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        error: 'Format tautan Google Sheets Sentimen Medsos 2026 tidak valid.',
+      }));
+      return;
+    }
+    setIsPerformaSyncing(true);
+    try {
+      const synced = await syncDimensiSpreadsheet(id);
+      setDimensiEntries(synced.entries);
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        sentimenSheetUrl: urlInput,
+        sentimenSpreadsheetId: id,
+        sentimenTitle: synced.title,
+        dimensiTabName: synced.dimensiTab,
+        dimensiSourceLabel: `Google Sheet (${synced.dimensiTab})`,
+        lastSyncedAt: formatSyncTimestamp(),
+        error: null,
+      }));
+    } catch (err) {
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        error:
+          err instanceof Error
+            ? err.message
+            : 'Gagal menghubungkan worksheet Dimensi.',
+      }));
+    } finally {
+      setIsPerformaSyncing(false);
+    }
+  };
+
+  const handleUploadPerformaCsv = async (
+    target: 'raw' | 'sentimen' | 'dimensi',
+    file: File
+  ) => {
+    const text = await file.text();
+    const matrix = parseCsvMatrix(text);
+    if (target === 'raw') {
+      const parsed = parseRawContentMatrix(matrix);
+      setRawContentRows(parsed);
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        rawSourceLabel: `CSV Lokal (${file.name})`,
+        error: null,
+      }));
+    } else if (target === 'sentimen') {
+      const parsed = parseSentimenMatrix(matrix);
+      setSentimenPostRows(parsed);
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        sentimenSourceLabel: `CSV Lokal (${file.name})`,
+        error: null,
+      }));
+    } else {
+      const parsed = parseDimensiMatrix(matrix);
+      setDimensiEntries(parsed);
+      setPerformaSourceConfig((prev) => ({
+        ...prev,
+        dimensiSourceLabel: `CSV Lokal (${file.name})`,
+        error: null,
+      }));
+    }
+  };
+
+  const handleResetPerformaToBundled = async () => {
+    setPerformaSourceConfig((prev) => ({
+      ...prev,
+      bahanSheetUrl: OFFICIAL_PERFORMA_SHEETS.bahan.url,
+      bahanSpreadsheetId: OFFICIAL_PERFORMA_SHEETS.bahan.id,
+      sentimenSheetUrl: OFFICIAL_PERFORMA_SHEETS.sentimen.url,
+      sentimenSpreadsheetId: OFFICIAL_PERFORMA_SHEETS.sentimen.id,
+      error: null,
+    }));
+    await syncPerformaSources();
+  };
+
+  // Auto-refresh interval for daily updated sheets
+  useEffect(() => {
+    if (syncInterval <= 0) return;
+    const ms = syncInterval * 60 * 1000;
+    const id = window.setInterval(() => {
+      void syncAllSheets();
+      void syncPerformaSources();
+    }, ms);
+    return () => window.clearInterval(id);
+  }, [syncInterval, syncAllSheets, syncPerformaSources]);
+
+  const handleConnectSpreadsheet = async (
+    channel: ChannelType,
+    rawInput: string,
+    preferredTab?: string
+  ) => {
+    const spreadsheetId = extractSpreadsheetId(rawInput);
+    if (!spreadsheetId) {
+      setChannelConfig(channel, (prev) => ({
+        ...prev,
+        rawInput,
+        error:
+          'Format URL atau ID Google Sheets tidak valid. Salin tautan lengkap dari browser Anda.',
+      }));
+      return;
+    }
+
+    const preferredGid = extractSpreadsheetGid(rawInput) || undefined;
+
+    try {
+      const meta = await fetchSpreadsheetMetadata(spreadsheetId, preferredGid);
+      if (meta.tabs.length === 0) {
+        setChannelConfig(channel, (prev) => ({
+          ...prev,
+          error: 'Spreadsheet tidak memiliki tab worksheet yang dapat dibaca.',
+        }));
+        return;
+      }
+
+      let selectedTab = meta.tabs[0];
+      if (preferredTab && meta.tabs.includes(preferredTab)) {
+        selectedTab = preferredTab;
+      } else if (preferredGid) {
+        const matched = Object.entries(meta.tabGids).find(
+          ([, g]) => g === preferredGid
+        )?.[0];
+        if (matched) selectedTab = matched;
+      }
+
+      const gid = meta.tabGids[selectedTab] || preferredGid;
+      const values = await fetchSheetValues(spreadsheetId, selectedTab, gid);
+      const headers =
+        values.length > 0
+          ? values[0].map((h) => String(h || '').trim()).filter(Boolean)
+          : [];
+      const mapping = autoDetectMapping(headers, channel);
+      const parsed = parseRowsToMediaItems(values, channel, mapping);
+
+      setChannelItems(channel, parsed, values);
+      setChannelConfig(channel, () => ({
+        channel,
+        rawInput,
+        spreadsheetId,
+        spreadsheetTitle: meta.title,
+        sheetName: selectedTab,
+        availableTabs: meta.tabs,
+        tabGids: meta.tabGids,
+        headers,
+        mapping,
+        lastSyncedAt: formatSyncTimestamp(),
+        rowCount: parsed.length,
+        error: null,
+      }));
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Gagal menghubungkan spreadsheet.';
+      setChannelConfig(channel, (prev) => ({
+        ...prev,
+        rawInput,
+        error: message,
+      }));
+    }
+  };
+
+  const handleSelectTab = async (channel: ChannelType, tabName: string) => {
+    const cfg = channel === 'medsos' ? medsosConfig : beritaConfig;
+    if (!cfg.spreadsheetId) return;
+
+    try {
+      const gid = cfg.tabGids?.[tabName];
+      const values = await fetchSheetValues(cfg.spreadsheetId, tabName, gid);
+      const headers =
+        values.length > 0
+          ? values[0].map((h) => String(h || '').trim()).filter(Boolean)
+          : [];
+      const mapping = autoDetectMapping(headers, channel);
+      const parsed = parseRowsToMediaItems(values, channel, mapping);
+
+      setChannelItems(channel, parsed, values);
+      setChannelConfig(channel, (prev) => ({
+        ...prev,
+        sheetName: tabName,
+        headers,
+        mapping,
+        lastSyncedAt: formatSyncTimestamp(),
+        rowCount: parsed.length,
+        error: null,
+      }));
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Gagal memuat tab worksheet.';
+      setChannelConfig(channel, (prev) => ({ ...prev, error: message }));
+    }
+  };
+
+  const handleUpdateMapping = async (
+    channel: ChannelType,
+    mapping: ColumnMapping
+  ) => {
+    const values = rawValuesMap[channel];
+    const parsed = parseRowsToMediaItems(values, channel, mapping);
+    setChannelItems(channel, parsed, values);
+    setChannelConfig(channel, (prev) => ({
+      ...prev,
+      mapping,
+      rowCount: parsed.length,
+    }));
+  };
+
+  const handleDisconnectSheet = (channel: ChannelType) => {
+    setChannelConfig(channel, () => createEmptyConfig(channel));
+    setChannelItems(channel, [], []);
+  };
+
+  const handleUpdateTone = useCallback(
+    (item: MediaItem, tone: LightweightTone) => {
+      setToneOverrides((prev) => ({
+        ...prev,
+        [item.overrideKey]: tone,
+      }));
+    },
+    []
+  );
+
+  const handleResetTone = useCallback((item: MediaItem) => {
+    setToneOverrides((prev) => {
+      if (!(item.overrideKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[item.overrideKey];
+      return next;
+    });
+  }, []);
+
+  const applyToneOverrides = useCallback(
+    (list: MediaItem[]): MediaItem[] =>
+      list.map((item) => {
+        const override = toneOverrides[item.overrideKey];
+        if (!override) return item;
+        return {
+          ...item,
+          tone: override,
+          isToneVerified: true,
+        };
+      }),
+    [toneOverrides]
+  );
+
+  const verifiedBeritaItems = useMemo(
+    () => applyToneOverrides(beritaItems),
+    [applyToneOverrides, beritaItems]
+  );
+
+  const verifiedMedsosItems = useMemo(
+    () => applyToneOverrides(medsosItems),
+    [applyToneOverrides, medsosItems]
+  );
+
+  // Apply date range filter (based on Tanggal Crawling or latest crawled date in dataset)
+  const allCombinedRaw = useMemo(
+    () => [...verifiedBeritaItems, ...verifiedMedsosItems],
+    [verifiedBeritaItems, verifiedMedsosItems]
+  );
+
+  const latestCrawledISO = useMemo(() => {
+    let max = '';
+    for (const item of allCombinedRaw) {
+      if (item.crawledDateISO && item.crawledDateISO !== '1970-01-01') {
+        if (!max || item.crawledDateISO > max) max = item.crawledDateISO;
+      }
+    }
+    return max;
+  }, [allCombinedRaw]);
+
+  const filterByDate = useCallback(
+    (list: MediaItem[]): MediaItem[] => {
+      if (dateRange === 'all' || !latestCrawledISO) return list;
+      const anchor = new Date(`${latestCrawledISO}T00:00:00`);
+      const days =
+        dateRange === 'today'
+          ? 0
+          : dateRange === '7d'
+            ? 6
+            : dateRange === '14d'
+              ? 13
+              : 29;
+      const cutoff = new Date(anchor.getTime() - days * 24 * 60 * 60 * 1000);
+      const cutoffISO = cutoff.toISOString().slice(0, 10);
+      return list.filter(
+        (i) => i.crawledDateISO === '1970-01-01' || i.crawledDateISO >= cutoffISO
+      );
+    },
+    [dateRange, latestCrawledISO]
+  );
+
+  const rangedBerita = useMemo(
+    () => filterByDate(verifiedBeritaItems),
+    [filterByDate, verifiedBeritaItems]
+  );
+  const rangedMedsos = useMemo(
+    () => filterByDate(verifiedMedsosItems),
+    [filterByDate, verifiedMedsosItems]
+  );
+  const rangedCombined = useMemo(
+    () =>
+      [...rangedBerita, ...rangedMedsos].sort(
+        (a, b) =>
+          b.crawledDateISO.localeCompare(a.crawledDateISO) ||
+          b.publishedDateISO.localeCompare(a.publishedDateISO)
+      ),
+    [rangedBerita, rangedMedsos]
+  );
+
+  const relevantBerita = useMemo(
+    () => (hideNoise ? rangedBerita.filter((i) => i.isRelevantBrin) : rangedBerita),
+    [rangedBerita, hideNoise]
+  );
+  const relevantMedsos = useMemo(
+    () => (hideNoise ? rangedMedsos.filter((i) => i.isRelevantBrin) : rangedMedsos),
+    [rangedMedsos, hideNoise]
+  );
+  const relevantCombined = useMemo(
+    () =>
+      hideNoise
+        ? rangedCombined.filter((i) => i.isRelevantBrin)
+        : rangedCombined,
+    [rangedCombined, hideNoise]
+  );
+
+  const dailyBriefs = useMemo(
+    () => generateDailyBriefs(rangedCombined, 'crawled', !hideNoise),
+    [rangedCombined, hideNoise]
+  );
+  const latestBrief = dailyBriefs[0] || null;
+
+  const hasAnyConnectedSheet = Boolean(
+    medsosConfig.spreadsheetId || beritaConfig.spreadsheetId
+  );
+  const hasAnyData = medsosItems.length > 0 || beritaItems.length > 0;
+
+  const uniqueMediaCount = useMemo(() => {
+    const s = new Set<string>();
+    for (const b of relevantBerita) s.add(b.source);
+    return s.size;
+  }, [relevantBerita]);
+
+  const positiveShare = useMemo(() => {
+    if (relevantCombined.length === 0) return 0;
+    const pos = relevantCombined.filter((i) => i.tone === 'Positif').length;
+    return Math.round((pos / relevantCombined.length) * 100);
+  }, [relevantCombined]);
+
+  const eksternalToneStats = useMemo(() => {
+    const total = relevantCombined.length;
+    const pos = relevantCombined.filter((i) => i.tone === 'Positif').length;
+    const neu = relevantCombined.filter((i) => i.tone === 'Netral').length;
+    const neg = relevantCombined.filter((i) => i.tone === 'Negatif').length;
+    const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+    return {
+      total,
+      pos,
+      neu,
+      neg,
+      posPct: pct(pos),
+      neuPct: pct(neu),
+      negPct: pct(neg),
+    };
+  }, [relevantCombined]);
+
+  const eksternalBeritaDailyBars = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of relevantBerita) {
+      if (!b.crawledDateISO || b.crawledDateISO === '1970-01-01') continue;
+      map.set(b.crawledDateISO, (map.get(b.crawledDateISO) || 0) + 1);
+    }
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-7)
+      .map(([iso, count]) => ({ iso, label: iso.slice(5), count }));
+  }, [relevantBerita]);
+
+  const eksternalMedsosChannelCounts = useMemo(() => {
+    const counts = { ig: 0, tiktok: 0, x: 0, fb: 0 };
+    for (const m of relevantMedsos) {
+      const s = (m.source || '').toLowerCase();
+      if (s.includes('instagram') || s === 'ig') counts.ig += 1;
+      else if (s.includes('tiktok')) counts.tiktok += 1;
+      else if (s === 'x' || s.includes('twitter')) counts.x += 1;
+      else if (s.includes('facebook') || s === 'fb') counts.fb += 1;
+    }
+    return counts;
+  }, [relevantMedsos]);
+
+  const scrollToEksternalSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const eksternalNavItems: Array<{
+    id: NavSection;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'overview',
+      label: 'Ringkasan',
+      icon: <LayoutDashboard className="w-4 h-4" />,
+    },
+    {
+      id: 'daily-analysis',
+      label: 'Analisis Harian',
+      icon: <BarChart3 className="w-4 h-4" />,
+    },
+    {
+      id: 'medsos',
+      label: 'Media Sosial',
+      icon: <MessageSquareText className="w-4 h-4" />,
+    },
+    {
+      id: 'berita',
+      label: 'Berita',
+      icon: <FileText className="w-4 h-4" />,
+    },
+    {
+      id: 'sources',
+      label: 'Sumber Google Sheets',
+      icon: <Database className="w-4 h-4" />,
+    },
+  ];
+
+  const performaNavItems: Array<{
+    id: PerformaSubSection;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      id: 'ringkasan',
+      label: 'Ringkasan Lengkap (1–8)',
+      icon: <LayoutDashboard className="w-4 h-4" />,
+    },
+    {
+      id: 'proporsi-followers',
+      label: 'Proporsi & Followers',
+      icon: <PieChart className="w-4 h-4" />,
+    },
+    {
+      id: 'kategori-respon',
+      label: 'Kategori, Kemasan & Respon',
+      icon: <Layers className="w-4 h-4" />,
+    },
+    {
+      id: 'er-sentimen',
+      label: 'ER Ideal & Sentimen',
+      icon: <Gauge className="w-4 h-4" />,
+    },
+    {
+      id: 'sumber-performa',
+      label: 'Sumber Data Performa',
+      icon: <Database className="w-4 h-4" />,
+    },
+  ];
+
+  return (
+    <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
+      {/* LEFT MENU SIDEBAR: Performa Konten (Desktop when Performa mode active) */}
+      {menuMode === 'performa' && (
+        <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200">
+          <div className="h-[72px] px-5 flex items-center justify-between border-b border-slate-200 bg-blue-50/50">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
+                <PieChart className="w-4 h-4" />
+              </span>
+              <span className="font-display font-bold text-sm tracking-tight text-[#064CFA] whitespace-nowrap">
+                Performa Konten
+              </span>
+            </div>
+          </div>
+
+          <nav className="flex-1 p-3 space-y-1" aria-label="Menu Performa Konten">
+            {performaNavItems.map((item) => {
+              const active = performaSub === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setPerformaSub(item.id)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#064CFA] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-blue-50/70 hover:text-[#064CFA]'
+                  }`}
+                >
+                  {item.icon}
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="p-4 border-t border-slate-200 space-y-2 text-xs text-slate-500">
+            <div className="flex items-center justify-between">
+              <span>Sheet Raw</span>
+              <span className="font-mono-tabular text-slate-800">
+                {rawContentRows.length} baris
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Sheet Sentimen</span>
+              <span className="font-mono-tabular text-slate-800">
+                {sentimenPostRows.length} baris
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Sheet Dimensi</span>
+              <span className="font-mono-tabular text-slate-800">
+                {dimensiEntries.length > 0 ? `${dimensiEntries.length} entri` : 'Belum ada'}
+              </span>
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* LEFT DRAWER: Performa Konten (Mobile & Quick Access) */}
+      {leftDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40"
+          onClick={() => setLeftDrawerOpen(false)}
+        >
+          <aside
+            className="w-72 h-full bg-white border-r border-slate-200 flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-[72px] px-5 flex items-center justify-between border-b border-slate-200 bg-blue-50/60">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
+                  <PieChart className="w-4 h-4" />
+                </span>
+                <span className="font-display font-bold text-sm text-[#064CFA]">
+                  Performa Konten
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setLeftDrawerOpen(false)}
+                className="p-1.5 text-slate-500 hover:text-slate-900"
+                aria-label="Tutup menu Performa Konten"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="p-3 space-y-1 flex-1">
+              {performaNavItems.map((item) => {
+                const active = menuMode === 'performa' && performaSub === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setMenuMode('performa');
+                      setPerformaSub(item.id);
+                      setLeftDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium ${
+                      active
+                        ? 'bg-[#064CFA] text-white'
+                        : 'text-slate-600 hover:bg-blue-50/70 hover:text-[#064CFA]'
+                    }`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar Header: Menu Kiri — Logo & Judul Dashboard (Bold) + Pengembang — Menu Kanan */}
+        <header className="min-h-[74px] py-2.5 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0">
+          {/* LEFT MENU: Performa Konten */}
+          <button
+            type="button"
+            onClick={() => {
+              if (menuMode === 'performa') {
+                setLeftDrawerOpen(true);
+              } else {
+                setMenuMode('performa');
+              }
+            }}
+            className={`no-print inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg font-display text-sm font-bold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-all duration-150 ${
+              menuMode === 'performa'
+                ? 'bg-[#064CFA] text-white border-2 border-[#064CFA] shadow-sm shadow-blue-600/25 hover:bg-[#053FD1]'
+                : 'bg-blue-50 text-[#064CFA] border-2 border-[#064CFA]/45 hover:bg-[#064CFA] hover:text-white hover:border-[#064CFA]'
+            }`}
+            aria-label="Buka atau pilih menu Performa Konten"
+          >
+            <PieChart className="w-4 h-4 shrink-0" />
+            <span>Performa Konten</span>
+            <ChevronDown className="w-3.5 h-3.5 opacity-80 shrink-0" />
+          </button>
+
+          {/* CENTER BRAND LOCKUP: Logo + Bold Dashboard Title + Developer Credit */}
+          <div className="flex items-center justify-center gap-3.5 min-w-0 flex-1 px-2">
+            <img
+              src="/logo-brin.svg"
+              alt="Logo Resmi Badan Riset dan Inovasi Nasional (BRIN)"
+              className="h-9 w-auto object-contain shrink-0"
+              referrerPolicy="no-referrer"
+            />
+            <span
+              aria-hidden="true"
+              className="h-7 w-px bg-slate-200 shrink-0 hidden sm:inline-block"
+            />
+            <div className="min-w-0 hidden sm:flex flex-col">
+              <h1 className="font-display font-extrabold text-base lg:text-xl tracking-tight text-slate-900 leading-tight truncate">
+                Dasbor Media Sosial BRIN
+              </h1>
+              <p className="text-[11px] font-medium text-slate-500 leading-tight truncate mt-0.5">
+                Dikembangkan oleh Tim Produksi Media Sosial BRIN
+              </p>
+            </div>
+          </div>
+
+          {/* RIGHT MENU: Monitor Eksternal (Garis Tiga) */}
+          <button
+            type="button"
+            onClick={() => setRightDrawerOpen(true)}
+            className={`no-print inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg font-display text-sm font-bold tracking-tight whitespace-nowrap shrink-0 cursor-pointer transition-all duration-150 ${
+              menuMode === 'eksternal'
+                ? 'bg-[#B91C1C] text-white border-2 border-[#B91C1C] shadow-sm shadow-red-700/25 hover:bg-[#991B1B]'
+                : 'bg-red-50 text-[#B91C1C] border-2 border-[#B91C1C]/45 hover:bg-[#B91C1C] hover:text-white hover:border-[#B91C1C]'
+            }`}
+            aria-label="Buka menu Monitor Eksternal"
+          >
+            <Menu className="w-4 h-4 shrink-0" />
+            <span>Monitor Eksternal</span>
+            <ChevronDown className="w-3.5 h-3.5 opacity-80 shrink-0" />
+          </button>
+        </header>
+
+        {/* Mobile Title & Developer Subtitle */}
+        <div className="sm:hidden bg-white border-b border-slate-200 px-4 py-2 flex flex-col gap-0.5">
+          <div className="font-display font-extrabold text-sm text-slate-900 truncate">
+            Dasbor Media Sosial BRIN
+          </div>
+          <div className="text-[11px] text-slate-500 truncate">
+            Dikembangkan oleh Tim Produksi Media Sosial BRIN
+          </div>
+        </div>
+
+        {/* Workspace Viewport */}
+        <main className="flex-1 p-4 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
+          {/* PERFORMA KONTEN WORKSPACE */}
+          {menuMode === 'performa' && (
+            <PerformaKontenView
+              activeSubSection={performaSub}
+              onChangeSubSection={setPerformaSub}
+              rawRows={rawContentRows}
+              sentimenRows={sentimenPostRows}
+              dimensiEntries={dimensiEntries}
+              sourceConfig={performaSourceConfig}
+              isSyncing={isPerformaSyncing}
+              onConnectBahanSheet={handleConnectBahanSheet}
+              onConnectDimensiSheet={handleConnectDimensiSheet}
+              onUploadCsv={handleUploadPerformaCsv}
+              onResetToBundled={handleResetPerformaToBundled}
+              onSyncPerforma={syncPerformaSources}
+            />
+          )}
+
+          {/* MONITOR EKSTERNAL WORKSPACE (Existing Monitoring Views) */}
+          {menuMode === 'eksternal' && (
+            <>
+              {(medsosConfig.error || beritaConfig.error) && activeNav !== 'sources' && (
+                <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <span>
+                    {medsosConfig.error || beritaConfig.error}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveNav('sources')}
+                    className="font-semibold underline whitespace-nowrap self-start sm:self-auto"
+                  >
+                    Periksa Sumber Google Sheets →
+                  </button>
+                </div>
+              )}
+
+              {/* Onboarding Banner when no sheets connected yet */}
+              {!hasAnyConnectedSheet && activeNav !== 'sources' && (
+                <div className="bg-white border border-slate-200 rounded-lg p-6 lg:p-8 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+                  <div className="space-y-2 max-w-2xl">
+                    <h1 className="text-xl font-semibold text-slate-900">
+                      Tempel Tautan Google Sheets Media Sosial &amp; Berita
+                    </h1>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      Dashboard ini membaca langsung Google Sheets BRIN tanpa perlu login akun Google. Buka halaman Sumber Google Sheets untuk menyalin atau menghubungkan kedua link sheet resmi.
+                    </p>
+                  </div>
+                  <div className="shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav('sources')}
+                      className="px-4 py-2.5 text-sm font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap"
+                    >
+                      Buka Pengaturan 2 Sheets
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Global Date, Noise Filter & Workspace Actions Strip */}
+              <div className="no-print flex flex-wrap items-center justify-between gap-3">
+                {hasAnyData && activeNav !== 'sources' && activeNav !== 'daily-analysis' ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div
+                      className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-md"
+                      role="group"
+                      aria-label="Filter Rentang Waktu Crawling"
+                    >
+                      {(
+                        [
+                          { id: 'today', label: 'Hari Terakhir' },
+                          { id: '7d', label: '7 Hari' },
+                          { id: '14d', label: '14 Hari' },
+                          { id: '30d', label: '30 Hari' },
+                          { id: 'all', label: 'Semua' },
+                        ] as const
+                      ).map((preset) => (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setDateRange(preset.id)}
+                          className={`px-3 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                            dateRange === preset.id
+                              ? 'bg-[#B91C1C] text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-700 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={hideNoise}
+                        onChange={() => setHideNoise(!hideNoise)}
+                        className="rounded border-slate-300 text-[#B91C1C] focus:ring-[#B91C1C]"
+                      />
+                      <span>Saring Noise Non-BRIN (Sergey Brin, dll.)</span>
+                    </label>
+                  </div>
+                ) : (
+                  <div />
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {(medsosConfig.lastSyncedAt || beritaConfig.lastSyncedAt) && (
+                    <span className="text-xs text-slate-500 font-mono-tabular mr-1">
+                      Sinkron terakhir:{' '}
+                      {medsosConfig.lastSyncedAt || beritaConfig.lastSyncedAt}
+                    </span>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (hasAnyConnectedSheet) {
+                        void syncAllSheets();
+                      } else {
+                        setActiveNav('sources');
+                      }
+                    }}
+                    disabled={isSyncing}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] disabled:opacity-50 whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`}
+                    />
+                    <span>{isSyncing ? 'Menyinkronkan...' : 'Sinkronkan'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    title="Cetak dashboard atau simpan sebagai PDF"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Cetak / PDF</span>
+                  </button>
+                </div>
+              </div>
+
+          {/* VIEW 1: RINGKASAN EKSEKUTIF */}
+          {activeNav === 'overview' && (
+            <div className="space-y-6">
+              {/* 4-Column Dynamic Stack Cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                {/* Card 1: Total Item Relevan BRIN */}
+                <button
+                  type="button"
+                  onClick={() => scrollToEksternalSection('eksternal-tabel-gabungan')}
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer group"
+                  title="Klik untuk melihat Daftar Lengkap Hasil Crawling"
+                >
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-slate-900" />
+                  <div className="space-y-2 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">
+                        Total Item Relevan BRIN
+                      </span>
+                      <span className="w-6 h-6 rounded-md bg-slate-900 text-white inline-flex items-center justify-center shrink-0">
+                        <Radar className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+
+                    <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 font-mono-tabular">
+                      {relevantCombined.length}
+                    </div>
+
+                    <div className="text-xs text-slate-600 font-mono-tabular truncate">
+                      {rangedCombined.length - relevantCombined.length} noise disaring
+                    </div>
+                  </div>
+
+                  {/* Dynamic Relevan vs Noise ratio bar */}
+                  {(() => {
+                    const rawTot = Math.max(1, rangedCombined.length);
+                    const noiseCount = Math.max(
+                      0,
+                      rangedCombined.length - relevantCombined.length
+                    );
+                    const relPct = Math.round((relevantCombined.length / rawTot) * 100);
+                    return (
+                      <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
+                        <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
+                          <div
+                            className="h-full bg-slate-900"
+                            style={{ width: `${relPct}%` }}
+                          />
+                          <div
+                            className="h-full bg-slate-300"
+                            style={{ width: `${Math.max(0, 100 - relPct)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[10px] font-mono-tabular">
+                          <span className="font-semibold text-slate-800">
+                            Relevan {relPct}%
+                          </span>
+                          <span className="text-slate-400">
+                            Noise {noiseCount} item
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </button>
+
+                {/* Card 2: Pemberitaan Media (Sheet Berita) */}
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('berita')}
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-red-200 cursor-pointer group"
+                  title="Klik untuk membuka halaman monitoring Berita"
+                >
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
+                  <div className="space-y-2 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">
+                        Pemberitaan Media (Sheet Berita)
+                      </span>
+                      <span className="w-6 h-6 rounded-md bg-[#B91C1C] text-white inline-flex items-center justify-center shrink-0">
+                        <Newspaper className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+
+                    <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-[#B91C1C] font-mono-tabular">
+                      {relevantBerita.length}
+                    </div>
+
+                    <div className="text-xs text-slate-600 font-mono-tabular truncate">
+                      {uniqueMediaCount} sumber media unik
+                    </div>
+                  </div>
+
+                  {/* Mini 7-day news pulse bars */}
+                  <div className="w-full pt-2 border-t border-slate-100">
+                    {eksternalBeritaDailyBars.length > 0 ? (
+                      <div className="flex items-end gap-1 h-7">
+                        {eksternalBeritaDailyBars.map((d) => {
+                          const maxB = Math.max(
+                            1,
+                            ...eksternalBeritaDailyBars.map((x) => x.count)
+                          );
+                          const hPct = Math.max(18, Math.round((d.count / maxB) * 100));
+                          return (
+                            <div
+                              key={d.iso}
+                              className="flex-1 flex flex-col items-center gap-0.5 h-full justify-end"
+                              title={`${d.label}: ${d.count} berita`}
+                            >
+                              <div
+                                className="w-full bg-[#B91C1C]/85 rounded-t-xs transition-all duration-200"
+                                style={{ height: `${hPct}%` }}
+                              />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-[10px] text-slate-400">
+                        Belum ada data berita harian
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono-tabular mt-1">
+                      <span>Pulse 7 tanggal terakhir</span>
+                      <span className="text-[#B91C1C] font-semibold">Detail →</span>
+                    </div>
+                  </div>
+                </button>
+
+                {/* Card 3: Konten Media Sosial (Sheet Medsos) */}
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('medsos')}
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200 cursor-pointer group"
+                  title="Klik untuk membuka halaman monitoring Media Sosial"
+                >
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#064CFA]" />
+                  <div className="space-y-2 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">
+                        Konten Media Sosial (Sheet Medsos)
+                      </span>
+                      <span className="w-6 h-6 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
+                        <MessageSquareText className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+
+                    <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-[#064CFA] font-mono-tabular">
+                      {relevantMedsos.length}
+                    </div>
+
+                    <div className="text-xs text-slate-600 truncate">
+                      Instagram · TikTok · X · Facebook
+                    </div>
+                  </div>
+
+                  {/* 4 Authentic Channel Badges + live counts */}
+                  <div className="w-full pt-2 border-t border-slate-100 grid grid-cols-4 gap-1">
+                    {(
+                      [
+                        { key: 'ig', val: eksternalMedsosChannelCounts.ig },
+                        { key: 'tiktok', val: eksternalMedsosChannelCounts.tiktok },
+                        { key: 'x', val: eksternalMedsosChannelCounts.x },
+                        { key: 'fb', val: eksternalMedsosChannelCounts.fb },
+                      ] as const
+                    ).map((item) => {
+                      const brand = SOCIAL_CHANNEL_BRANDS[item.key];
+                      return (
+                        <div
+                          key={item.key}
+                          className="flex items-center gap-1 min-w-0"
+                          title={`${brand.short}: ${item.val} konten`}
+                        >
+                          <SocialPlatformBadge
+                            channel={item.key}
+                            color={brand.color}
+                            size="sm"
+                          />
+                          <span
+                            className="text-[11px] font-mono-tabular font-semibold truncate"
+                            style={{ color: brand.textColor }}
+                          >
+                            {item.val}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </button>
+
+                {/* Card 4: Indikasi Nada Positif (Judul) */}
+                <button
+                  type="button"
+                  onClick={() => scrollToEksternalSection('eksternal-nada-judul')}
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group"
+                  title="Klik untuk melihat grafik Indikasi Nada Judul"
+                >
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-emerald-600" />
+                  <div className="space-y-2 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">
+                        Indikasi Nada Positif (Judul)
+                      </span>
+                      <span className="w-6 h-6 rounded-md bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
+                        <Smile className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+
+                    <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-emerald-700 font-mono-tabular">
+                      {positiveShare}%
+                    </div>
+
+                    <div className="text-xs text-slate-600 truncate">
+                      Analisis ringan judul berita &amp; konten
+                    </div>
+                  </div>
+
+                  {/* Dynamic tri-color sentiment spectrum bar */}
+                  <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
+                    <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
+                      <div
+                        style={{ width: `${eksternalToneStats.posPct}%` }}
+                        className="bg-emerald-600 h-full"
+                      />
+                      <div
+                        style={{ width: `${eksternalToneStats.neuPct}%` }}
+                        className="bg-slate-400 h-full"
+                      />
+                      <div
+                        style={{ width: `${eksternalToneStats.negPct}%` }}
+                        className="bg-red-600 h-full"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[10px] font-mono-tabular">
+                      <span className="text-emerald-700 font-semibold">
+                        +{eksternalToneStats.posPct}%
+                      </span>
+                      <span className="text-slate-500">
+                        ={eksternalToneStats.neuPct}%
+                      </span>
+                      <span className="text-red-700 font-semibold">
+                        -{eksternalToneStats.negPct}%
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              </div>
+
+              {/* Analisis Ringan Harian Preview Card */}
+              {latestBrief && (
+                <div className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-6 space-y-4 print-avoid-break">
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3.5">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span>Analisis Ringan Harian (Judul Berita &amp; Konten)</span>
+                        <span aria-hidden="true" className="text-slate-300">·</span>
+                        {latestBrief.signal.level === 'Aman' ? (
+                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Status Aman</span>
+                          </span>
+                        ) : latestBrief.signal.level === 'Waspada' ? (
+                          <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            <span>Status Waspada</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 font-semibold text-red-700">
+                            <ShieldAlert className="w-3.5 h-3.5" />
+                            <span>Status Peringatan</span>
+                          </span>
+                        )}
+                      </div>
+                      <h2 className="text-base font-display font-bold text-slate-900">
+                        Sorotan Tanggal Crawling {latestBrief.dateDisplay}
+                      </h2>
+                    </div>
+                    <div className="no-print flex items-center gap-3 self-start sm:self-auto">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const text = formatDailyAnalysisCopyText({
+                            dateDisplay: latestBrief.dateDisplay,
+                            signalLevel: latestBrief.signal.level,
+                            positiveNeutralPct:
+                              latestBrief.signal.positiveNeutralPct,
+                            negativePct: latestBrief.signal.negativePct,
+                            beritaCount: latestBrief.beritaCount,
+                            medsosCount: latestBrief.medsosCount,
+                            summarySentence: latestBrief.summarySentence,
+                            prominentIssue: latestBrief.prominentIssue,
+                            topMedia: latestBrief.topMedia,
+                            topSocialPlatforms: latestBrief.topSocialPlatforms,
+                            positiveSummary: latestBrief.positiveSummary,
+                            negativeSummary: latestBrief.negativeSummary,
+                            toneCounts: latestBrief.toneCounts,
+                            tonePercentages: latestBrief.tonePercentages,
+                            triggeredRuleTitles: latestBrief.signal.rapidMinerRules
+                              .filter((r) => r.triggered)
+                              .map((r) => `${r.title} (${r.observedLabel})`),
+                            topTopics: latestBrief.topTopics,
+                            highlightsBerita: latestBrief.highlightsBerita,
+                            highlightsMedsos: latestBrief.highlightsMedsos,
+                          });
+                          const ok = await copyTextToClipboard(text);
+                          if (ok) {
+                            setCopiedOverviewBrief(true);
+                            window.setTimeout(
+                              () => setCopiedOverviewBrief(false),
+                              2200
+                            );
+                          }
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                      >
+                        {copiedOverviewBrief ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-700" />
+                            <span className="text-emerald-700">Tersalin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Salin Deskripsi</span>
+                          </>
+                        )}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setActiveNav('daily-analysis')}
+                        className="text-xs font-semibold text-[#B91C1C] hover:underline whitespace-nowrap shrink-0"
+                      >
+                        Lihat Analisis Harian Lengkap →
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="bg-slate-50/70 border border-slate-200/70 rounded-lg p-4">
+                    <p className="text-sm text-slate-800 leading-relaxed max-w-4xl">
+                      {latestBrief.summarySentence}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Charts Grid (Combined in one card) */}
+              <div
+                id="eksternal-nada-judul"
+                className="bg-white border border-slate-200 rounded-xl p-6 scroll-mt-4"
+              >
+                <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 xl:gap-8 xl:divide-x xl:divide-slate-100">
+                  <div className="xl:col-span-2 min-w-0">
+                    <div className="mb-4">
+                      <h2 className="text-base font-semibold text-slate-900">
+                        Tren Volume Harian (Medsos vs Berita)
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Berdasarkan tanggal crawling harian dari kedua Google Sheets · Klik tombol kanal untuk sorot kurva
+                      </p>
+                    </div>
+                    <DailyTrendChart items={relevantCombined} dateBasis="crawled" />
+                  </div>
+
+                  <div className="min-w-0 space-y-4 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8">
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-900">
+                        Indikasi Nada Judul
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Klasifikasi ringan kata kunci pada judul
+                      </p>
+                    </div>
+                    <ToneComparisonChart
+                      medsosItems={relevantMedsos}
+                      beritaItems={relevantBerita}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Platform & Media Leaderboards (Combined in one card) */}
+              <div
+                id="eksternal-sebaran-sumber"
+                className="bg-white border border-slate-200 rounded-xl p-6 scroll-mt-4"
+              >
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 lg:divide-x lg:divide-slate-100">
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
+                          <MessageSquareText className="w-3.5 h-3.5" />
+                        </span>
+                        <h2 className="text-base font-semibold text-slate-900">
+                          Sebaran Platform Media Sosial
+                        </h2>
+                      </div>
+                      <span className="text-xs text-slate-500 font-mono-tabular">
+                        {relevantMedsos.length} konten
+                      </span>
+                    </div>
+                    <SourceLeaderboardChart
+                      items={relevantMedsos}
+                      chartTitle="Sebaran Platform Media Sosial BRIN"
+                      emptyMessage="Hubungkan Sheet 1 (Media Sosial) untuk melihat sebaran Instagram, TikTok, X, dan Facebook."
+                    />
+                  </div>
+
+                  <div className="space-y-4 pt-6 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-8">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-6 h-6 rounded-md bg-[#B91C1C] text-white inline-flex items-center justify-center shrink-0">
+                          <Newspaper className="w-3.5 h-3.5" />
+                        </span>
+                        <h2 className="text-base font-semibold text-slate-900">
+                          Sumber Media Berita Teraktif
+                        </h2>
+                      </div>
+                      <span className="text-xs text-slate-500 font-mono-tabular">
+                        {relevantBerita.length} berita
+                      </span>
+                    </div>
+                    <SourceLeaderboardChart
+                      items={relevantBerita}
+                      chartTitle="Sumber Media Berita Teraktif BRIN"
+                      emptyMessage="Hubungkan Sheet 2 (Berita) untuk melihat media berita teraktif."
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Combined Table */}
+              <div id="eksternal-tabel-gabungan" className="scroll-mt-4">
+                <MediaDataTable
+                  items={rangedCombined}
+                  title="Daftar Lengkap Hasil Crawling Media Sosial & Berita"
+                  showChannelColumn
+                  exportFilename="brin_monitoring_gabungan.csv"
+                  hideNoise={hideNoise}
+                  onToggleHideNoise={() => setHideNoise(!hideNoise)}
+                  onUpdateTone={handleUpdateTone}
+                  onResetTone={handleResetTone}
+                />
+              </div>
+
+              {/* Sinyal Parameter Harian & Keputusan Krisis (Bagian Paling Bawah) */}
+              <SignalParameterCard
+                signal={
+                  latestBrief
+                    ? latestBrief.signal
+                    : evaluateDailySignal(relevantCombined)
+                }
+                dateLabel={latestBrief?.dateDisplay}
+                beritaCount={latestBrief?.beritaCount}
+                medsosCount={latestBrief?.medsosCount}
+              />
+            </div>
+          )}
+
+          {/* VIEW 2: ANALISIS HARIAN */}
+          {activeNav === 'daily-analysis' && (
+            <DailyAnalysisView
+              items={allCombinedRaw}
+              hideNoise={hideNoise}
+              onToggleHideNoise={() => setHideNoise(!hideNoise)}
+              onUpdateTone={handleUpdateTone}
+              onResetTone={handleResetTone}
+            />
+          )}
+
+          {/* VIEW 3: MEDIA SOSIAL */}
+          {activeNav === 'medsos' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="relative overflow-hidden lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6">
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#064CFA]" />
+                  <div className="mb-4 flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
+                      <MessageSquareText className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-900">
+                        Tren Harian Konten Media Sosial
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Berdasarkan Timestamp Tarik &amp; Tanggal Publikasi
+                      </p>
+                    </div>
+                  </div>
+                  <DailyTrendChart
+                    items={relevantMedsos}
+                    showDualChannel={false}
+                    singleChannelColor="#064CFA"
+                    singleChannelLabel="Konten Media Sosial"
+                    chartTitle="Tren Harian Konten Media Sosial BRIN"
+                    chartSubtitle="Berdasarkan Timestamp Tarik & Tanggal Publikasi"
+                  />
+                </div>
+                <div className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-slate-900" />
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Distribusi Platform
+                  </h2>
+                  <SourceLeaderboardChart
+                    items={relevantMedsos}
+                    chartTitle="Distribusi Platform Media Sosial BRIN"
+                    emptyMessage="Belum ada data dari Sheet Media Sosial."
+                  />
+                </div>
+              </div>
+
+              <MediaDataTable
+                items={rangedMedsos}
+                title="Data Monitoring Media Sosial (Sheet 1)"
+                exportFilename="brin_monitoring_medsos.csv"
+                hideNoise={hideNoise}
+                onToggleHideNoise={() => setHideNoise(!hideNoise)}
+                onUpdateTone={handleUpdateTone}
+                onResetTone={handleResetTone}
+              />
+            </div>
+          )}
+
+          {/* VIEW 4: BERITA */}
+          {activeNav === 'berita' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div className="relative overflow-hidden lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6">
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
+                  <div className="mb-4 flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-md bg-[#B91C1C] text-white inline-flex items-center justify-center shrink-0">
+                      <Newspaper className="w-4 h-4" />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-900">
+                        Tren Harian Pemberitaan Media
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Berdasarkan Waktu Crawling &amp; Tanggal Terbit
+                      </p>
+                    </div>
+                  </div>
+                  <DailyTrendChart
+                    items={relevantBerita}
+                    showDualChannel={false}
+                    singleChannelColor="#B91C1C"
+                    singleChannelLabel="Berita BRIN"
+                    chartTitle="Tren Harian Pemberitaan Media BRIN"
+                    chartSubtitle="Berdasarkan Waktu Crawling & Tanggal Terbit"
+                  />
+                </div>
+                <div className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                  <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
+                  <h2 className="text-base font-semibold text-slate-900">
+                    Media Berita Teratas
+                  </h2>
+                  <SourceLeaderboardChart
+                    items={relevantBerita}
+                    chartTitle="Media Berita Teratas BRIN"
+                    emptyMessage="Belum ada data dari Sheet Berita."
+                  />
+                </div>
+              </div>
+
+              <MediaDataTable
+                items={rangedBerita}
+                title="Data Monitoring Berita (Sheet 2)"
+                exportFilename="brin_monitoring_berita.csv"
+                hideNoise={hideNoise}
+                onToggleHideNoise={() => setHideNoise(!hideNoise)}
+                onUpdateTone={handleUpdateTone}
+                onResetTone={handleResetTone}
+              />
+            </div>
+          )}
+
+          {/* VIEW 5: SUMBER GOOGLE SHEETS */}
+          {activeNav === 'sources' && (
+            <SheetsConfigView
+              medsosConfig={medsosConfig}
+              beritaConfig={beritaConfig}
+              syncInterval={syncInterval}
+              isSyncing={isSyncing}
+              onChangeSyncInterval={setSyncInterval}
+              onConnectSpreadsheet={handleConnectSpreadsheet}
+              onSelectTab={handleSelectTab}
+              onUpdateMapping={handleUpdateMapping}
+              onSyncAll={() => syncAllSheets()}
+              onDisconnectSheet={handleDisconnectSheet}
+            />
+          )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* RIGHT MENU SIDEBAR: Monitor Eksternal (Desktop when Monitor Eksternal active) */}
+      {menuMode === 'eksternal' && (
+        <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-l border-slate-200">
+          <div className="h-[72px] px-5 flex items-center justify-between border-b border-slate-200 bg-red-50/50">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-md bg-[#B91C1C] text-white inline-flex items-center justify-center shrink-0">
+                <Menu className="w-4 h-4" />
+              </span>
+              <span className="font-display font-bold text-sm tracking-tight text-[#B91C1C] whitespace-nowrap">
+                Monitor Eksternal
+              </span>
+            </div>
+          </div>
+
+          <nav className="flex-1 p-3 space-y-1" aria-label="Menu Monitor Eksternal">
+            {eksternalNavItems.map((item) => {
+              const active = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveNav(item.id)}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
+                    active
+                      ? 'bg-[#B91C1C] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-red-50/70 hover:text-[#B91C1C]'
+                  }`}
+                >
+                  {item.icon}
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <div className="p-4 border-t border-slate-200 space-y-2 text-xs text-slate-500">
+            <div className="flex items-center justify-between">
+              <span>Sheet Medsos</span>
+              <span className="font-mono-tabular text-slate-800">
+                {medsosConfig.spreadsheetId ? `${medsosItems.length} baris` : 'Belum ada'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span>Sheet Berita</span>
+              <span className="font-mono-tabular text-slate-800">
+                {beritaConfig.spreadsheetId ? `${beritaItems.length} baris` : 'Belum ada'}
+              </span>
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* RIGHT DRAWER: Monitor Eksternal (Menu Garis Tiga sebelah kanan) */}
+      {rightDrawerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 flex justify-end"
+          onClick={() => setRightDrawerOpen(false)}
+        >
+          <aside
+            className="w-72 h-full bg-white border-l border-slate-200 flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="h-[72px] px-5 flex items-center justify-between border-b border-slate-200 bg-red-50/60">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-md bg-[#B91C1C] text-white inline-flex items-center justify-center shrink-0">
+                  <Menu className="w-4 h-4" />
+                </span>
+                <span className="font-display font-bold text-sm text-[#B91C1C]">
+                  Monitor Eksternal
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRightDrawerOpen(false)}
+                className="p-1.5 text-slate-500 hover:text-slate-900"
+                aria-label="Tutup menu Monitor Eksternal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className="p-3 space-y-1 flex-1">
+              {eksternalNavItems.map((item) => {
+                const active = menuMode === 'eksternal' && activeNav === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setMenuMode('eksternal');
+                      setActiveNav(item.id);
+                      setRightDrawerOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium ${
+                      active
+                        ? 'bg-[#B91C1C] text-white'
+                        : 'text-slate-600 hover:bg-red-50/70 hover:text-[#B91C1C]'
+                    }`}
+                  >
+                    {item.icon}
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="p-4 border-t border-slate-200 space-y-2 text-xs text-slate-500">
+              <div className="flex items-center justify-between">
+                <span>Sheet Medsos</span>
+                <span className="font-mono-tabular text-slate-800">
+                  {medsosConfig.spreadsheetId ? `${medsosItems.length} baris` : 'Belum ada'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Sheet Berita</span>
+                <span className="font-mono-tabular text-slate-800">
+                  {beritaConfig.spreadsheetId ? `${beritaItems.length} baris` : 'Belum ada'}
+                </span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}
