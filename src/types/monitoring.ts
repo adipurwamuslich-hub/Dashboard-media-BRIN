@@ -44,6 +44,18 @@ export interface CrisisDismissalRecord {
   originalLevel: SignalLevel;
 }
 
+export interface DailyNarrativeOverrideRecord {
+  dateISO: string;
+  updatedAt: string;
+  summarySentence?: string;
+  prominentIssueDescription?: string;
+  positiveBerita?: string;
+  positiveMedsos?: string;
+  negativeBerita?: string;
+  negativeMedsos?: string;
+  recommendations?: string[];
+}
+
 export interface ColumnMapping {
   crawledAt: string; // Tanggal crawling (Timestamp Tarik / Waktu Crawling)
   publishedAt: string; // Tanggal berita/konten rilis (Tanggal Publikasi / Tanggal Terbit)
@@ -144,6 +156,8 @@ export interface DailyBrief {
   highlightsMedsos: MediaItem[];
   recommendations: string[];
   summarySentence: string;
+  isNarrativeEdited?: boolean;
+  narrativeUpdatedAt?: string;
 }
 
 export type SyncIntervalMinutes = 0 | 5 | 15 | 60;

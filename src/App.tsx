@@ -13,10 +13,13 @@ import {
   Menu,
   MessageSquareText,
   Newspaper,
+  Pencil,
   PieChart,
   Printer,
   Radar,
   RefreshCw,
+  RotateCcw,
+  Save,
   ShieldAlert,
   ShieldCheck,
   Smile,
@@ -26,6 +29,7 @@ import {
   ChannelType,
   ColumnMapping,
   CrisisDismissalRecord,
+  DailyNarrativeOverrideRecord,
   DateRangePreset,
   DimensiCommentEntry,
   LightweightTone,
@@ -59,9 +63,12 @@ import {
 import {
   loadCrisisDismissalsFromIdb,
   loadCrisisDismissalsSync,
+  loadNarrativeOverridesFromIdb,
+  loadNarrativeOverridesSync,
   loadToneOverridesFromIdb,
   loadToneOverridesSync,
   saveCrisisDismissals,
+  saveNarrativeOverrides,
   saveToneOverrides,
 } from './services/persistenceService';
 import {
@@ -252,12 +259,21 @@ export default function App() {
   const [dateRange, setDateRange] = useState<DateRangePreset>('all');
   const [hideNoise, setHideNoise] = useState<boolean>(true);
   const [copiedOverviewBrief, setCopiedOverviewBrief] = useState<boolean>(false);
+  const [isEditingOverviewNarrative, setIsEditingOverviewNarrative] =
+    useState<boolean>(false);
+  const [overviewNarrativeDraft, setOverviewNarrativeDraft] =
+    useState<string>('');
+  const [justSavedOverviewNarrative, setJustSavedOverviewNarrative] =
+    useState<boolean>(false);
   const [toneOverrides, setToneOverrides] = useState<
     Record<string, ToneOverrideRecord>
   >(() => loadToneOverridesSync());
   const [crisisDismissals, setCrisisDismissals] = useState<
     Record<string, CrisisDismissalRecord>
   >(() => loadCrisisDismissalsSync());
+  const [narrativeOverrides, setNarrativeOverrides] = useState<
+    Record<string, DailyNarrativeOverrideRecord>
+  >(() => loadNarrativeOverridesSync());
 
   // Performa Konten state (Bahan Dasbor Medsos BRIN_2026 & Sentimen Medsos 2026)
   const [rawContentRows, setRawContentRows] = useState<RawContentRow[]>([]);
@@ -307,13 +323,18 @@ export default function App() {
     saveCrisisDismissals(crisisDismissals);
   }, [crisisDismissals]);
 
+  useEffect(() => {
+    saveNarrativeOverrides(narrativeOverrides);
+  }, [narrativeOverrides]);
+
   // Hydrate backup overrides from IndexedDB on mount in case localStorage was cleared
   useEffect(() => {
     let active = true;
     void (async () => {
-      const [idbTones, idbDismissals] = await Promise.all([
+      const [idbTones, idbDismissals, idbNarratives] = await Promise.all([
         loadToneOverridesFromIdb(),
         loadCrisisDismissalsFromIdb(),
+        loadNarrativeOverridesFromIdb(),
       ]);
       if (!active) return;
       if (Object.keys(idbTones).length > 0) {
@@ -321,6 +342,9 @@ export default function App() {
       }
       if (Object.keys(idbDismissals).length > 0) {
         setCrisisDismissals((prev) => ({ ...idbDismissals, ...prev }));
+      }
+      if (Object.keys(idbNarratives).length > 0) {
+        setNarrativeOverrides((prev) => ({ ...idbNarratives, ...prev }));
       }
     })();
     return () => {
@@ -877,6 +901,35 @@ export default function App() {
     });
   }, []);
 
+  const handleSaveNarrativeOverride = useCallback(
+    (
+      dateISO: string,
+      patch: Omit<DailyNarrativeOverrideRecord, 'dateISO' | 'updatedAt'>
+    ) => {
+      if (!dateISO) return;
+      setNarrativeOverrides((prev) => ({
+        ...prev,
+        [dateISO]: {
+          ...(prev[dateISO] || {}),
+          ...patch,
+          dateISO,
+          updatedAt: formatSyncTimestamp(),
+        },
+      }));
+    },
+    []
+  );
+
+  const handleResetNarrativeOverride = useCallback((dateISO: string) => {
+    if (!dateISO) return;
+    setNarrativeOverrides((prev) => {
+      if (!(dateISO in prev)) return prev;
+      const next = { ...prev };
+      delete next[dateISO];
+      return next;
+    });
+  }, []);
+
   const applyToneOverrides = useCallback(
     (list: MediaItem[]): MediaItem[] =>
       list.map((item) => {
@@ -984,8 +1037,15 @@ export default function App() {
   );
 
   const dailyBriefs = useMemo(
-    () => generateDailyBriefs(rangedCombined, 'crawled', !hideNoise, crisisDismissals),
-    [rangedCombined, hideNoise, crisisDismissals]
+    () =>
+      generateDailyBriefs(
+        rangedCombined,
+        'crawled',
+        !hideNoise,
+        crisisDismissals,
+        narrativeOverrides
+      ),
+    [rangedCombined, hideNoise, crisisDismissals, narrativeOverrides]
   );
   const latestBrief = dailyBriefs[0] || null;
 
@@ -1737,7 +1797,50 @@ export default function App() {
                         Sorotan Tanggal Crawling {latestBrief.dateDisplay}
                       </h2>
                     </div>
-                    <div className="no-print flex items-center gap-3 self-start sm:self-auto">
+                    <div className="no-print flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+                      {!isEditingOverviewNarrative ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOverviewNarrativeDraft(latestBrief.summarySentence);
+                            setIsEditingOverviewNarrative(true);
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handleSaveNarrativeOverride(latestBrief.dateISO, {
+                                summarySentence: overviewNarrativeDraft.trim(),
+                              });
+                              setIsEditingOverviewNarrative(false);
+                              setJustSavedOverviewNarrative(true);
+                              window.setTimeout(
+                                () => setJustSavedOverviewNarrative(false),
+                                2200
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>Save</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingOverviewNarrative(false)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Batal</span>
+                          </button>
+                        </>
+                      )}
+
                       <button
                         type="button"
                         onClick={async () => {
@@ -1801,10 +1904,54 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="bg-slate-50/70 border border-slate-200/70 rounded-lg p-4">
-                    <p className="text-sm text-slate-800 leading-relaxed max-w-4xl">
-                      {latestBrief.summarySentence}
-                    </p>
+                  <div className="bg-slate-50/70 border border-slate-200/70 rounded-lg p-4 space-y-2">
+                    {isEditingOverviewNarrative ? (
+                      <>
+                        <textarea
+                          value={overviewNarrativeDraft}
+                          onChange={(e) => setOverviewNarrativeDraft(e.target.value)}
+                          rows={4}
+                          aria-label="Edit narasi ringkasan harian"
+                          className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                        />
+                        {latestBrief.isNarrativeEdited && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleResetNarrativeOverride(latestBrief.dateISO);
+                                setIsEditingOverviewNarrative(false);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 underline"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Kembalikan ke Narasi Otomatis</span>
+                            </button>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-sm text-slate-800 leading-relaxed max-w-4xl whitespace-pre-line">
+                          {latestBrief.summarySentence}
+                        </p>
+                        {(latestBrief.isNarrativeEdited ||
+                          justSavedOverviewNarrative) && (
+                          <div className="flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium">
+                            <Check className="w-3 h-3" />
+                            <span>
+                              {justSavedOverviewNarrative
+                                ? 'Narasi berhasil disimpan permanen'
+                                : `Narasi diedit manual${
+                                    latestBrief.narrativeUpdatedAt
+                                      ? ` (${latestBrief.narrativeUpdatedAt})`
+                                      : ''
+                                  }`}
+                            </span>
+                          </div>
+                        )}
+                      </>
+                    )}
                   </div>
                 </div>
               )}
@@ -1935,10 +2082,13 @@ export default function App() {
               items={allCombinedRaw}
               hideNoise={hideNoise}
               crisisDismissals={crisisDismissals}
+              narrativeOverrides={narrativeOverrides}
               onToggleHideNoise={() => setHideNoise(!hideNoise)}
               onUpdateTone={handleUpdateTone}
               onDismissCrisis={handleDismissCrisis}
               onRestoreCrisisCheck={handleRestoreCrisisCheck}
+              onSaveNarrativeOverride={handleSaveNarrativeOverride}
+              onResetNarrativeOverride={handleResetNarrativeOverride}
             />
           )}
 

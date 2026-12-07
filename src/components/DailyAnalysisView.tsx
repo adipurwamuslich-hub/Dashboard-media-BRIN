@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -6,11 +6,16 @@ import {
   Frown,
   MessageSquareText,
   Newspaper,
+  Pencil,
   Printer,
+  RotateCcw,
+  Save,
   Smile,
+  X,
 } from 'lucide-react';
 import {
   CrisisDismissalRecord,
+  DailyNarrativeOverrideRecord,
   LightweightTone,
   MediaItem,
   SignalLevel,
@@ -38,10 +43,16 @@ interface DailyAnalysisViewProps {
   items: MediaItem[];
   hideNoise: boolean;
   crisisDismissals: Record<string, CrisisDismissalRecord>;
+  narrativeOverrides: Record<string, DailyNarrativeOverrideRecord>;
   onToggleHideNoise: () => void;
   onUpdateTone: (item: MediaItem, tone: LightweightTone) => void;
   onDismissCrisis: (dateKey: string, originalLevel: SignalLevel) => void;
   onRestoreCrisisCheck: (dateKey: string) => void;
+  onSaveNarrativeOverride: (
+    dateISO: string,
+    patch: Omit<DailyNarrativeOverrideRecord, 'dateISO' | 'updatedAt'>
+  ) => void;
+  onResetNarrativeOverride: (dateISO: string) => void;
 }
 
 const TONE_OPTIONS: Array<{
@@ -70,20 +81,40 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
   items,
   hideNoise,
   crisisDismissals,
+  narrativeOverrides,
   onToggleHideNoise,
   onUpdateTone,
   onDismissCrisis,
   onRestoreCrisisCheck,
+  onSaveNarrativeOverride,
+  onResetNarrativeOverride,
 }) => {
   const [groupBy, setGroupBy] = useState<'crawled' | 'published'>('crawled');
 
   const briefs = useMemo(
-    () => generateDailyBriefs(items, groupBy, !hideNoise, crisisDismissals),
-    [items, groupBy, hideNoise, crisisDismissals]
+    () =>
+      generateDailyBriefs(
+        items,
+        groupBy,
+        !hideNoise,
+        crisisDismissals,
+        narrativeOverrides
+      ),
+    [items, groupBy, hideNoise, crisisDismissals, narrativeOverrides]
   );
 
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [copiedBrief, setCopiedBrief] = useState(false);
+  const [isEditingNarrative, setIsEditingNarrative] = useState(false);
+  const [justSavedNarrative, setJustSavedNarrative] = useState(false);
+
+  const [draftProminent, setDraftProminent] = useState('');
+  const [draftPosBerita, setDraftPosBerita] = useState('');
+  const [draftPosMedsos, setDraftPosMedsos] = useState('');
+  const [draftNegBerita, setDraftNegBerita] = useState('');
+  const [draftNegMedsos, setDraftNegMedsos] = useState('');
+  const [draftRecommendationsText, setDraftRecommendationsText] = useState('');
+  const [draftSummarySentence, setDraftSummarySentence] = useState('');
 
   const activeBrief = useMemo(() => {
     if (briefs.length === 0) return null;
@@ -93,6 +124,50 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
     }
     return briefs[0];
   }, [briefs, selectedDate]);
+
+  useEffect(() => {
+    setIsEditingNarrative(false);
+  }, [activeBrief?.dateISO, groupBy]);
+
+  const handleStartEditNarrative = () => {
+    if (!activeBrief) return;
+    setDraftProminent(activeBrief.prominentIssue.description);
+    setDraftPosBerita(activeBrief.positiveSummary.berita);
+    setDraftPosMedsos(activeBrief.positiveSummary.medsos);
+    setDraftNegBerita(activeBrief.negativeSummary.berita);
+    setDraftNegMedsos(activeBrief.negativeSummary.medsos);
+    setDraftRecommendationsText(activeBrief.recommendations.join('\n'));
+    setDraftSummarySentence(activeBrief.summarySentence);
+    setIsEditingNarrative(true);
+  };
+
+  const handleSaveNarrative = () => {
+    if (!activeBrief) return;
+    const parsedRecommendations = draftRecommendationsText
+      .split('\n')
+      .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+      .filter(Boolean);
+
+    onSaveNarrativeOverride(activeBrief.dateISO, {
+      prominentIssueDescription: draftProminent.trim(),
+      positiveBerita: draftPosBerita.trim(),
+      positiveMedsos: draftPosMedsos.trim(),
+      negativeBerita: draftNegBerita.trim(),
+      negativeMedsos: draftNegMedsos.trim(),
+      recommendations: parsedRecommendations,
+      summarySentence: draftSummarySentence.trim(),
+    });
+
+    setIsEditingNarrative(false);
+    setJustSavedNarrative(true);
+    window.setTimeout(() => setJustSavedNarrative(false), 2400);
+  };
+
+  const handleResetNarrative = () => {
+    if (!activeBrief) return;
+    onResetNarrativeOverride(activeBrief.dateISO);
+    setIsEditingNarrative(false);
+  };
 
   const handleCopyBrief = async () => {
     if (!activeBrief) return;
@@ -285,39 +360,100 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-4 print:pb-3 print-avoid-break">
               <div>
-                <div className="text-xs text-slate-500">
-                  Ringkasan Analisis Ringan Harian
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  <span>Ringkasan Analisis Ringan Harian</span>
+                  {activeBrief.isNarrativeEdited && (
+                    <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                      <span aria-hidden="true">·</span>
+                      <Check className="w-3 h-3" />
+                      <span>
+                        Narasi diedit manual
+                        {activeBrief.narrativeUpdatedAt
+                          ? ` (${activeBrief.narrativeUpdatedAt})`
+                          : ''}
+                      </span>
+                    </span>
+                  )}
+                  {justSavedNarrative && (
+                    <span className="no-print inline-flex items-center gap-1 text-emerald-700 font-semibold">
+                      <span aria-hidden="true">·</span>
+                      <span>Tersimpan permanen</span>
+                    </span>
+                  )}
                 </div>
                 <h3 className="text-lg font-display font-bold text-slate-900 mt-0.5">
                   Laporan Media BRIN — {activeBrief.dateDisplay}
                 </h3>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="text-xs text-slate-500 font-mono-tabular">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="text-xs text-slate-500 font-mono-tabular mr-1">
                   {activeBrief.beritaCount} berita · {activeBrief.medsosCount} konten medsos
                   {activeBrief.totalNoise > 0 && (
                     <> · {activeBrief.totalNoise} noise tersaring</>
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void handleCopyBrief()}
-                  className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
-                >
-                  {copiedBrief ? (
-                    <>
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
-                      <span className="text-emerald-700">Deskripsi Tersalin</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      <span>Salin Deskripsi</span>
-                    </>
-                  )}
-                </button>
+                {!isEditingNarrative ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleStartEditNarrative}
+                      className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Edit Narasi</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyBrief()}
+                      className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      {copiedBrief ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-700" />
+                          <span className="text-emerald-700">Deskripsi Tersalin</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Salin Deskripsi</span>
+                        </>
+                      )}
+                    </button>
+                  </>
+                ) : (
+                  <div className="no-print flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSaveNarrative}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingNarrative(false)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Batal</span>
+                    </button>
+                    {activeBrief.isNarrativeEdited && (
+                      <button
+                        type="button"
+                        onClick={handleResetNarrative}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:text-slate-900 underline whitespace-nowrap shrink-0"
+                        title="Kembalikan narasi ke versi otomatis"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reset Otomatis</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -332,9 +468,19 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                   {activeBrief.prominentIssue.uniqueMediaCount} media
                 </span>
               </div>
-              <p className="text-sm text-slate-800 leading-relaxed max-w-4xl print:max-w-none whitespace-pre-line">
-                {activeBrief.prominentIssue.description}
-              </p>
+              {isEditingNarrative ? (
+                <textarea
+                  value={draftProminent}
+                  onChange={(e) => setDraftProminent(e.target.value)}
+                  rows={5}
+                  aria-label="Edit narasi Isu Paling Menonjol"
+                  className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                />
+              ) : (
+                <p className="text-sm text-slate-800 leading-relaxed max-w-4xl print:max-w-none whitespace-pre-line">
+                  {activeBrief.prominentIssue.description}
+                </p>
+              )}
             </div>
 
             {/* Media Berita & Media Sosial Teraktif */}
@@ -470,21 +616,41 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                   <span>Risalah Sentimen Positif</span>
                 </div>
                 <div className="space-y-2.5 divide-y divide-emerald-200/50">
-                  <div className="space-y-0.5">
+                  <div className="space-y-1">
                     <div className="text-[11px] font-semibold text-emerald-800/80">
                       Media Berita
                     </div>
-                    <p className="text-xs text-slate-700 leading-relaxed">
-                      {activeBrief.positiveSummary.berita}
-                    </p>
+                    {isEditingNarrative ? (
+                      <textarea
+                        value={draftPosBerita}
+                        onChange={(e) => setDraftPosBerita(e.target.value)}
+                        rows={3}
+                        aria-label="Edit Risalah Sentimen Positif Media Berita"
+                        className="w-full px-2.5 py-1.5 text-xs text-slate-900 bg-white border border-emerald-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                      />
+                    ) : (
+                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                        {activeBrief.positiveSummary.berita}
+                      </p>
+                    )}
                   </div>
-                  <div className="space-y-0.5 pt-2.5">
+                  <div className="space-y-1 pt-2.5">
                     <div className="text-[11px] font-semibold text-emerald-800/80">
                       Media Sosial
                     </div>
-                    <p className="text-xs text-slate-700 leading-relaxed">
-                      {activeBrief.positiveSummary.medsos}
-                    </p>
+                    {isEditingNarrative ? (
+                      <textarea
+                        value={draftPosMedsos}
+                        onChange={(e) => setDraftPosMedsos(e.target.value)}
+                        rows={3}
+                        aria-label="Edit Risalah Sentimen Positif Media Sosial"
+                        className="w-full px-2.5 py-1.5 text-xs text-slate-900 bg-white border border-emerald-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                      />
+                    ) : (
+                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                        {activeBrief.positiveSummary.medsos}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -495,21 +661,41 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                   <span>Risalah Sentimen Negatif</span>
                 </div>
                 <div className="space-y-2.5 divide-y divide-red-200/50">
-                  <div className="space-y-0.5">
+                  <div className="space-y-1">
                     <div className="text-[11px] font-semibold text-red-800/80">
                       Media Berita
                     </div>
-                    <p className="text-xs text-slate-700 leading-relaxed">
-                      {activeBrief.negativeSummary.berita}
-                    </p>
+                    {isEditingNarrative ? (
+                      <textarea
+                        value={draftNegBerita}
+                        onChange={(e) => setDraftNegBerita(e.target.value)}
+                        rows={3}
+                        aria-label="Edit Risalah Sentimen Negatif Media Berita"
+                        className="w-full px-2.5 py-1.5 text-xs text-slate-900 bg-white border border-red-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                      />
+                    ) : (
+                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                        {activeBrief.negativeSummary.berita}
+                      </p>
+                    )}
                   </div>
-                  <div className="space-y-0.5 pt-2.5">
+                  <div className="space-y-1 pt-2.5">
                     <div className="text-[11px] font-semibold text-red-800/80">
                       Media Sosial
                     </div>
-                    <p className="text-xs text-slate-700 leading-relaxed">
-                      {activeBrief.negativeSummary.medsos}
-                    </p>
+                    {isEditingNarrative ? (
+                      <textarea
+                        value={draftNegMedsos}
+                        onChange={(e) => setDraftNegMedsos(e.target.value)}
+                        rows={3}
+                        aria-label="Edit Risalah Sentimen Negatif Media Sosial"
+                        className="w-full px-2.5 py-1.5 text-xs text-slate-900 bg-white border border-red-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                      />
+                    ) : (
+                      <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">
+                        {activeBrief.negativeSummary.medsos}
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -626,23 +812,86 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
             </div>
 
             {/* Rekomendasi Tindak Lanjut Dinamis */}
-            {activeBrief.recommendations.length > 0 && (
+            {(isEditingNarrative || activeBrief.recommendations.length > 0) && (
               <div className="pt-4 print:pt-3 border-t border-slate-100 print-avoid-break">
                 <div className="bg-slate-50/75 border border-slate-200/80 rounded-lg p-4 print:p-3 space-y-2">
-                  <div className="text-xs font-semibold text-slate-800">
-                    Rekomendasi
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                      Rekomendasi
+                    </span>
+                    {isEditingNarrative && (
+                      <span className="text-[11px] text-slate-500">
+                        Tulis satu poin rekomendasi per baris
+                      </span>
+                    )}
                   </div>
-                  <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
-                    {activeBrief.recommendations.map((rec, idx) => (
-                      <li key={idx} className="flex items-start gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="w-1.5 h-1.5 rounded-full bg-[#B91C1C] shrink-0 mt-1.5"
-                        />
-                        <span>{rec}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  {isEditingNarrative ? (
+                    <textarea
+                      value={draftRecommendationsText}
+                      onChange={(e) => setDraftRecommendationsText(e.target.value)}
+                      rows={4}
+                      aria-label="Edit daftar Rekomendasi"
+                      className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                    />
+                  ) : (
+                    <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
+                      {activeBrief.recommendations.map((rec, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="w-1.5 h-1.5 rounded-full bg-[#B91C1C] shrink-0 mt-1.5"
+                          />
+                          <span>{rec}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Ringkasan Singkat Beranda & Tombol Save Bawah saat Edit Mode */}
+            {isEditingNarrative && (
+              <div className="no-print pt-4 border-t border-slate-100 space-y-4">
+                <div className="bg-slate-50/75 border border-slate-200/80 rounded-lg p-4 space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-800">
+                    Narasi Ringkasan Singkat (Ditampilkan di Kartu Beranda / Ringkasan)
+                  </label>
+                  <textarea
+                    value={draftSummarySentence}
+                    onChange={(e) => setDraftSummarySentence(e.target.value)}
+                    rows={3}
+                    aria-label="Edit Narasi Ringkasan Singkat"
+                    className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {activeBrief.isNarrativeEdited && (
+                    <button
+                      type="button"
+                      onClick={handleResetNarrative}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 hover:text-slate-900 mr-auto"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>Kembalikan ke Narasi Otomatis</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingNarrative(false)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>Batal</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveNarrative}
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B]"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Save Perubahan Narasi</span>
+                  </button>
                 </div>
               </div>
             )}

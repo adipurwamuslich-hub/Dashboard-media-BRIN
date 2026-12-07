@@ -4,6 +4,7 @@ import {
   CrisisDismissalRecord,
   DailyBrief,
   DailyBriefTopic,
+  DailyNarrativeOverrideRecord,
   DailySignalStatus,
   LightweightTone,
   MediaItem,
@@ -1645,7 +1646,8 @@ export const generateDailyBriefs = (
   items: MediaItem[],
   groupBy: 'crawled' | 'published' = 'crawled',
   includeNoise: boolean = false,
-  crisisDismissals?: Record<string, CrisisDismissalRecord>
+  crisisDismissals?: Record<string, CrisisDismissalRecord>,
+  narrativeOverrides?: Record<string, DailyNarrativeOverrideRecord>
 ): DailyBrief[] => {
   const byDate = new Map<string, MediaItem[]>();
 
@@ -2142,6 +2144,18 @@ const buildDailyRecommendations = (params: {
       medsosCount: medsosList.filter((i) => i.tone === 'Negatif').length,
     };
 
+    const narrativeOverride = narrativeOverrides?.[dateISO];
+    const hasCustomNarrative = Boolean(
+      narrativeOverride &&
+        (narrativeOverride.summarySentence !== undefined ||
+          narrativeOverride.prominentIssueDescription !== undefined ||
+          narrativeOverride.positiveBerita !== undefined ||
+          narrativeOverride.positiveMedsos !== undefined ||
+          narrativeOverride.negativeBerita !== undefined ||
+          narrativeOverride.negativeMedsos !== undefined ||
+          narrativeOverride.recommendations !== undefined)
+    );
+
     briefs.push({
       dateISO,
       dateDisplay: formatDisplayDate(dateISO),
@@ -2158,19 +2172,50 @@ const buildDailyRecommendations = (params: {
         topic: mainTopic,
         count: mainTopicItems.length,
         uniqueMediaCount: prominentMediaCount,
-        description: prominentIssueDescription,
+        description:
+          narrativeOverride?.prominentIssueDescription !== undefined
+            ? narrativeOverride.prominentIssueDescription
+            : prominentIssueDescription,
       },
       topTopics,
       topKeywords,
       toneCounts,
       tonePercentages,
-      positiveSummary,
-      negativeSummary,
+      positiveSummary: {
+        ...positiveSummary,
+        berita:
+          narrativeOverride?.positiveBerita !== undefined
+            ? narrativeOverride.positiveBerita
+            : positiveSummary.berita,
+        medsos:
+          narrativeOverride?.positiveMedsos !== undefined
+            ? narrativeOverride.positiveMedsos
+            : positiveSummary.medsos,
+      },
+      negativeSummary: {
+        ...negativeSummary,
+        berita:
+          narrativeOverride?.negativeBerita !== undefined
+            ? narrativeOverride.negativeBerita
+            : negativeSummary.berita,
+        medsos:
+          narrativeOverride?.negativeMedsos !== undefined
+            ? narrativeOverride.negativeMedsos
+            : negativeSummary.medsos,
+      },
       signal,
       highlightsBerita: externalHighlightsBerita,
       highlightsMedsos: externalHighlightsMedsos,
-      recommendations,
-      summarySentence,
+      recommendations:
+        narrativeOverride?.recommendations !== undefined
+          ? narrativeOverride.recommendations
+          : recommendations,
+      summarySentence:
+        narrativeOverride?.summarySentence !== undefined
+          ? narrativeOverride.summarySentence
+          : summarySentence,
+      isNarrativeEdited: hasCustomNarrative,
+      narrativeUpdatedAt: narrativeOverride?.updatedAt || undefined,
     });
   }
 
