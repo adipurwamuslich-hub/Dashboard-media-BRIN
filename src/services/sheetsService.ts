@@ -842,9 +842,16 @@ const POSITIVE_CUES =
   /\b(perkuat|terima|buka peluang|kolaborasi|potensi|inovatif|penghargaan|kerja sama|kerjasama|meningkat|prestasi|luncurkan|dukung|apresiasi|hormat|targetkan|efektif|sukses|unggulan|solusi|kembangkan|spesies(?:\s+[a-zA-Z0-9-]+){0,2}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies)\b/i;
 const ATTENTION_CUES =
   /\b(tagihan|pajak|bea masuk|keluhkan|kritik|mengkritik|disorot|soroti|evaluasi|belum adanya|masalah|kendala|terkendala|kontroversi|dugaan|gagal|menurun|protes|polemik|penurunan|tuding|tudingan|tuduh|tuduhan|kecam|korupsi|penyalahgunaan|penyelewengan|copot|pecat|mundur|skandal|sara|rasis|intoleran|diskriminasi)\b/i;
+const ACADEMIC_DISCUSSION_CUES =
+  /\b(bahas|membahas|kaji|mengkaji|kajian|riset|penelitian|meneliti|teliti|studi|diskusi|seminar|webinar|fgd|konferensi|simposium|bedah buku|pameran|workshop)\b/i;
+const DIRECT_CRISIS_OR_ACCUSATION_CUES =
+  /\b(tuding|menuding|tudingan|dituding|tuduh|menuduh|tuduhan|dituduh|kecam|mengecam|kecaman|dikecam|korupsi|penyalahgunaan|penyelewengan|skandal|pecat|dipecat|copot|dicopot|mundur|oknum|tersangka|terlibat\s+kasus|keluhkan|protes|polemik|tagihan|bea masuk|gagal|kritik|mengkritik|disorot|soroti)\b/i;
 
 export const classifyLightweightTone = (title: string): LightweightTone => {
-  const hasAttention = ATTENTION_CUES.test(title);
+  const isAcademicDiscussion =
+    ACADEMIC_DISCUSSION_CUES.test(title) &&
+    !DIRECT_CRISIS_OR_ACCUSATION_CUES.test(title);
+  const hasAttention = !isAcademicDiscussion && ATTENTION_CUES.test(title);
   const hasPositive = POSITIVE_CUES.test(title);
   if (hasAttention) return 'Negatif';
   if (hasPositive) return 'Positif';
@@ -853,7 +860,31 @@ export const classifyLightweightTone = (title: string): LightweightTone => {
 
 // RapidMiner ML Decision Rules (Trained on 12,000 BRIN Digital News Articles, 2023)
 const RM_SARA_REGEX =
-  /\b(sara|rasis|rasial|diskriminasi|penistaan|intoleran|intoleransi|radikalisme|sektarian|ujaran kebencian|sentimen agama|sentimen suku|kafir|minoritas)\b/i;
+  /\b(sara|rasis|rasial|diskriminasi|penistaan|intoleran|intoleransi|radikalisme|sektarian|ujaran kebencian|sentimen agama|sentimen suku|kafir)\b/i;
+
+const RM_BRIN_SUBJECT_REGEX =
+  /\b(brin|badan riset dan inovasi nasional|sivitas|civitas|asn brin|pegawai brin|peneliti brin|periset brin|pejabat brin|kepala brin|oknum peneliti|oknum pegawai|oknum asn|oknum brin)\b/i;
+
+const RM_SARA_INVOLVEMENT_REGEX =
+  /\b(tuding|menuding|tudingan|dituding|tuduh|menuduh|tuduhan|dituduh|terlibat|keterlibatan|libatkan|melibatkan|kasus|skandal|dugaan|diduga|tersangka|terjerat|pelaku|oknum|kecam|mengecam|kecaman|dikecam|lapor|laporkan|dilaporkan|polisi|pidana|pecat|dipecat|copot|dicopot|sanksi|pelanggaran|etik|diskriminatif|melakukan|lakukan)\b/i;
+
+const RM_SARA_STRONG_ACCUSATION_REGEX =
+  /\b(tuding|menuding|tudingan|dituding|tuduh|menuduh|tuduhan|dituduh|terlibat|keterlibatan|libatkan|melibatkan|oknum|tersangka|terjerat|skandal|pecat|dipecat|copot|dicopot|dikecam|dilaporkan|sanksi|pelanggaran|sivitas brin|civitas brin|pegawai brin|asn brin)\b/i;
+
+const isBrinSaraAccusationItem = (item: MediaItem): boolean => {
+  if (item.isToneVerified && item.tone !== 'Negatif') return false;
+  const title = item.title || '';
+  if (!RM_SARA_REGEX.test(title)) return false;
+  if (!RM_BRIN_SUBJECT_REGEX.test(title)) return false;
+  if (!RM_SARA_INVOLVEMENT_REGEX.test(title)) return false;
+  if (
+    ACADEMIC_DISCUSSION_CUES.test(title) &&
+    !RM_SARA_STRONG_ACCUSATION_REGEX.test(title)
+  ) {
+    return false;
+  }
+  return true;
+};
 
 const RM_ACCUSATION_REGEX =
   /\b(tuding|menuding|tudingan|tuduh|menuduh|tuduhan|kecam|mengecam|kecaman|kritik|mengkritik|kritikan|desak|mendesak|desakan|sorot|soroti|menyoroti|somasi|laporkan|dilaporkan|gugat|protes|penyimpangan|curang|menyalahkan)\b/i;
@@ -900,7 +931,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
   }
 
   // Evaluate 6 RapidMiner Crisis Decision Rules and preserve matched items
-  const saraItems = beritaItems.filter((b) => RM_SARA_REGEX.test(b.title));
+  const saraItems = beritaItems.filter(isBrinSaraAccusationItem);
   const saraCount = saraItems.length;
 
   const accusationItems = beritaItems.filter((b) =>
@@ -950,7 +981,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
     {
       id: 'rm-sara',
       number: 1,
-      title: 'Isu / tudingan SARA pada pemberitaan',
+      title: 'Tudingan BRIN/sivitas BRIN terlibat kasus SARA',
       thresholdLabel: '>= 1 berita (100% potensi krisis)',
       observedLabel: `${saraCount} berita`,
       triggered: saraCount >= 1,
