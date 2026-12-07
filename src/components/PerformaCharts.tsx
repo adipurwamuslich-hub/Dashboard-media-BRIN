@@ -499,12 +499,12 @@ export const ChannelUploadPieChart: React.FC<{
         />
       </div>
 
-      <div className="flex flex-col sm:flex-row items-center gap-6">
+      <div className="flex flex-col sm:flex-row print:flex-row items-center gap-6 print:gap-5">
         <div className="relative shrink-0">
           <svg
             ref={svgRef}
             viewBox="0 0 260 260"
-            className="w-60 h-60 select-none"
+            className="w-60 h-60 print:w-52 print:h-52 select-none"
             role="img"
             aria-label="Donut chart proporsi unggahan per kanal media sosial BRIN"
           >
@@ -1112,7 +1112,7 @@ export const FollowerMultiLineChart: React.FC<{
           <svg
             ref={svgRef}
             viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`}
-            className="w-full h-auto select-none overflow-visible"
+            className="w-full h-auto select-none overflow-visible print:overflow-hidden"
             role="img"
             aria-label="Grafik garis gabungan jumlah followers Instagram, TikTok, X, dan Facebook BRIN"
           >
@@ -1763,7 +1763,7 @@ export const AudienceResponsePanel: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 xl:gap-8 xl:divide-x xl:divide-slate-100">
+      <div className="grid grid-cols-1 xl:grid-cols-2 print:grid-cols-1 gap-6 xl:gap-8 print:gap-4 xl:divide-x print:divide-x-0 print:divide-y xl:divide-slate-100 print-avoid-break">
         <PercentagePieBlock
           data={catPie.data}
           title="Respon Audiens per Kategori (Kolom C)"
@@ -1780,7 +1780,7 @@ export const AudienceResponsePanel: React.FC<{
           centerEmblem="response"
         />
 
-        <div className="pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8 min-w-0">
+        <div className="pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8 print:pt-4 print:pl-0 min-w-0">
           <PercentagePieBlock
             data={heurPie.data}
             title="Respon Audiens per Kemasan (Kolom D)"
@@ -1815,7 +1815,7 @@ export const AudienceResponsePanel: React.FC<{
                   <th className="py-2 pr-3 font-medium">Judul / Topik</th>
                   <th className="py-2 pr-3 font-medium">Kategori</th>
                   <th className="py-2 pr-3 font-medium">Kemasan</th>
-                  <th className="py-2 text-right font-medium min-w-[140px]">Total Respon</th>
+                  <th className="py-2 text-right font-medium min-w-[140px] print:min-w-0">Total Respon</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -1829,25 +1829,25 @@ export const AudienceResponsePanel: React.FC<{
                       <td className="py-2 pr-3 font-mono-tabular font-semibold text-slate-400">
                         {idx + 1}
                       </td>
-                      <td className="py-2 pr-3 font-mono-tabular text-slate-500 whitespace-nowrap">
+                      <td className="py-2 pr-3 font-mono-tabular text-slate-500 whitespace-nowrap print:whitespace-normal">
                         {p.dateRaw}
                       </td>
-                      <td className="py-2 pr-3 text-slate-900 font-medium max-w-md">
+                      <td className="py-2 pr-3 text-slate-900 font-medium max-w-md print:max-w-none">
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="text-slate-400 shrink-0">
                             {inferContentIcon(p.heuristic || p.category, 'w-3.5 h-3.5')}
                           </span>
-                          <span className="truncate">{p.topic}</span>
+                          <span className="truncate print:whitespace-normal">{p.topic}</span>
                         </div>
                       </td>
-                      <td className="py-2 pr-3 text-slate-600 whitespace-nowrap">
+                      <td className="py-2 pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal">
                         {p.category}
                       </td>
-                      <td className="py-2 pr-3 text-slate-600 whitespace-nowrap">
+                      <td className="py-2 pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal">
                         {p.heuristic}
                       </td>
                       <td className="py-2 text-right font-mono-tabular whitespace-nowrap">
-                        <div className="inline-flex flex-col items-end gap-1 w-28">
+                        <div className="inline-flex flex-col items-end gap-1 w-28 print:w-20">
                           <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
                             <Hand className="w-3 h-3 text-[#064CFA]" />
                             {fmtInt(p.totalRespon)}
@@ -1908,7 +1908,7 @@ export const EngagementRateGaugeGrid: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3">
         {benchmarks.map((b) => {
           const maxScale = Math.max(
             b.idealMax * 1.4,
@@ -1947,7 +1947,7 @@ export const EngagementRateGaugeGrid: React.FC<{
           return (
             <div
               key={b.key}
-              className="border border-slate-200 rounded-lg p-4 bg-white space-y-3"
+              className="border border-slate-200 rounded-lg p-4 bg-white space-y-3 print-avoid-break"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
@@ -2165,7 +2165,7 @@ export const SentimentMonthlyPanel: React.FC<{
 
       {/* 3 Reaction Metric Cards with Social Emoji Motif */}
       <div className="space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3">
           <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
             <div>
               <div className="text-xs text-slate-500">Sentimen Positif</div>
@@ -2261,7 +2261,7 @@ export const SentimentMonthlyPanel: React.FC<{
       </div>
 
       {/* Breakdown per platform & monthly trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pt-3 border-t border-slate-100">
+      <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-4 pt-3 border-t border-slate-100">
         {/* Per Platform with brand badges */}
         <div className="space-y-3">
           <div className="text-xs font-semibold text-slate-700">

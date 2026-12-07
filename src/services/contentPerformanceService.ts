@@ -513,6 +513,37 @@ const classifyCommentDimension = (
       : 'Tanggapan Netral';
 };
 
+const PLATFORM_MARKER_ONLY_REGEX =
+  /^(?:(?:platform|kanal|media|dari|sumber)\s*[:\-]?\s*)?(?:ig|instagram|tik|tt|tik\s*tok|tiktok|fb|facebook|x|twitter|x\s*\/\s*twitter|all\s*platform)$/i;
+
+export const cleanDimensiCommentText = (raw: string): string | null => {
+  let text = (raw || '').replace(/\s+/g, ' ').trim();
+  if (!text || text === '-') return null;
+
+  // Strip leading platform markers like "IG:", "[FB]", "(TikTok) -", "IG ...", "FB ..."
+  text = text
+    .replace(
+      /^(?:[\[(]\s*(?:ig|instagram|tik|tt|tik\s*tok|tiktok|fb|facebook|x|twitter)\s*[\])]\s*|(?:ig|instagram|tik|tt|tik\s*tok|tiktok|fb|facebook|x|twitter)\s*[:\-–—|]+\s*|(?:ig|instagram|tik|tt|tik\s*tok|tiktok|fb|facebook)\s+)/i,
+      ''
+    )
+    .trim();
+
+  // Strip trailing platform markers like "(IG)", "[FB]", "- X", "/ Tik", or standalone trailing marker
+  text = text
+    .replace(
+      /(?:\s*[\[(]\s*(?:ig|instagram|tik|tt|tik\s*tok|tiktok|fb|facebook|x|twitter)\s*[\])]|\s*[-–—|/:]+\s*(?:ig|instagram|tik|tt|tik\s*tok|tiktok|fb|facebook|x|twitter)|\s+(?:ig|tik|tiktok|fb))$/i,
+      ''
+    )
+    .trim();
+
+  const bare = text.replace(/^[\s[\]()\-–—:*•.,/]+|[\s[\]()\-–—:*•.,/]+$/g, '').trim();
+  if (!bare || /^\d+$/.test(bare) || PLATFORM_MARKER_ONLY_REGEX.test(bare)) {
+    return null;
+  }
+
+  return text;
+};
+
 export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] => {
   if (matrix.length < 2) return [];
   const headers = matrix[0].map((h) => h.trim());
@@ -560,11 +591,10 @@ export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] =>
       const splitLines = (cell: string): string[] =>
         cell
           .split(/\r?\n+/)
-          .map((l) => l.trim())
-          .filter((l) => l.length > 0 && l !== '-');
+          .map((l) => cleanDimensiCommentText(l))
+          .filter((l): l is string => Boolean(l));
 
       for (const line of splitLines(posCell)) {
-        if (/^\d+$/.test(line)) continue;
         entries.push({
           id: `dim-${seq++}`,
           dateRaw,
@@ -580,7 +610,6 @@ export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] =>
       }
 
       for (const line of splitLines(negCell)) {
-        if (/^\d+$/.test(line)) continue;
         entries.push({
           id: `dim-${seq++}`,
           dateRaw,
@@ -598,11 +627,12 @@ export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] =>
     }
 
     // Mode B: Row-per-comment
-    const commentText =
+    const rawCommentText =
       colComment >= 0
         ? (row[colComment] || '').trim()
         : row.find((c) => c.trim().length > 15)?.trim() || '';
-    if (!commentText || commentText === '-') continue;
+    const commentText = cleanDimensiCommentText(rawCommentText);
+    if (!commentText) continue;
 
     const sentimentRaw = colSentLabel >= 0 ? row[colSentLabel] || '' : '';
     const sentiment = normalizeSentimentLabel(sentimentRaw);
@@ -1231,9 +1261,23 @@ const COMMENT_STOPWORDS = new Set([
   'dalam',
   'terima',
   'kasih',
+  'ig',
+  'instagram',
+  'tik',
+  'tiktok',
+  'fb',
+  'facebook',
+  'twitter',
 ]);
 
 export const analyzeDimensiEntries = (entries: DimensiCommentEntry[]) => {
+  const cleanedEntries = entries
+    .map((e) => {
+      const cleaned = cleanDimensiCommentText(e.comment);
+      return cleaned ? { ...e, comment: cleaned } : null;
+    })
+    .filter((e): e is DimensiCommentEntry => e !== null);
+
   const byDimensi = new Map<
     string,
     { pos: number; net: number; neg: number; total: number }
@@ -1245,7 +1289,7 @@ export const analyzeDimensiEntries = (entries: DimensiCommentEntry[]) => {
   let netCount = 0;
   let negCount = 0;
 
-  for (const e of entries) {
+  for (const e of cleanedEntries) {
     const dim = e.dimension || 'Umum';
     const cur = byDimensi.get(dim) || { pos: 0, net: 0, neg: 0, total: 0 };
     if (e.sentiment === 'Positif') {
@@ -1279,7 +1323,7 @@ export const analyzeDimensiEntries = (entries: DimensiCommentEntry[]) => {
     }
   }
 
-  const total = entries.length || 1;
+  const total = cleanedEntries.length || 1;
   const dimensionBreakdown = Array.from(byDimensi.entries())
     .map(([dimension, val]) => ({
       dimension,
@@ -1301,13 +1345,13 @@ export const analyzeDimensiEntries = (entries: DimensiCommentEntry[]) => {
     .map(([word, count]) => ({ word, count }));
 
   return {
-    total: entries.length,
+    total: cleanedEntries.length,
     posCount,
     netCount,
     negCount,
-    posPct: entries.length > 0 ? (posCount / total) * 100 : 0,
-    netPct: entries.length > 0 ? (netCount / total) * 100 : 0,
-    negPct: entries.length > 0 ? (negCount / total) * 100 : 0,
+    posPct: cleanedEntries.length > 0 ? (posCount / total) * 100 : 0,
+    netPct: cleanedEntries.length > 0 ? (netCount / total) * 100 : 0,
+    negPct: cleanedEntries.length > 0 ? (negCount / total) * 100 : 0,
     dimensionBreakdown,
     topPositiveThemes,
     topNegativeThemes,

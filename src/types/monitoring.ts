@@ -125,6 +125,7 @@ export interface DailyBrief {
   signal: DailySignalStatus;
   highlightsBerita: MediaItem[];
   highlightsMedsos: MediaItem[];
+  recommendations: string[];
   summarySentence: string;
 }
 

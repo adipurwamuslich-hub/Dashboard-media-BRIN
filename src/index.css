@@ -92,18 +92,25 @@
   white-space: nowrap;
 }
 
-/* Print / Save as PDF layout */
+/* Print / Save as PDF layout (A4 Portrait & Landscape safe) */
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 12mm;
+    size: A4;
+    margin: 10mm 11mm;
   }
 
+  html,
   body {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background-color: #FFFFFF !important;
     color: #0F172A !important;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    font-size: 11px !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   aside,
@@ -113,19 +120,72 @@
 
   header {
     position: static !important;
-    border-bottom: 1px solid #CBD5E1 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
+    min-height: 0 !important;
+    padding: 0 0 10px 0 !important;
+    margin: 0 0 12px 0 !important;
+    border-bottom: 1.5px solid #CBD5E1 !important;
+    justify-content: flex-start !important;
   }
 
   main {
-    padding: 12px 0 0 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* Prevent grid tracks or flex items from overflowing A4 margins */
+  [class*="grid"] > *,
+  [class*="flex"] > * {
+    min-width: 0 !important;
+  }
+
+  /* Expand scrollable tables/lists so PDF never chops rows */
+  .overflow-x-auto,
+  .overflow-y-auto,
+  .print-expand {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  /* Keep SVGs strictly within A4 printable bounds */
+  svg {
     max-width: 100% !important;
   }
 
-  section,
+  svg.overflow-visible {
+    overflow: hidden !important;
+  }
+
+  /* Tables paginate cleanly with repeating headers and intact rows */
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    page-break-inside: auto !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Keep headings attached to their content and protect compact blocks only */
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
   .print-avoid-break {
-    break-inside: avoid;
-    page-break-inside: avoid;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 }

@@ -274,7 +274,7 @@ export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${width} ${height}`}
-        className="w-full h-[220px] overflow-visible select-none"
+        className="w-full h-[220px] print:h-auto overflow-visible print:overflow-hidden select-none"
         role="img"
         aria-label="Grafik tren harian eksposur media BRIN"
       >
@@ -885,7 +885,7 @@ export const SourceLeaderboardChart: React.FC<SourceLeaderboardProps> = ({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${svgW} ${svgH}`}
-        className="w-full h-auto overflow-visible select-none"
+        className="w-full h-auto overflow-visible print:overflow-hidden select-none"
         role="img"
         aria-label={chartTitle}
       >

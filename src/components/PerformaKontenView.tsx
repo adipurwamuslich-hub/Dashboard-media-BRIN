@@ -24,6 +24,7 @@ import {
 import {
   SOCIAL_CHANNEL_BRANDS,
   analyzeDimensiEntries,
+  cleanDimensiCommentText,
   computeBreakdownStats,
   computeChannelPostShare,
   computeErBenchmarks,
@@ -194,14 +195,19 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  // Dimensi analysis (respects selectedMonth filter)
-  const monthFilteredDimensiEntries = useMemo(
-    () =>
+  // Dimensi analysis (respects selectedMonth filter & strips platform marker lines like IG/Tik/FB/X)
+  const monthFilteredDimensiEntries = useMemo(() => {
+    const scoped =
       selectedMonth === 'all'
         ? dimensiEntries
-        : dimensiEntries.filter((e) => e.monthKey === selectedMonth),
-    [dimensiEntries, selectedMonth]
-  );
+        : dimensiEntries.filter((e) => e.monthKey === selectedMonth);
+    return scoped
+      .map((e) => {
+        const cleaned = cleanDimensiCommentText(e.comment);
+        return cleaned ? { ...e, comment: cleaned } : null;
+      })
+      .filter((e): e is DimensiCommentEntry => e !== null);
+  }, [dimensiEntries, selectedMonth]);
 
   const dimensiAnalysis = useMemo(
     () => analyzeDimensiEntries(monthFilteredDimensiEntries),
@@ -257,7 +263,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   };
 
   const renderDimensiSection = () => (
-    <div className="bg-white border border-slate-200 rounded-lg p-6 space-y-5">
+    <div className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 space-y-5 print:space-y-4 print:overflow-visible">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
@@ -345,7 +351,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       ) : (
         <div className="space-y-5">
           {/* Summary counts */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3 print-avoid-break">
             <div className="border border-slate-200 rounded-md p-3.5">
               <div className="text-xs text-slate-500">
                 Komentar Positif dan Netral (Dimensi)
@@ -384,7 +390,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           </div>
 
           {/* Breakdown per Dimensi + Top Positive/Negative Themes */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-4 print-avoid-break">
             <div className="space-y-2.5">
               <div className="text-xs font-semibold text-slate-700">
                 Proporsi Sentimen per Dimensi Isu
@@ -409,7 +415,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3">
               <div className="border border-slate-200 rounded-md p-3.5 space-y-2">
                 <div className="text-xs font-semibold text-emerald-800">
                   Kata Kunci Apresiasi (Positif)
@@ -455,7 +461,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 <select
                   value={dimensiFilter}
                   onChange={(e) => setDimensiFilter(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
+                  className="no-print px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
                 >
                   <option value="all">Semua Dimensi</option>
                   {availableDimensions.map((d) => (
@@ -471,7 +477,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       e.target.value as 'all' | LightweightTone
                     )
                   }
-                  className="px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
+                  className="no-print px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
                 >
                   <option value="all">Semua Sentimen</option>
                   <option value="Positif">Positif</option>
@@ -482,7 +488,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 </span>
               </div>
 
-              <div className="relative">
+              <div className="no-print relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
@@ -494,31 +500,31 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto max-h-96 overflow-y-auto border border-slate-200 rounded-md">
-              <table className="w-full text-xs">
-                <thead className="bg-slate-50 sticky top-0 border-b border-slate-200 text-slate-600 text-left">
+            <div className="overflow-x-auto max-h-96 overflow-y-auto print:overflow-visible print:max-h-none border border-slate-200 rounded-md">
+              <table className="w-full text-xs print:text-[10px]">
+                <thead className="bg-slate-50 sticky top-0 print:static border-b border-slate-200 text-slate-600 text-left">
                   <tr>
-                    <th className="py-2 px-3 font-medium">Tanggal</th>
-                    <th className="py-2 px-3 font-medium">Judul Konten</th>
-                    <th className="py-2 px-3 font-medium">Dimensi</th>
-                    <th className="py-2 px-3 font-medium">Sentimen</th>
-                    <th className="py-2 px-3 font-medium">Komentar Audiens</th>
+                    <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Tanggal</th>
+                    <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Judul Konten</th>
+                    <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Dimensi</th>
+                    <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Sentimen</th>
+                    <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Komentar Audiens</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {filteredDimensiEntries.slice(0, 120).map((e) => (
                     <tr key={e.id} className="hover:bg-slate-50">
-                      <td className="py-2 px-3 font-mono-tabular text-slate-500 whitespace-nowrap">
+                      <td className="py-2 px-3 print:px-2 print:py-1.5 font-mono-tabular text-slate-500 whitespace-nowrap print:whitespace-normal align-top">
                         {e.dateRaw || '-'}
                       </td>
-                      <td className="py-2 px-3 font-medium text-slate-800 max-w-[200px] truncate" title={e.title}>
+                      <td className="py-2 px-3 print:px-2 print:py-1.5 font-medium text-slate-800 max-w-[200px] truncate print:max-w-[140px] print:whitespace-normal print:overflow-visible align-top" title={e.title}>
                         {e.title || '-'}
                       </td>
-                      <td className="py-2 px-3 text-slate-600 whitespace-nowrap">
+                      <td className="py-2 px-3 print:px-2 print:py-1.5 text-slate-600 whitespace-nowrap print:whitespace-normal align-top">
                         {e.dimension}
                       </td>
                       <td
-                        className={`py-2 px-3 font-medium whitespace-nowrap ${
+                        className={`py-2 px-3 print:px-2 print:py-1.5 font-medium whitespace-nowrap align-top ${
                           e.sentiment === 'Positif'
                             ? 'text-emerald-700'
                             : e.sentiment === 'Negatif'
@@ -528,7 +534,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       >
                         {e.sentiment}
                       </td>
-                      <td className="py-2 px-3 text-slate-700 leading-relaxed min-w-[260px]">
+                      <td className="py-2 px-3 print:px-2 print:py-1.5 text-slate-700 leading-relaxed min-w-[260px] print:min-w-0 whitespace-normal break-words align-top">
                         {e.comment}
                       </td>
                     </tr>
@@ -816,12 +822,12 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
       {/* 4-Column Dynamic Ringkasan Stack Cards */}
       {activeSubSection === 'ringkasan' && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-2 gap-4 print:gap-3">
           {/* Card 1: Unggahan Tertinggi di Salah Satu Kanal (replaces Total Unggahan) */}
           <button
             type="button"
             onClick={() => scrollToSection('sec-proporsi-kanal')}
-            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer group"
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer group print-avoid-break"
             title="Klik untuk melihat grafik Proporsi Unggahan per Kanal"
           >
             <div
@@ -913,7 +919,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           <button
             type="button"
             onClick={() => scrollToSection('sec-tren-followers')}
-            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200 cursor-pointer group"
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200 cursor-pointer group print-avoid-break"
             title="Klik untuk melihat grafik Tren Followers 4 Kanal"
           >
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#064CFA]" />
@@ -990,7 +996,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           <button
             type="button"
             onClick={() => scrollToSection('sec-respon-audiens')}
-            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-teal-200 cursor-pointer group"
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-teal-200 cursor-pointer group print-avoid-break"
             title="Klik untuk melihat Analisis Respon Audiens"
           >
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#0D9488]" />
@@ -1063,7 +1069,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           <button
             type="button"
             onClick={() => scrollToSection('sec-sentimen-komentar')}
-            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group"
+            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group print-avoid-break"
             title="Klik untuk melihat Proporsi Sentimen Komentar"
           >
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-emerald-600" />
@@ -1124,7 +1130,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         <>
           <div
             id="sec-proporsi-kanal"
-            className="bg-white border border-slate-200 rounded-lg p-6 scroll-mt-4"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break"
           >
             <ChannelUploadPieChart
               items={uploadShare.items}
@@ -1135,7 +1141,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
           <div
             id="sec-tren-followers"
-            className="bg-white border border-slate-200 rounded-lg p-6 scroll-mt-4"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break"
           >
             <FollowerMultiLineChart
               series={followerSeries}
@@ -1150,9 +1156,9 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       {(activeSubSection === 'ringkasan' ||
         activeSubSection === 'kategori-respon') && (
         <>
-          <div className="bg-white border border-slate-200 rounded-lg p-6 overflow-hidden">
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 xl:gap-8 xl:divide-x xl:divide-slate-100">
-              <div className="min-w-0">
+          <div className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible">
+            <div className="grid grid-cols-1 xl:grid-cols-2 print:grid-cols-1 gap-6 xl:gap-8 print:gap-4 xl:divide-x print:divide-x-0 print:divide-y xl:divide-slate-100">
+              <div className="min-w-0 print-avoid-break">
                 <BreakdownPieCard
                   title="3. Produksi Konten per Kategori"
                   subtitle="Kategorisasi judul konten (Raw kolom C)"
@@ -1161,7 +1167,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                   pngFilename="brin-produksi-kategori-pie.png"
                 />
               </div>
-              <div className="min-w-0 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8">
+              <div className="min-w-0 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8 print:pt-4 print:pl-0 print-avoid-break">
                 <BreakdownPieCard
                   title="4. Produksi Konten per Kemasan / Elemen Heuristik"
                   subtitle="Elemen pengemasan konten (Raw kolom D)"
@@ -1175,7 +1181,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
           <div
             id="sec-respon-audiens"
-            className="bg-white border border-slate-200 rounded-lg p-6 overflow-hidden scroll-mt-4"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible scroll-mt-4"
           >
             <AudienceResponsePanel
               byCategory={categoryStats}
@@ -1190,13 +1196,13 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       {(activeSubSection === 'ringkasan' ||
         activeSubSection === 'er-sentimen') && (
         <>
-          <div className="bg-white border border-slate-200 rounded-lg p-6">
+          <div className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 print:overflow-visible">
             <EngagementRateGaugeGrid benchmarks={erBenchmarks} />
           </div>
 
           <div
             id="sec-sentimen-komentar"
-            className="bg-white border border-slate-200 rounded-lg p-6 scroll-mt-4"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break"
           >
             <SentimentMonthlyPanel
               summary={sentimentSummary}

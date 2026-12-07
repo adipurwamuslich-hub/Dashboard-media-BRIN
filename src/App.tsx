@@ -1188,7 +1188,7 @@ export default function App() {
           </button>
 
           {/* CENTER BRAND LOCKUP: Logo + Bold Dashboard Title + Developer Credit */}
-          <div className="flex items-center justify-center gap-3.5 min-w-0 flex-1 px-2">
+          <div className="flex items-center justify-center print:justify-start gap-3.5 min-w-0 flex-1 px-2 print:px-0">
             <img
               src="/logo-brin.svg"
               alt="Logo Resmi Badan Riset dan Inovasi Nasional (BRIN)"
@@ -1197,9 +1197,9 @@ export default function App() {
             />
             <span
               aria-hidden="true"
-              className="h-7 w-px bg-slate-200 shrink-0 hidden sm:inline-block"
+              className="h-7 w-px bg-slate-200 shrink-0 hidden sm:inline-block print:inline-block"
             />
-            <div className="min-w-0 hidden sm:flex flex-col">
+            <div className="min-w-0 hidden sm:flex print:flex flex-col">
               <h1 className="font-display font-extrabold text-base lg:text-xl tracking-tight text-slate-900 leading-tight truncate">
                 Dasbor Media Sosial BRIN
               </h1>
@@ -1227,7 +1227,7 @@ export default function App() {
         </header>
 
         {/* Mobile Title & Developer Subtitle */}
-        <div className="sm:hidden bg-white border-b border-slate-200 px-4 py-2 flex flex-col gap-0.5">
+        <div className="no-print sm:hidden bg-white border-b border-slate-200 px-4 py-2 flex flex-col gap-0.5">
           <div className="font-display font-extrabold text-sm text-slate-900 truncate">
             Dasbor Media Sosial BRIN
           </div>
@@ -1237,7 +1237,7 @@ export default function App() {
         </div>
 
         {/* Workspace Viewport */}
-        <main className="flex-1 p-4 lg:p-8 max-w-[1440px] w-full mx-auto space-y-6">
+        <main className="flex-1 p-4 lg:p-8 print:p-0 max-w-[1440px] w-full mx-auto space-y-6 print:space-y-4">
           {/* PERFORMA KONTEN WORKSPACE */}
           {menuMode === 'performa' && (
             <PerformaKontenView
@@ -1386,12 +1386,12 @@ export default function App() {
           {activeNav === 'overview' && (
             <div className="space-y-6">
               {/* 4-Column Dynamic Stack Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-2 gap-4 print:gap-3">
                 {/* Card 1: Total Item Relevan BRIN */}
                 <button
                   type="button"
                   onClick={() => scrollToEksternalSection('eksternal-tabel-gabungan')}
-                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer group"
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer group print-avoid-break"
                   title="Klik untuk melihat Daftar Lengkap Hasil Crawling"
                 >
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-slate-900" />
@@ -1451,7 +1451,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveNav('berita')}
-                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-red-200 cursor-pointer group"
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-red-200 cursor-pointer group print-avoid-break"
                   title="Klik untuk membuka halaman monitoring Berita"
                 >
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
@@ -1514,7 +1514,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setActiveNav('medsos')}
-                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200 cursor-pointer group"
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-blue-200 cursor-pointer group print-avoid-break"
                   title="Klik untuk membuka halaman monitoring Media Sosial"
                 >
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#064CFA]" />
@@ -1575,7 +1575,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => scrollToEksternalSection('eksternal-nada-judul')}
-                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group"
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group print-avoid-break"
                   title="Klik untuk melihat grafik Indikasi Nada Judul"
                 >
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-emerald-600" />
@@ -1683,6 +1683,7 @@ export default function App() {
                               .filter((r) => r.triggered)
                               .map((r) => `${r.title} (${r.observedLabel})`),
                             topTopics: latestBrief.topTopics,
+                            recommendations: latestBrief.recommendations,
                             highlightsBerita: latestBrief.highlightsBerita,
                             highlightsMedsos: latestBrief.highlightsMedsos,
                           });
@@ -1731,10 +1732,10 @@ export default function App() {
               {/* Charts Grid (Combined in one card) */}
               <div
                 id="eksternal-nada-judul"
-                className="bg-white border border-slate-200 rounded-xl p-6 scroll-mt-4"
+                className="bg-white border border-slate-200 rounded-xl p-6 print:p-4 scroll-mt-4 print:overflow-visible"
               >
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 xl:gap-8 xl:divide-x xl:divide-slate-100">
-                  <div className="xl:col-span-2 min-w-0">
+                <div className="grid grid-cols-1 xl:grid-cols-3 print:grid-cols-1 gap-6 xl:gap-8 print:gap-4 xl:divide-x print:divide-x-0 print:divide-y xl:divide-slate-100">
+                  <div className="xl:col-span-2 min-w-0 print-avoid-break">
                     <div className="mb-4">
                       <h2 className="text-base font-semibold text-slate-900">
                         Tren Volume Harian (Medsos vs Berita)
@@ -1746,7 +1747,7 @@ export default function App() {
                     <DailyTrendChart items={relevantCombined} dateBasis="crawled" />
                   </div>
 
-                  <div className="min-w-0 space-y-4 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8">
+                  <div className="min-w-0 space-y-4 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8 print:pt-4 print:pl-0 print-avoid-break">
                     <div>
                       <h2 className="text-base font-semibold text-slate-900">
                         Indikasi Nada Judul
@@ -1766,10 +1767,10 @@ export default function App() {
               {/* Platform & Media Leaderboards (Combined in one card) */}
               <div
                 id="eksternal-sebaran-sumber"
-                className="bg-white border border-slate-200 rounded-xl p-6 scroll-mt-4"
+                className="bg-white border border-slate-200 rounded-xl p-6 print:p-4 scroll-mt-4 print:overflow-visible"
               >
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8 lg:divide-x lg:divide-slate-100">
-                  <div className="space-y-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-1 gap-6 lg:gap-8 print:gap-4 lg:divide-x print:divide-x-0 print:divide-y lg:divide-slate-100">
+                  <div className="space-y-4 min-w-0 print-avoid-break">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
@@ -1790,7 +1791,7 @@ export default function App() {
                     />
                   </div>
 
-                  <div className="space-y-4 pt-6 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-8">
+                  <div className="space-y-4 pt-6 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-8 print:pt-4 print:pl-0 min-w-0 print-avoid-break">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-md bg-[#B91C1C] text-white inline-flex items-center justify-center shrink-0">
@@ -1855,8 +1856,8 @@ export default function App() {
           {/* VIEW 3: MEDIA SOSIAL */}
           {activeNav === 'medsos' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="relative overflow-hidden lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 print:grid-cols-1 gap-6 print:gap-4">
+                <div className="relative overflow-hidden print:overflow-visible lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6 print:p-4 min-w-0 print-avoid-break">
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#064CFA]" />
                   <div className="mb-4 flex items-center gap-2.5">
                     <span className="w-7 h-7 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
@@ -1880,7 +1881,7 @@ export default function App() {
                     chartSubtitle="Berdasarkan Timestamp Tarik & Tanggal Publikasi"
                   />
                 </div>
-                <div className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                <div className="relative overflow-hidden print:overflow-visible bg-white border border-slate-200 rounded-xl p-6 print:p-4 space-y-4 min-w-0 print-avoid-break">
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-slate-900" />
                   <h2 className="text-base font-semibold text-slate-900">
                     Distribusi Platform
@@ -1908,8 +1909,8 @@ export default function App() {
           {/* VIEW 4: BERITA */}
           {activeNav === 'berita' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <div className="relative overflow-hidden lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6">
+              <div className="grid grid-cols-1 lg:grid-cols-3 print:grid-cols-1 gap-6 print:gap-4">
+                <div className="relative overflow-hidden print:overflow-visible lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6 print:p-4 min-w-0 print-avoid-break">
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
                   <div className="mb-4 flex items-center gap-2.5">
                     <span className="w-7 h-7 rounded-md bg-[#B91C1C] text-white inline-flex items-center justify-center shrink-0">
@@ -1933,7 +1934,7 @@ export default function App() {
                     chartSubtitle="Berdasarkan Waktu Crawling & Tanggal Terbit"
                   />
                 </div>
-                <div className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+                <div className="relative overflow-hidden print:overflow-visible bg-white border border-slate-200 rounded-xl p-6 print:p-4 space-y-4 min-w-0 print-avoid-break">
                   <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#B91C1C]" />
                   <h2 className="text-base font-semibold text-slate-900">
                     Media Berita Teratas

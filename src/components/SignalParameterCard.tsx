@@ -115,7 +115,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
   return (
     <section
       aria-label="Sinyal Parameter Harian dan Keputusan Krisis"
-      className="relative overflow-hidden bg-white border border-slate-200 rounded-xl p-6 space-y-5 print-avoid-break"
+      className="relative overflow-hidden print:overflow-visible bg-white border border-slate-200 rounded-xl p-6 print:p-4 space-y-5 print:space-y-3.5"
     >
       <div
         className="absolute top-0 left-0 right-0 h-[3px]"
@@ -123,7 +123,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
       />
 
       {/* Top Status Banner */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-100 pb-4 print-avoid-break">
         <div className="space-y-1.5">
           <div className="text-xs text-slate-500">
             Sinyal Parameter Harian &amp; Keputusan Krisis (Berita + Medsos
@@ -197,7 +197,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
       </div>
 
       {/* 3 Parameter Options */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 print:grid-cols-3 print:gap-2.5 print-avoid-break">
         {PARAMETER_OPTIONS.map((opt) => {
           const isCurrent = signal.level === opt.level;
           const barColor =
@@ -287,11 +287,11 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-medium">
-                    <th className="py-2.5 px-3 w-10">#</th>
-                    <th className="py-2.5 px-3">Indikator RapidMiner</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Ambang Batas</th>
-                    <th className="py-2.5 px-3 whitespace-nowrap">Kondisi Hari Ini</th>
-                    <th className="py-2.5 px-3 text-right whitespace-nowrap">Status</th>
+                    <th className="py-2.5 px-3 print:px-2 w-10">#</th>
+                    <th className="py-2.5 px-3 print:px-2">Indikator RapidMiner</th>
+                    <th className="py-2.5 px-3 print:px-2 whitespace-nowrap print:whitespace-normal">Ambang Batas</th>
+                    <th className="py-2.5 px-3 print:px-2 whitespace-nowrap print:whitespace-normal">Kondisi Hari Ini</th>
+                    <th className="py-2.5 px-3 print:px-2 text-right whitespace-nowrap print:whitespace-normal">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -300,19 +300,19 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
                       key={rule.id}
                       className={rule.triggered ? 'bg-red-50/50' : 'bg-white hover:bg-slate-50/70'}
                     >
-                      <td className="py-2.5 px-3 font-mono-tabular text-slate-400">
+                      <td className="py-2.5 px-3 print:px-2 print:py-1.5 font-mono-tabular text-slate-400">
                         {rule.number}
                       </td>
-                      <td className="py-2.5 px-3 font-medium text-slate-800">
+                      <td className="py-2.5 px-3 print:px-2 print:py-1.5 font-medium text-slate-800">
                         {rule.title}
                       </td>
-                      <td className="py-2.5 px-3 font-mono-tabular text-slate-600 whitespace-nowrap">
+                      <td className="py-2.5 px-3 print:px-2 print:py-1.5 font-mono-tabular text-slate-600 whitespace-nowrap print:whitespace-normal">
                         {rule.thresholdLabel}
                       </td>
-                      <td className="py-2.5 px-3 font-mono-tabular text-slate-800 whitespace-nowrap">
+                      <td className="py-2.5 px-3 print:px-2 print:py-1.5 font-mono-tabular text-slate-800 whitespace-nowrap print:whitespace-normal">
                         {rule.observedLabel}
                       </td>
-                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                      <td className="py-2.5 px-3 print:px-2 print:py-1.5 text-right whitespace-nowrap print:whitespace-normal">
                         {rule.triggered ? (
                           <span className="font-semibold text-red-700">
                             Terpicu · {rule.severityLabel}

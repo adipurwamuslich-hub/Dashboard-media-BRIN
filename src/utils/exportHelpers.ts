@@ -210,6 +210,7 @@ export const formatDailyAnalysisCopyText = (params: {
   tonePercentages?: { Positif: number; Netral: number; Negatif: number };
   triggeredRuleTitles: string[];
   topTopics: DailyBriefTopic[];
+  recommendations?: string[];
   highlightsBerita?: MediaItem[];
   highlightsMedsos?: MediaItem[];
 }): string => {
@@ -237,7 +238,7 @@ export const formatDailyAnalysisCopyText = (params: {
   if (params.prominentIssue) {
     lines.push(
       '',
-      `Isu Paling Menonjol: ${params.prominentIssue.topic}`,
+      `Isu Paling Menonjol: ${params.prominentIssue.topic}.`,
       params.prominentIssue.description
     );
   } else {
@@ -264,7 +265,7 @@ export const formatDailyAnalysisCopyText = (params: {
   if (params.positiveSummary) {
     lines.push(
       '',
-      'Risalah Positif:',
+      'Risalah Sentimen Positif:',
       `- ${params.positiveSummary.berita}`,
       `- ${params.positiveSummary.medsos}`
     );
@@ -273,7 +274,7 @@ export const formatDailyAnalysisCopyText = (params: {
   if (params.negativeSummary) {
     lines.push(
       '',
-      'Risalah Negatif:',
+      'Risalah Sentimen Negatif:',
       `- ${params.negativeSummary.berita}`,
       `- ${params.negativeSummary.medsos}`
     );
@@ -287,6 +288,13 @@ export const formatDailyAnalysisCopyText = (params: {
           ? `${t.uniqueBeritaMediaCount} media berita`
           : `${t.uniqueMediaCount} kanal`;
       lines.push(`- ${t.topic}: ${mediaInfo} (${t.count} item)`);
+    }
+  }
+
+  if (params.recommendations && params.recommendations.length > 0) {
+    lines.push('', 'Rekomendasi:');
+    for (const rec of params.recommendations) {
+      lines.push(`- ${rec}`);
     }
   }
 
@@ -305,6 +313,10 @@ export const formatDailyAnalysisCopyText = (params: {
     });
   }
 
-  lines.push('', 'Dikembangkan oleh Tim Produksi Media Sosial BRIN');
+  lines.push(
+    '',
+    '_Pantauan dan analisis oleh Tim Produksi Media Sosial BRIN_',
+    'Selengkapnya pada dashboard utama'
+  );
   return lines.join('\n');
 };

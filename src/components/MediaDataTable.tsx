@@ -137,56 +137,65 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
       className="space-y-1"
       onClick={(e) => e.stopPropagation()}
     >
-      <div
-        className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden"
-        role="group"
-        aria-label={`Ubah sentimen untuk ${item.title.slice(0, 40)}`}
-      >
-        {TONE_OPTIONS.map((opt, idx) => {
-          const isActive = item.tone === opt.value;
-          return (
+      <div className="print:hidden space-y-1">
+        <div
+          className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden"
+          role="group"
+          aria-label={`Ubah sentimen untuk ${item.title.slice(0, 40)}`}
+        >
+          {TONE_OPTIONS.map((opt, idx) => {
+            const isActive = item.tone === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => onUpdateTone(item, opt.value)}
+                className={`${compact ? 'px-2 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} whitespace-nowrap transition-colors ${
+                  idx > 0 ? 'border-l border-slate-200' : ''
+                } ${
+                  isActive
+                    ? opt.activeClass
+                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                }`}
+              >
+                {compact ? opt.shortLabel : opt.value}
+              </button>
+            );
+          })}
+        </div>
+
+        {item.isToneVerified && (
+          <div className="flex items-center gap-2 text-[11px] text-slate-500">
+            <span className="inline-flex items-center gap-1 text-slate-700 font-medium">
+              <Check className="w-3 h-3 text-emerald-700" />
+              <span>Terverifikasi manual</span>
+            </span>
             <button
-              key={opt.value}
               type="button"
-              onClick={() => onUpdateTone(item, opt.value)}
-              className={`${compact ? 'px-2 py-1 text-[11px]' : 'px-3 py-1.5 text-xs'} whitespace-nowrap transition-colors ${
-                idx > 0 ? 'border-l border-slate-200' : ''
-              } ${
-                isActive
-                  ? opt.activeClass
-                  : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-              }`}
+              onClick={() => onResetTone(item)}
+              className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-800 underline"
+              title="Kembalikan ke klasifikasi otomatis"
             >
-              {compact ? opt.shortLabel : opt.value}
+              <RotateCcw className="w-2.5 h-2.5" />
+              <span>Reset</span>
             </button>
-          );
-        })}
+          </div>
+        )}
       </div>
 
-      {item.isToneVerified && (
-        <div className="flex items-center gap-2 text-[11px] text-slate-500">
-          <span className="inline-flex items-center gap-1 text-slate-700 font-medium">
-            <Check className="w-3 h-3 text-emerald-700" />
-            <span>Terverifikasi manual</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => onResetTone(item)}
-            className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-800 underline"
-            title="Kembalikan ke klasifikasi otomatis"
-          >
-            <RotateCcw className="w-2.5 h-2.5" />
-            <span>Reset</span>
-          </button>
-        </div>
-      )}
+      <div className="hidden print:block text-[10px]">
+        {renderToneText(item.tone)}
+        {item.isToneVerified && (
+          <span className="text-slate-500"> · Terverifikasi</span>
+        )}
+      </div>
     </div>
   );
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg">
       {/* Toolbar */}
-      <div className="p-4 border-b border-slate-200 flex flex-col gap-3">
+      <div className="p-4 print:px-3 print:py-2.5 border-b border-slate-200 flex flex-col gap-3">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-slate-900">{title}</h3>
@@ -206,22 +215,25 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
                   {' '}
                   <span aria-hidden="true">·</span>{' '}
                   <span>
-                    {noiseCount} noise non-BRIN terdeteksi (
-                    <button
-                      type="button"
-                      onClick={onToggleHideNoise}
-                      className="underline hover:text-slate-900 font-medium"
-                    >
-                      {hideNoise ? 'tampilkan semua' : 'sembunyikan noise'}
-                    </button>
-                    )
+                    {noiseCount} noise non-BRIN terdeteksi
+                    <span className="print:hidden">
+                      {' '}(
+                      <button
+                        type="button"
+                        onClick={onToggleHideNoise}
+                        className="underline hover:text-slate-900 font-medium"
+                      >
+                        {hideNoise ? 'tampilkan semua' : 'sembunyikan noise'}
+                      </button>
+                      )
+                    </span>
                   </span>
                 </>
               )}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="no-print flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -286,49 +298,49 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
           Tidak ada data yang cocok dengan filter saat ini.
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto print:overflow-visible">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                <th className="py-2.5 px-4 whitespace-nowrap">
+              <tr className="border-b border-slate-200 bg-slate-50/70 text-xs print:text-[10px] font-medium text-slate-500">
+                <th className="py-2.5 px-4 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-normal">
                   <button
                     type="button"
                     onClick={() => toggleSort('crawled')}
                     className="inline-flex items-center gap-1 hover:text-slate-900"
                   >
                     <span>Tgl Crawling</span>
-                    <ArrowUpDown className="w-3 h-3" />
+                    <ArrowUpDown className="w-3 h-3 print:hidden" />
                   </button>
                 </th>
-                <th className="py-2.5 px-3 whitespace-nowrap">
+                <th className="py-2.5 px-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-normal">
                   <button
                     type="button"
                     onClick={() => toggleSort('published')}
                     className="inline-flex items-center gap-1 hover:text-slate-900"
                   >
                     <span>Tgl Rilis</span>
-                    <ArrowUpDown className="w-3 h-3" />
+                    <ArrowUpDown className="w-3 h-3 print:hidden" />
                   </button>
                 </th>
                 {showChannelColumn && (
-                  <th className="py-2.5 px-3 whitespace-nowrap">Kanal</th>
+                  <th className="py-2.5 px-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-normal">Kanal</th>
                 )}
-                <th className="py-2.5 px-3 whitespace-nowrap">
+                <th className="py-2.5 px-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-normal">
                   <button
                     type="button"
                     onClick={() => toggleSort('source')}
                     className="inline-flex items-center gap-1 hover:text-slate-900"
                   >
                     <span>Platform / Media</span>
-                    <ArrowUpDown className="w-3 h-3" />
+                    <ArrowUpDown className="w-3 h-3 print:hidden" />
                   </button>
                 </th>
-                <th className="py-2.5 px-3">Judul Berita / Konten</th>
-                <th className="py-2.5 px-3 whitespace-nowrap">Topik &amp; Verifikasi Sentimen</th>
-                <th className="py-2.5 px-4 text-right whitespace-nowrap">URL Berita / Konten</th>
+                <th className="py-2.5 px-3 print:px-2 print:py-1.5">Judul Berita / Konten</th>
+                <th className="py-2.5 px-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-normal">Topik &amp; Sentimen</th>
+                <th className="py-2.5 px-4 text-right whitespace-nowrap print:hidden">URL Berita / Konten</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
+            <tbody className="divide-y divide-slate-100 text-sm print:text-[11px]">
               {filtered.slice(0, 150).map((item) => (
                 <tr
                   key={item.id}
@@ -337,43 +349,43 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
                     !item.isRelevantBrin ? 'opacity-60 bg-slate-50/40' : ''
                   }`}
                 >
-                  <td className="py-3 px-4 text-xs text-slate-600 font-mono-tabular whitespace-nowrap align-top">
+                  <td className="py-3 px-4 print:px-2 print:py-1.5 text-xs print:text-[10px] text-slate-600 font-mono-tabular whitespace-nowrap print:whitespace-normal align-top">
                     {item.crawledAtRaw}
                   </td>
-                  <td className="py-3 px-3 text-xs text-slate-600 font-mono-tabular whitespace-nowrap max-w-[190px] truncate align-top">
+                  <td className="py-3 px-3 print:px-2 print:py-1.5 text-xs print:text-[10px] text-slate-600 font-mono-tabular whitespace-nowrap max-w-[190px] truncate print:max-w-[96px] print:whitespace-normal print:overflow-visible align-top">
                     {item.publishedDisplay}
                   </td>
                   {showChannelColumn && (
-                    <td className="py-3 px-3 text-xs text-slate-600 whitespace-nowrap align-top">
+                    <td className="py-3 px-3 print:px-2 print:py-1.5 text-xs print:text-[10px] text-slate-600 whitespace-nowrap print:whitespace-normal align-top">
                       {item.channel === 'medsos' ? 'Konten Medsos' : 'Berita'}
                     </td>
                   )}
-                  <td className="py-3 px-3 whitespace-nowrap align-top">
-                    <div className="text-xs font-medium text-slate-900">
+                  <td className="py-3 px-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-normal align-top">
+                    <div className="text-xs print:text-[10px] font-medium text-slate-900">
                       {item.source}
                     </div>
                     {item.author && item.author !== '-' && (
-                      <div className="text-xs text-slate-500 max-w-[140px] truncate">
+                      <div className="text-xs print:text-[10px] text-slate-500 max-w-[140px] truncate print:max-w-[110px] print:whitespace-normal print:overflow-visible">
                         {item.author}
                       </div>
                     )}
                   </td>
-                  <td className="py-3 px-3 min-w-[320px] max-w-2xl align-top">
-                    <div className="text-sm text-slate-900 font-medium whitespace-normal break-words leading-relaxed">
+                  <td className="py-3 px-3 print:px-2 print:py-1.5 min-w-[320px] max-w-2xl print:min-w-0 print:max-w-none align-top">
+                    <div className="text-sm print:text-[11px] text-slate-900 font-medium whitespace-normal break-words leading-relaxed print:leading-snug">
                       {item.title}
                     </div>
                     {!item.isRelevantBrin && (
-                      <div className="text-xs text-slate-500 mt-1">
+                      <div className="text-xs print:text-[10px] text-slate-500 mt-1">
                         Terindikasi noise: {item.noiseReason}
                       </div>
                     )}
                   </td>
-                  <td className="py-3 px-3 whitespace-nowrap text-xs align-top space-y-1.5">
+                  <td className="py-3 px-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-normal text-xs print:text-[10px] align-top space-y-1.5">
                     <div className="text-slate-700">{item.topic}</div>
                     {renderToneToggle(item, true)}
                   </td>
                   <td
-                    className="py-3 px-4 text-right whitespace-nowrap align-top"
+                    className="py-3 px-4 text-right whitespace-nowrap align-top print:hidden"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {item.url ? (
@@ -417,7 +429,7 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
       {/* Detail Modal */}
       {selectedItem && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/35 flex items-center justify-center p-4"
+          className="no-print fixed inset-0 z-50 bg-slate-900/35 flex items-center justify-center p-4"
           onClick={() => setSelectedItemId(null)}
         >
           <div
