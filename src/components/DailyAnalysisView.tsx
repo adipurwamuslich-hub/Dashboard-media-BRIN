@@ -7,10 +7,15 @@ import {
   MessageSquareText,
   Newspaper,
   Printer,
-  RotateCcw,
   Smile,
 } from 'lucide-react';
-import { LightweightTone, MediaItem, SocialChannelKey } from '../types/monitoring';
+import {
+  CrisisDismissalRecord,
+  LightweightTone,
+  MediaItem,
+  SignalLevel,
+  SocialChannelKey,
+} from '../types/monitoring';
 import { generateDailyBriefs, isInternalBrinSource } from '../services/sheetsService';
 import { SOCIAL_CHANNEL_BRANDS } from '../services/contentPerformanceService';
 import {
@@ -32,9 +37,11 @@ const inferEksternalSocialKey = (name: string): SocialChannelKey | null => {
 interface DailyAnalysisViewProps {
   items: MediaItem[];
   hideNoise: boolean;
+  crisisDismissals: Record<string, CrisisDismissalRecord>;
   onToggleHideNoise: () => void;
   onUpdateTone: (item: MediaItem, tone: LightweightTone) => void;
-  onResetTone: (item: MediaItem) => void;
+  onDismissCrisis: (dateKey: string, originalLevel: SignalLevel) => void;
+  onRestoreCrisisCheck: (dateKey: string) => void;
 }
 
 const TONE_OPTIONS: Array<{
@@ -62,15 +69,17 @@ const TONE_OPTIONS: Array<{
 export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
   items,
   hideNoise,
+  crisisDismissals,
   onToggleHideNoise,
   onUpdateTone,
-  onResetTone,
+  onDismissCrisis,
+  onRestoreCrisisCheck,
 }) => {
   const [groupBy, setGroupBy] = useState<'crawled' | 'published'>('crawled');
 
   const briefs = useMemo(
-    () => generateDailyBriefs(items, groupBy, !hideNoise),
-    [items, groupBy, hideNoise]
+    () => generateDailyBriefs(items, groupBy, !hideNoise, crisisDismissals),
+    [items, groupBy, hideNoise, crisisDismissals]
   );
 
   const [selectedDate, setSelectedDate] = useState<string>('');
@@ -107,6 +116,8 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
       toneCounts: activeBrief.toneCounts,
       tonePercentages: activeBrief.tonePercentages,
       triggeredRuleTitles,
+      isCrisisDismissed: activeBrief.signal.isCrisisDismissed,
+      originalSignalLevel: activeBrief.signal.originalLevel,
       topTopics: activeBrief.topTopics,
       recommendations: activeBrief.recommendations,
       highlightsBerita: activeBrief.highlightsBerita,
@@ -151,17 +162,16 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
           })}
         </div>
         {item.isToneVerified && (
-          <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+          <span
+            className="inline-flex items-center gap-1 text-[11px] text-emerald-800 font-medium"
+            title={
+              item.verifiedAt
+                ? `Terekam sebagai status terupdate pada ${item.verifiedAt}`
+                : 'Terekam permanen sebagai status terupdate'
+            }
+          >
             <Check className="w-3 h-3 text-emerald-700" />
-            <span>Terverifikasi</span>
-            <button
-              type="button"
-              onClick={() => onResetTone(item)}
-              className="inline-flex items-center gap-0.5 text-slate-400 hover:text-slate-900 underline"
-            >
-              <RotateCcw className="w-2.5 h-2.5" />
-              <span>Reset</span>
-            </button>
+            <span>Terverifikasi · Status terupdate</span>
           </span>
         )}
       </div>
@@ -756,8 +766,12 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
           <SignalParameterCard
             signal={activeBrief.signal}
             dateLabel={activeBrief.dateDisplay}
+            dateKey={activeBrief.dateISO}
             beritaCount={activeBrief.beritaCount}
             medsosCount={activeBrief.medsosCount}
+            onDismissCrisis={onDismissCrisis}
+            onRestoreCrisisCheck={onRestoreCrisisCheck}
+            onUpdateTone={onUpdateTone}
           />
         </div>
       ) : null}

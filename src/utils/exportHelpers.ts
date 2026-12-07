@@ -209,6 +209,8 @@ export const formatDailyAnalysisCopyText = (params: {
   toneCounts?: { Positif: number; Netral: number; Negatif: number };
   tonePercentages?: { Positif: number; Netral: number; Negatif: number };
   triggeredRuleTitles: string[];
+  isCrisisDismissed?: boolean;
+  originalSignalLevel?: string;
   topTopics: DailyBriefTopic[];
   recommendations?: string[];
   highlightsBerita?: MediaItem[];
@@ -225,11 +227,15 @@ export const formatDailyAnalysisCopyText = (params: {
     );
   }
 
+  const crisisLabel = params.isCrisisDismissed
+    ? `${params.signalLevel} (Terverifikasi Manual · Tidak Terjadi Krisis)`
+    : params.signalLevel;
+
   lines.push(
-    `Status Krisis: ${params.signalLevel} (Positif+Netral ${fmtPct(params.positiveNeutralPct)} | Negatif ${fmtPct(params.negativePct)})`
+    `Status Krisis: ${crisisLabel} (Positif+Netral ${fmtPct(params.positiveNeutralPct)} | Negatif ${fmtPct(params.negativePct)})`
   );
 
-  if (params.triggeredRuleTitles.length > 0) {
+  if (!params.isCrisisDismissed && params.triggeredRuleTitles.length > 0) {
     lines.push(
       `Indikator Krisis RapidMiner Terpicu: ${params.triggeredRuleTitles.join('; ')}`
     );

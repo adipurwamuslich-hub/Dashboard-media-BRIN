@@ -25,6 +25,7 @@ import {
 import {
   ChannelType,
   ColumnMapping,
+  CrisisDismissalRecord,
   DateRangePreset,
   DimensiCommentEntry,
   LightweightTone,
@@ -35,10 +36,13 @@ import {
   RawContentRow,
   SentimenPostRow,
   SheetSourceConfig,
+  SignalLevel,
   SyncIntervalMinutes,
+  ToneOverrideRecord,
   TopMenuMode,
 } from './types/monitoring';
 import {
+  applyCrisisDismissal,
   autoDetectMapping,
   emptyMapping,
   evaluateDailySignal,
@@ -52,6 +56,14 @@ import {
   parseRowsToMediaItems,
   SheetsApiError,
 } from './services/sheetsService';
+import {
+  loadCrisisDismissalsFromIdb,
+  loadCrisisDismissalsSync,
+  loadToneOverridesFromIdb,
+  loadToneOverridesSync,
+  saveCrisisDismissals,
+  saveToneOverrides,
+} from './services/persistenceService';
 import {
   loadBundledPerformaData,
   OFFICIAL_PERFORMA_SHEETS,
@@ -79,27 +91,7 @@ import {
 } from './utils/exportHelpers';
 
 const STORAGE_KEY = 'brin_media_monitoring_sheet_prefs_v1';
-const OVERRIDES_STORAGE_KEY = 'brin_media_tone_overrides_v1';
 const PERFORMA_STORAGE_KEY = 'brin_performa_konten_prefs_v1';
-
-const loadToneOverrides = (): Record<string, LightweightTone> => {
-  try {
-    const raw = localStorage.getItem(OVERRIDES_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, string>;
-    const migrated: Record<string, LightweightTone> = {};
-    for (const [key, val] of Object.entries(parsed)) {
-      if (val === 'Perlu Perhatian' || val === 'Negatif') {
-        migrated[key] = 'Negatif';
-      } else if (val === 'Positif' || val === 'Netral') {
-        migrated[key] = val;
-      }
-    }
-    return migrated;
-  } catch {
-    return {};
-  }
-};
 
 const createEmptyConfig = (channel: ChannelType): SheetSourceConfig => ({
   channel,
@@ -261,8 +253,11 @@ export default function App() {
   const [hideNoise, setHideNoise] = useState<boolean>(true);
   const [copiedOverviewBrief, setCopiedOverviewBrief] = useState<boolean>(false);
   const [toneOverrides, setToneOverrides] = useState<
-    Record<string, LightweightTone>
-  >(() => loadToneOverrides());
+    Record<string, ToneOverrideRecord>
+  >(() => loadToneOverridesSync());
+  const [crisisDismissals, setCrisisDismissals] = useState<
+    Record<string, CrisisDismissalRecord>
+  >(() => loadCrisisDismissalsSync());
 
   // Performa Konten state (Bahan Dasbor Medsos BRIN_2026 & Sentimen Medsos 2026)
   const [rawContentRows, setRawContentRows] = useState<RawContentRow[]>([]);
@@ -305,12 +300,33 @@ export default function App() {
   }, [medsosConfig, beritaConfig, syncInterval]);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(OVERRIDES_STORAGE_KEY, JSON.stringify(toneOverrides));
-    } catch {
-      // Ignore storage quota errors
-    }
+    saveToneOverrides(toneOverrides);
   }, [toneOverrides]);
+
+  useEffect(() => {
+    saveCrisisDismissals(crisisDismissals);
+  }, [crisisDismissals]);
+
+  // Hydrate backup overrides from IndexedDB on mount in case localStorage was cleared
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [idbTones, idbDismissals] = await Promise.all([
+        loadToneOverridesFromIdb(),
+        loadCrisisDismissalsFromIdb(),
+      ]);
+      if (!active) return;
+      if (Object.keys(idbTones).length > 0) {
+        setToneOverrides((prev) => ({ ...idbTones, ...prev }));
+      }
+      if (Object.keys(idbDismissals).length > 0) {
+        setCrisisDismissals((prev) => ({ ...idbDismissals, ...prev }));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const setChannelConfig = useCallback(
     (
@@ -798,19 +814,65 @@ export default function App() {
 
   const handleUpdateTone = useCallback(
     (item: MediaItem, tone: LightweightTone) => {
-      setToneOverrides((prev) => ({
-        ...prev,
-        [item.overrideKey]: tone,
-      }));
+      const record: ToneOverrideRecord = {
+        tone,
+        updatedAt: formatSyncTimestamp(),
+      };
+      const allKeys =
+        item.overrideKeys && item.overrideKeys.length > 0
+          ? item.overrideKeys
+          : [item.overrideKey];
+
+      setToneOverrides((prev) => {
+        const next = { ...prev };
+        for (const k of allKeys) {
+          if (k) next[k] = record;
+        }
+        return next;
+      });
     },
     []
   );
 
   const handleResetTone = useCallback((item: MediaItem) => {
+    const allKeys =
+      item.overrideKeys && item.overrideKeys.length > 0
+        ? item.overrideKeys
+        : [item.overrideKey];
     setToneOverrides((prev) => {
-      if (!(item.overrideKey in prev)) return prev;
+      let changed = false;
       const next = { ...prev };
-      delete next[item.overrideKey];
+      for (const k of allKeys) {
+        if (k in next) {
+          delete next[k];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, []);
+
+  const handleDismissCrisis = useCallback(
+    (dateKey: string, originalLevel: SignalLevel) => {
+      if (!dateKey) return;
+      setCrisisDismissals((prev) => ({
+        ...prev,
+        [dateKey]: {
+          dateKey,
+          originalLevel,
+          dismissedAt: formatSyncTimestamp(),
+        },
+      }));
+    },
+    []
+  );
+
+  const handleRestoreCrisisCheck = useCallback((dateKey: string) => {
+    if (!dateKey) return;
+    setCrisisDismissals((prev) => {
+      if (!(dateKey in prev)) return prev;
+      const next = { ...prev };
+      delete next[dateKey];
       return next;
     });
   }, []);
@@ -818,12 +880,23 @@ export default function App() {
   const applyToneOverrides = useCallback(
     (list: MediaItem[]): MediaItem[] =>
       list.map((item) => {
-        const override = toneOverrides[item.overrideKey];
-        if (!override) return item;
+        const keys =
+          item.overrideKeys && item.overrideKeys.length > 0
+            ? item.overrideKeys
+            : [item.overrideKey];
+        let matched: ToneOverrideRecord | undefined;
+        for (const k of keys) {
+          if (toneOverrides[k]) {
+            matched = toneOverrides[k];
+            break;
+          }
+        }
+        if (!matched) return item;
         return {
           ...item,
-          tone: override,
+          tone: matched.tone,
           isToneVerified: true,
+          verifiedAt: matched.updatedAt || undefined,
         };
       }),
     [toneOverrides]
@@ -911,8 +984,8 @@ export default function App() {
   );
 
   const dailyBriefs = useMemo(
-    () => generateDailyBriefs(rangedCombined, 'crawled', !hideNoise),
-    [rangedCombined, hideNoise]
+    () => generateDailyBriefs(rangedCombined, 'crawled', !hideNoise, crisisDismissals),
+    [rangedCombined, hideNoise, crisisDismissals]
   );
   const latestBrief = dailyBriefs[0] || null;
 
@@ -1641,7 +1714,12 @@ export default function App() {
                         {latestBrief.signal.level === 'Aman' ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                             <ShieldCheck className="w-3.5 h-3.5" />
-                            <span>Status Aman</span>
+                            <span>
+                              Status Aman
+                              {latestBrief.signal.isCrisisDismissed
+                                ? ' (Terverifikasi Manual)'
+                                : ''}
+                            </span>
                           </span>
                         ) : latestBrief.signal.level === 'Waspada' ? (
                           <span className="inline-flex items-center gap-1 font-semibold text-amber-700">
@@ -1682,6 +1760,8 @@ export default function App() {
                             triggeredRuleTitles: latestBrief.signal.rapidMinerRules
                               .filter((r) => r.triggered)
                               .map((r) => `${r.title} (${r.observedLabel})`),
+                            isCrisisDismissed: latestBrief.signal.isCrisisDismissed,
+                            originalSignalLevel: latestBrief.signal.originalLevel,
                             topTopics: latestBrief.topTopics,
                             recommendations: latestBrief.recommendations,
                             highlightsBerita: latestBrief.highlightsBerita,
@@ -1833,11 +1913,18 @@ export default function App() {
                 signal={
                   latestBrief
                     ? latestBrief.signal
-                    : evaluateDailySignal(relevantCombined)
+                    : applyCrisisDismissal(
+                        evaluateDailySignal(relevantCombined),
+                        crisisDismissals['overview-all']
+                      )
                 }
                 dateLabel={latestBrief?.dateDisplay}
+                dateKey={latestBrief?.dateISO || 'overview-all'}
                 beritaCount={latestBrief?.beritaCount}
                 medsosCount={latestBrief?.medsosCount}
+                onDismissCrisis={handleDismissCrisis}
+                onRestoreCrisisCheck={handleRestoreCrisisCheck}
+                onUpdateTone={handleUpdateTone}
               />
             </div>
           )}
@@ -1847,9 +1934,11 @@ export default function App() {
             <DailyAnalysisView
               items={allCombinedRaw}
               hideNoise={hideNoise}
+              crisisDismissals={crisisDismissals}
               onToggleHideNoise={() => setHideNoise(!hideNoise)}
               onUpdateTone={handleUpdateTone}
-              onResetTone={handleResetTone}
+              onDismissCrisis={handleDismissCrisis}
+              onRestoreCrisisCheck={handleRestoreCrisisCheck}
             />
           )}
 

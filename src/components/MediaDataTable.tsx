@@ -62,6 +62,7 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
   const [sortKey, setSortKey] = useState<SortKey>('crawled');
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
+  const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
 
   const selectedItem = useMemo(
     () => (selectedItemId ? items.find((i) => i.id === selectedItemId) || null : null),
@@ -165,20 +166,52 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
         </div>
 
         {item.isToneVerified && (
-          <div className="flex items-center gap-2 text-[11px] text-slate-500">
-            <span className="inline-flex items-center gap-1 text-slate-700 font-medium">
-              <Check className="w-3 h-3 text-emerald-700" />
-              <span>Terverifikasi manual</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => onResetTone(item)}
-              className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-800 underline"
-              title="Kembalikan ke klasifikasi otomatis"
+          <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+            <span
+              className="inline-flex items-center gap-1 text-emerald-800 font-medium"
+              title={
+                item.verifiedAt
+                  ? `Terekam sebagai status terupdate pada ${item.verifiedAt}`
+                  : 'Terekam permanen sebagai status terupdate'
+              }
             >
-              <RotateCcw className="w-2.5 h-2.5" />
-              <span>Reset</span>
-            </button>
+              <Check className="w-3 h-3 text-emerald-700" />
+              <span>Terverifikasi · Status terupdate</span>
+            </span>
+            {!compact && (
+              confirmResetId === item.id ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetTone(item);
+                      setConfirmResetId(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-red-700 hover:text-red-900 font-medium underline"
+                  >
+                    <RotateCcw className="w-2.5 h-2.5" />
+                    <span>Konfirmasi Kembalikan Otomatis</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmResetId(null)}
+                    className="text-slate-400 hover:text-slate-700"
+                  >
+                    Batal
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetId(item.id)}
+                  className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-800 underline"
+                  title="Kembalikan ke klasifikasi otomatis"
+                >
+                  <RotateCcw className="w-2.5 h-2.5" />
+                  <span>Kembalikan ke Otomatis</span>
+                </button>
+              )
+            )}
           </div>
         )}
       </div>

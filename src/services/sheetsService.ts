@@ -1,6 +1,7 @@
 import {
   ChannelType,
   ColumnMapping,
+  CrisisDismissalRecord,
   DailyBrief,
   DailyBriefTopic,
   DailySignalStatus,
@@ -897,42 +898,48 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
     };
   }
 
-  // Evaluate 6 RapidMiner Crisis Decision Rules
-  const saraCount = beritaItems.filter((b) => RM_SARA_REGEX.test(b.title)).length;
+  // Evaluate 6 RapidMiner Crisis Decision Rules and preserve matched items
+  const saraItems = beritaItems.filter((b) => RM_SARA_REGEX.test(b.title));
+  const saraCount = saraItems.length;
 
-  const accusationCount = beritaItems.filter((b) =>
+  const accusationItems = beritaItems.filter((b) =>
     RM_ACCUSATION_REGEX.test(b.title)
-  ).length;
+  );
+  const accusationCount = accusationItems.length;
 
-  const leadershipMedsosCount = medsosItems.filter(
+  const leadershipMedsosItems = medsosItems.filter(
     (m) =>
       RM_LEADERSHIP_SUBJECT_REGEX.test(m.title) &&
       RM_LEADERSHIP_DOUBT_REGEX.test(m.title)
-  ).length;
+  );
+  const leadershipMedsosCount = leadershipMedsosItems.length;
   const leadershipMedsosPct =
     medsosItems.length > 0
       ? (leadershipMedsosCount / medsosItems.length) * 100
       : 0;
 
-  const civitasMedsosCount = medsosItems.filter(
+  const civitasMedsosItems = medsosItems.filter(
     (m) =>
       RM_CIVITAS_SUBJECT_REGEX.test(m.title) &&
       RM_CIVITAS_PERSONAL_REGEX.test(m.title)
-  ).length;
+  );
+  const civitasMedsosCount = civitasMedsosItems.length;
   const civitasMedsosPct =
     medsosItems.length > 0
       ? (civitasMedsosCount / medsosItems.length) * 100
       : 0;
 
-  const negativePolicyBeritaCount = beritaItems.filter(
+  const negativePolicyBeritaItems = beritaItems.filter(
     (b) =>
       b.tone === 'Negatif' &&
       (RM_POLICY_REGEX.test(b.title) || b.topic === 'Tata Kelola & SDM Peneliti')
-  ).length;
+  );
+  const negativePolicyBeritaCount = negativePolicyBeritaItems.length;
 
-  const budgetAbuseMedsosCount = medsosItems.filter((m) =>
+  const budgetAbuseMedsosItems = medsosItems.filter((m) =>
     RM_BUDGET_ABUSE_REGEX.test(m.title)
-  ).length;
+  );
+  const budgetAbuseMedsosCount = budgetAbuseMedsosItems.length;
   const budgetAbuseMedsosPct =
     medsosItems.length > 0
       ? (budgetAbuseMedsosCount / medsosItems.length) * 100
@@ -947,6 +954,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
       observedLabel: `${saraCount} berita`,
       triggered: saraCount >= 1,
       severityLabel: 'Potensi Krisis (100%)',
+      matchedItems: saraItems,
     },
     {
       id: 'rm-tudingan',
@@ -956,6 +964,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
       observedLabel: `${accusationCount} berita`,
       triggered: accusationCount > 80,
       severityLabel: 'Potensi Krisis',
+      matchedItems: accusationItems,
     },
     {
       id: 'rm-pimpinan',
@@ -968,6 +977,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
           : '0 konten medsos',
       triggered: medsosItems.length > 0 && leadershipMedsosPct >= 60,
       severityLabel: 'Potensi Krisis',
+      matchedItems: leadershipMedsosItems,
     },
     {
       id: 'rm-sivitas',
@@ -980,6 +990,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
           : '0 konten medsos',
       triggered: medsosItems.length > 0 && civitasMedsosPct >= 60,
       severityLabel: 'Potensi Krisis',
+      matchedItems: civitasMedsosItems,
     },
     {
       id: 'rm-kebijakan',
@@ -989,6 +1000,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
       observedLabel: `${negativePolicyBeritaCount} berita negatif`,
       triggered: negativePolicyBeritaCount > 5,
       severityLabel: 'Potensi Krisis',
+      matchedItems: negativePolicyBeritaItems,
     },
     {
       id: 'rm-anggaran',
@@ -1001,6 +1013,7 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
           : '0 konten medsos',
       triggered: medsosItems.length > 0 && budgetAbuseMedsosPct >= 60,
       severityLabel: 'Potensi Ramai / Krisis',
+      matchedItems: budgetAbuseMedsosItems,
     },
   ];
 
@@ -1064,6 +1077,100 @@ export const evaluateDailySignal = (items: MediaItem[]): DailySignalStatus => {
     rapidMinerTriggeredCount: triggeredRules.length,
     rapidMinerRules,
     ruleDescription,
+  };
+};
+
+export const applyCrisisDismissal = (
+  signal: DailySignalStatus,
+  dismissal?: CrisisDismissalRecord
+): DailySignalStatus => {
+  if (!dismissal) return signal;
+  if (signal.level !== 'Peringatan' && signal.level !== 'Waspada') {
+    return signal;
+  }
+  return {
+    ...signal,
+    originalLevel: signal.level,
+    level: 'Aman',
+    isCrisisDismissed: true,
+    dismissedAt: dismissal.dismissedAt,
+    ruleDescription: `Status ${signal.level.toLowerCase()} telah diverifikasi manual sebagai Aman (tidak terjadi krisis) pada ${dismissal.dismissedAt}.`,
+  };
+};
+
+const TRACKING_PARAM_PREFIXES = ['utm_', 'fbclid', 'gclid', 'igsh', 'igshid', 'mc_cid', 'mc_eid', 'ref_src', 'si'];
+
+export const canonicalizeUrlForKey = (rawUrl: string): string => {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed || !/^https?:\/\//i.test(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const pathname = parsed.pathname.replace(/\/+$/, '') || '';
+    const keptParams: string[] = [];
+    parsed.searchParams.forEach((value, key) => {
+      const k = key.toLowerCase();
+      if (
+        TRACKING_PARAM_PREFIXES.some((p) => k === p || k.startsWith(p)) ||
+        k === 'ref'
+      ) {
+        return;
+      }
+      keptParams.push(`${k}=${value}`);
+    });
+    keptParams.sort();
+    const qs = keptParams.length > 0 ? `?${keptParams.join('&')}` : '';
+    return `${host}${pathname}${qs}`;
+  } catch {
+    return trimmed
+      .toLowerCase()
+      .replace(/^https?:\/\/(?:www\.)?/, '')
+      .replace(/#.*$/, '')
+      .replace(/\/+$/, '');
+  }
+};
+
+const normalizeTextForKey = (raw: string): string =>
+  (raw || '')
+    .toLowerCase()
+    .replace(/[\u2018\u2019\u201c\u201d"'`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+export const buildOverrideKeys = (params: {
+  channel: ChannelType;
+  source: string;
+  title: string;
+  primaryUrl: string;
+  secondaryUrl: string;
+}): { overrideKey: string; overrideKeys: string[] } => {
+  const { channel, source, title, primaryUrl, secondaryUrl } = params;
+  const legacyBasis = (primaryUrl || `${source}::${title.slice(0, 120)}`)
+    .trim()
+    .toLowerCase();
+  const overrideKey = `${channel}::${legacyBasis}`;
+
+  const keys = new Set<string>([overrideKey]);
+  const canonPrimary = canonicalizeUrlForKey(primaryUrl);
+  if (canonPrimary) {
+    keys.add(`${channel}::url::${canonPrimary}`);
+  }
+  const canonSecondary = canonicalizeUrlForKey(secondaryUrl);
+  if (canonSecondary) {
+    keys.add(`${channel}::url::${canonSecondary}`);
+  }
+  const normSource = normalizeTextForKey(source);
+  const normTitle = normalizeTextForKey(title);
+  if (normTitle) {
+    keys.add(`${channel}::src-title::${normSource}::${normTitle.slice(0, 140)}`);
+    if (normTitle.length >= 24) {
+      keys.add(`${channel}::title::${normTitle.slice(0, 160)}`);
+    }
+  }
+
+  return {
+    overrideKey,
+    overrideKeys: Array.from(keys),
   };
 };
 
@@ -1145,10 +1252,13 @@ export const parseRowsToMediaItems = (
       primaryUrl && fallbackUrl && primaryUrl !== fallbackUrl ? fallbackUrl : '';
 
     const relevance = detectBrinRelevance(title, author, finalUrl, source, channel);
-    const stableBasis = (finalUrl || `${source}::${title.slice(0, 120)}`)
-      .trim()
-      .toLowerCase();
-    const overrideKey = `${channel}::${stableBasis}`;
+    const { overrideKey, overrideKeys } = buildOverrideKeys({
+      channel,
+      source,
+      title,
+      primaryUrl: finalUrl,
+      secondaryUrl,
+    });
 
     items.push({
       id: `${channel}-${i}-${crawledParsed.iso}-${source}`,
@@ -1170,6 +1280,7 @@ export const parseRowsToMediaItems = (
       tone: relevance.isRelevant ? classifyLightweightTone(title) : 'Netral',
       isToneVerified: false,
       overrideKey,
+      overrideKeys,
       rawRowIndex: i + 1,
     });
   }
@@ -1533,7 +1644,8 @@ const buildToneNarrative = (
 export const generateDailyBriefs = (
   items: MediaItem[],
   groupBy: 'crawled' | 'published' = 'crawled',
-  includeNoise: boolean = false
+  includeNoise: boolean = false,
+  crisisDismissals?: Record<string, CrisisDismissalRecord>
 ): DailyBrief[] => {
   const byDate = new Map<string, MediaItem[]>();
 
@@ -1821,8 +1933,11 @@ const buildDailyRecommendations = (params: {
   return recs;
 };
 
-    const signal = evaluateDailySignal(relevantItems);
-    const triggeredRm = signal.rapidMinerRules.filter((r) => r.triggered);
+    const rawSignal = evaluateDailySignal(relevantItems);
+    const signal = applyCrisisDismissal(rawSignal, crisisDismissals?.[dateISO]);
+    const activeTriggeredRm = signal.isCrisisDismissed
+      ? []
+      : signal.rapidMinerRules.filter((r) => r.triggered);
 
     const dominantTopicObj = topTopics[0];
     const mainTopic = dominantTopicObj?.topic || 'Riset & Inovasi Umum';
@@ -1928,16 +2043,16 @@ const buildDailyRecommendations = (params: {
         'Pergerakan opini bernada negatif pada klaster utama perlu dicermati berkala agar tidak berkembang menjadi polemik lanjutan.',
         'Kewaspadaan komunikasi diperlukan untuk merespons sorotan kritis sebelum narasi negatif meluas ke kanal lain.',
       ];
-      const rmNames = triggeredRm.map((r) => r.title).join(', ');
+      const rmNames = activeTriggeredRm.map((r) => r.title).join(', ');
       const alertClosings = [
         `Perlu perhatian khusus karena terpicu indikator kewaspadaan: ${rmNames}.`,
         `Eskalasi isu memerlukan respons cepat mengingat munculnya pemicu krisis: ${rmNames}.`,
       ];
 
       const closingVariants =
-        triggeredRm.length > 0
+        activeTriggeredRm.length > 0
           ? alertClosings
-          : mainNeg >= 3 || signal.level !== 'Aman'
+          : (mainNeg >= 3 && !signal.isCrisisDismissed) || signal.level !== 'Aman'
             ? watchClosings
             : safeClosings;
       const implicationSentence =
@@ -1971,14 +2086,18 @@ const buildDailyRecommendations = (params: {
         ? ` Substansi isu menyoroti ${formatListId(overviewAngles)}.`
         : '';
     const attentionNote =
-      toneCounts.Negatif > 0
-        ? ` Tercatat ${toneCounts.Negatif} item bernada negatif dengan status kewaspadaan ${signal.level}.`
-        : ` Sentimen berada pada status ${signal.level} (${Math.round(
+      signal.isCrisisDismissed
+        ? ` Status komunikasi dinyatakan Aman (terverifikasi manual) dengan ${Math.round(
             signal.positiveNeutralPct
-          )}% positif-netral).`;
+          )}% sentimen positif-netral.`
+        : toneCounts.Negatif > 0
+          ? ` Tercatat ${toneCounts.Negatif} item bernada negatif dengan status kewaspadaan ${signal.level}.`
+          : ` Sentimen berada pada status ${signal.level} (${Math.round(
+              signal.positiveNeutralPct
+            )}% positif-netral).`;
     const rmNote =
-      triggeredRm.length > 0
-        ? ` Indikator RapidMiner terpicu: ${triggeredRm.map((r) => r.title).join(', ')}.`
+      activeTriggeredRm.length > 0
+        ? ` Indikator RapidMiner terpicu: ${activeTriggeredRm.map((r) => r.title).join(', ')}.`
         : '';
     const noiseNote =
       noiseCount > 0 && !includeNoise
@@ -2006,7 +2125,7 @@ const buildDailyRecommendations = (params: {
       toneCounts,
       tonePercentages,
       signal,
-      triggeredRmTitles: triggeredRm.map((r) => r.title),
+      triggeredRmTitles: activeTriggeredRm.map((r) => r.title),
     });
 
     const positiveSummary = {

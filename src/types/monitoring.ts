@@ -12,6 +12,7 @@ export interface RapidMinerRuleResult {
   observedLabel: string;
   triggered: boolean;
   severityLabel: string;
+  matchedItems: MediaItem[];
 }
 
 export interface DailySignalStatus {
@@ -27,6 +28,20 @@ export interface DailySignalStatus {
   rapidMinerTriggeredCount: number;
   rapidMinerRules: RapidMinerRuleResult[];
   ruleDescription: string;
+  isCrisisDismissed?: boolean;
+  originalLevel?: SignalLevel;
+  dismissedAt?: string;
+}
+
+export interface ToneOverrideRecord {
+  tone: LightweightTone;
+  updatedAt: string;
+}
+
+export interface CrisisDismissalRecord {
+  dateKey: string;
+  dismissedAt: string;
+  originalLevel: SignalLevel;
 }
 
 export interface ColumnMapping {
@@ -60,7 +75,9 @@ export interface MediaItem {
   topic: string; // Auto-classified lightweight topic cluster
   tone: LightweightTone; // Lightweight keyword-based tone or manually verified tone
   isToneVerified?: boolean; // True when manually overridden by user
-  overrideKey: string; // Stable key across daily sheet syncs
+  verifiedAt?: string; // Timestamp string when manually verified
+  overrideKey: string; // Primary legacy key across daily sheet syncs
+  overrideKeys?: string[]; // Canonical multi-key aliases (URL, secondary URL, source+title, title)
   rawRowIndex: number;
 }
 
