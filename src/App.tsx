@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Copy,
   Database,
+  ExternalLink,
   Eye,
   FileText,
   Gauge,
@@ -41,6 +42,7 @@ import {
 import {
   auth,
   db,
+  FIREBASE_PROJECT_ID,
   googleProvider,
   handleFirestoreError,
   OperationType,
@@ -315,6 +317,8 @@ export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [unauthorizedDomainHost, setUnauthorizedDomainHost] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState<boolean>(false);
   const [ownerMetaLoaded, setOwnerMetaLoaded] = useState<boolean>(false);
   const [ownerPasswordUnlocked, setOwnerPasswordUnlocked] = useState<boolean>(false);
   const [ownerUnlockDismissed, setOwnerUnlockDismissed] = useState<boolean>(false);
@@ -1406,15 +1410,43 @@ export default function App() {
   const handleGoogleSignIn = async () => {
     setIsSigningIn(true);
     setAuthError(null);
+    setUnauthorizedDomainHost(null);
     setOwnerUnlockDismissed(false);
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
-      setAuthError(
-        err instanceof Error
-          ? err.message
-          : 'Gagal masuk dengan Google. Pastikan pop-up diizinkan.'
-      );
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code || '')
+          : '';
+      const msg = err instanceof Error ? err.message : '';
+      if (
+        code === 'auth/unauthorized-domain' ||
+        msg.includes('auth/unauthorized-domain')
+      ) {
+        const host =
+          typeof window !== 'undefined' ? window.location.hostname : '';
+        setUnauthorizedDomainHost(host);
+        setAuthError(
+          `Domain ${host} belum didaftarkan di Authorized Domains Firebase Authentication.`
+        );
+      } else if (
+        code === 'auth/popup-blocked' ||
+        msg.includes('auth/popup-blocked')
+      ) {
+        setAuthError(
+          'Pop-up login diblokir oleh browser. Izinkan pop-up untuk situs ini lalu coba lagi.'
+        );
+      } else if (
+        code === 'auth/popup-closed-by-user' ||
+        msg.includes('auth/popup-closed-by-user')
+      ) {
+        setAuthError('Jendela login Google ditutup sebelum proses selesai.');
+      } else {
+        setAuthError(
+          msg || 'Gagal masuk dengan Google. Pastikan pop-up diizinkan.'
+        );
+      }
     } finally {
       setIsSigningIn(false);
     }
@@ -1740,6 +1772,80 @@ export default function App() {
             )}
           </div>
         </div>
+
+        {/* Actionable Helper Banner for Firebase auth/unauthorized-domain */}
+        {unauthorizedDomainHost && (
+          <div className="no-print bg-amber-50 border-b border-amber-200 px-4 lg:px-6 py-3 text-xs text-amber-950 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="font-semibold flex items-center gap-1.5 text-amber-900">
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  Domain aplikasi belum masuk daftar Authorized Domains di Firebase Console
+                </span>
+              </div>
+              <p className="text-amber-900/90 leading-relaxed">
+                Tambahkan domain{' '}
+                <code className="px-1.5 py-0.5 bg-white border border-amber-300 rounded font-mono-tabular text-[11px]">
+                  {unauthorizedDomainHost}
+                </code>{' '}
+                ke menu{' '}
+                <span className="font-semibold">
+                  Authentication → Settings → Authorized domains
+                </span>{' '}
+                pada project Firebase{' '}
+                <code className="font-mono-tabular font-semibold">
+                  {FIREBASE_PROJECT_ID}
+                </code>
+                , lalu klik Login Pemilik kembali.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  const ok = await copyTextToClipboard(unauthorizedDomainHost);
+                  if (ok) {
+                    setCopiedDomain(true);
+                    window.setTimeout(() => setCopiedDomain(false), 2000);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-amber-950 bg-white border border-amber-300 rounded-md hover:bg-amber-100 whitespace-nowrap"
+              >
+                {copiedDomain ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Domain Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Salin Domain</span>
+                  </>
+                )}
+              </button>
+              <a
+                href={`https://console.firebase.google.com/project/${FIREBASE_PROJECT_ID}/authentication/settings`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-amber-800 rounded-md hover:bg-amber-900 whitespace-nowrap"
+              >
+                <span>Buka Firebase Authorized Domains</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={() => {
+                  setUnauthorizedDomainHost(null);
+                  setAuthError(null);
+                }}
+                className="p-1 text-amber-700 hover:text-amber-950"
+                aria-label="Tutup pemberitahuan domain"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Workspace Viewport */}
         <main className="flex-1 p-4 lg:p-8 print:p-0 max-w-[1440px] w-full mx-auto space-y-6 print:space-y-4">
