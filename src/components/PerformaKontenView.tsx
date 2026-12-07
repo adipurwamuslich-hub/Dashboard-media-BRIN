@@ -55,6 +55,7 @@ interface PerformaKontenViewProps {
   onUploadCsv: (target: 'raw' | 'sentimen' | 'dimensi', file: File) => Promise<void>;
   onResetToBundled: () => Promise<void>;
   onSyncPerforma: () => Promise<void>;
+  readOnly?: boolean;
 }
 
 const fmtInt = (n: number): string => Math.round(n).toLocaleString('id-ID');
@@ -74,6 +75,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   onUploadCsv,
   onResetToBundled,
   onSyncPerforma,
+  readOnly = false,
 }) => {
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [followerGranularity, setFollowerGranularity] =
@@ -294,59 +296,61 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <label className="block text-xs font-medium text-slate-700">
-                Tempel Link Google Sheets &ldquo;Sentimen Medsos 2026&rdquo; (Tab Dimensi)
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={dimensiUrlInput}
-                  onChange={(e) => setDimensiUrlInput(e.target.value)}
-                  placeholder="https://docs.google.com/spreadsheets/d/..."
-                  className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
-                />
-                <button
-                  type="button"
-                  disabled={!dimensiUrlInput.trim() || busyConnector === 'dimensi-link'}
-                  onClick={async () => {
-                    setBusyConnector('dimensi-link');
-                    try {
-                      await onConnectDimensiSheet(dimensiUrlInput);
-                    } finally {
-                      setBusyConnector(null);
+          {!readOnly && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="block text-xs font-medium text-slate-700">
+                  Tempel Link Google Sheets &ldquo;Sentimen Medsos 2026&rdquo; (Tab Dimensi)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={dimensiUrlInput}
+                    onChange={(e) => setDimensiUrlInput(e.target.value)}
+                    placeholder="https://docs.google.com/spreadsheets/d/..."
+                    className="flex-1 px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
+                  />
+                  <button
+                    type="button"
+                    disabled={!dimensiUrlInput.trim() || busyConnector === 'dimensi-link'}
+                    onClick={async () => {
+                      setBusyConnector('dimensi-link');
+                      try {
+                        await onConnectDimensiSheet(dimensiUrlInput);
+                      } finally {
+                        setBusyConnector(null);
+                      }
+                    }}
+                    className="px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
+                  >
+                    {busyConnector === 'dimensi-link' ? 'Memuat...' : 'Hubungkan'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <span className="block text-xs font-medium text-slate-700">
+                  Atau Unggah Ekspor CSV Worksheet &ldquo;Dimensi&rdquo;
+                </span>
+                <label className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {busyConnector === 'upload-dimensi'
+                      ? 'Memproses CSV...'
+                      : 'Pilih File CSV Tab Dimensi'}
+                  </span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) =>
+                      void handleUploadTrigger('dimensi', e.target.files?.[0])
                     }
-                  }}
-                  className="px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
-                >
-                  {busyConnector === 'dimensi-link' ? 'Memuat...' : 'Hubungkan'}
-                </button>
+                  />
+                </label>
               </div>
             </div>
-
-            <div className="space-y-2">
-              <span className="block text-xs font-medium text-slate-700">
-                Atau Unggah Ekspor CSV Worksheet &ldquo;Dimensi&rdquo;
-              </span>
-              <label className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>
-                  {busyConnector === 'upload-dimensi'
-                    ? 'Memproses CSV...'
-                    : 'Pilih File CSV Tab Dimensi'}
-                </span>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={(e) =>
-                    void handleUploadTrigger('dimensi', e.target.files?.[0])
-                  }
-                />
-              </label>
-            </div>
-          </div>
+          )}
         </div>
       ) : (
         <div className="space-y-5">
@@ -563,14 +567,16 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => void onResetToBundled()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Gunakan Data Terlampir</span>
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => void onResetToBundled()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Gunakan Data Terlampir</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void onSyncPerforma()}
@@ -582,6 +588,12 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             </button>
           </div>
         </div>
+
+        {readOnly && (
+          <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-blue-900">
+            Mode Hanya Lihat (Tim Produksi Media Sosial): Pengubahan tautan Google Sheets atau unggah file CSV hanya tersedia bagi pemilik dasbor.
+          </div>
+        )}
 
         {sourceConfig.error && (
           <div className="p-3.5 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800 flex items-center gap-2">
@@ -616,25 +628,28 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 <input
                   type="text"
                   value={bahanUrlInput}
+                  disabled={readOnly}
                   onChange={(e) => setBahanUrlInput(e.target.value)}
                   placeholder="https://docs.google.com/spreadsheets/d/..."
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900 disabled:bg-slate-50 disabled:text-slate-500"
                 />
-                <button
-                  type="button"
-                  disabled={!bahanUrlInput.trim() || busyConnector === 'bahan'}
-                  onClick={async () => {
-                    setBusyConnector('bahan');
-                    try {
-                      await onConnectBahanSheet(bahanUrlInput);
-                    } finally {
-                      setBusyConnector(null);
-                    }
-                  }}
-                  className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
-                >
-                  {busyConnector === 'bahan' ? 'Memuat...' : 'Hubungkan'}
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    disabled={!bahanUrlInput.trim() || busyConnector === 'bahan'}
+                    onClick={async () => {
+                      setBusyConnector('bahan');
+                      try {
+                        await onConnectBahanSheet(bahanUrlInput);
+                      } finally {
+                        setBusyConnector(null);
+                      }
+                    }}
+                    className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                  >
+                    {busyConnector === 'bahan' ? 'Memuat...' : 'Hubungkan'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -651,32 +666,34 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               </div>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Unggah CSV Raw</span>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={(e) =>
-                    void handleUploadTrigger('raw', e.target.files?.[0])
-                  }
-                />
-              </label>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Unggah CSV Sentimen</span>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={(e) =>
-                    void handleUploadTrigger('sentimen', e.target.files?.[0])
-                  }
-                />
-              </label>
-            </div>
+            {!readOnly && (
+              <div className="pt-3 border-t border-slate-100 flex flex-wrap gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Unggah CSV Raw</span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) =>
+                      void handleUploadTrigger('raw', e.target.files?.[0])
+                    }
+                  />
+                </label>
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Unggah CSV Sentimen</span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) =>
+                      void handleUploadTrigger('sentimen', e.target.files?.[0])
+                    }
+                  />
+                </label>
+              </div>
+            )}
           </div>
 
           {/* Card 2: Sentimen Medsos 2026 (Dimensi) */}
@@ -712,25 +729,28 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 <input
                   type="text"
                   value={dimensiUrlInput}
+                  disabled={readOnly}
                   onChange={(e) => setDimensiUrlInput(e.target.value)}
                   placeholder="https://docs.google.com/spreadsheets/d/..."
-                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
+                  className="flex-1 px-3 py-2 text-xs bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900 disabled:bg-slate-50 disabled:text-slate-500"
                 />
-                <button
-                  type="button"
-                  disabled={!dimensiUrlInput.trim() || busyConnector === 'dimensi'}
-                  onClick={async () => {
-                    setBusyConnector('dimensi');
-                    try {
-                      await onConnectDimensiSheet(dimensiUrlInput);
-                    } finally {
-                      setBusyConnector(null);
-                    }
-                  }}
-                  className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
-                >
-                  {busyConnector === 'dimensi' ? 'Memuat...' : 'Hubungkan'}
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    disabled={!dimensiUrlInput.trim() || busyConnector === 'dimensi'}
+                    onClick={async () => {
+                      setBusyConnector('dimensi');
+                      try {
+                        await onConnectDimensiSheet(dimensiUrlInput);
+                      } finally {
+                        setBusyConnector(null);
+                      }
+                    }}
+                    className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap"
+                  >
+                    {busyConnector === 'dimensi' ? 'Memuat...' : 'Hubungkan'}
+                  </button>
+                )}
               </div>
               <p className="text-[11px] text-slate-500">
                 Pastikan akses Google Sheets diatur ke &ldquo;Anyone with the link can view&rdquo; dan terdapat tab bernama <span className="font-medium">Dimensi</span>.
@@ -741,18 +761,20 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               <span className="text-slate-600">
                 Sumber aktif: <strong className="text-slate-900">{sourceConfig.dimensiSourceLabel}</strong>
               </span>
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer shrink-0">
-                <Upload className="w-3.5 h-3.5" />
-                <span>Unggah CSV Dimensi</span>
-                <input
-                  type="file"
-                  accept=".csv,text/csv"
-                  className="hidden"
-                  onChange={(e) =>
-                    void handleUploadTrigger('dimensi', e.target.files?.[0])
-                  }
-                />
-              </label>
+              {!readOnly && (
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 cursor-pointer shrink-0">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Unggah CSV Dimensi</span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="hidden"
+                    onChange={(e) =>
+                      void handleUploadTrigger('dimensi', e.target.files?.[0])
+                    }
+                  />
+                </label>
+              )}
             </div>
           </div>
         </div>

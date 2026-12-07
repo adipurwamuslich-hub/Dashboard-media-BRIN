@@ -20,6 +20,7 @@ interface MediaDataTableProps {
   onToggleHideNoise: () => void;
   onUpdateTone: (item: MediaItem, tone: LightweightTone) => void;
   onResetTone: (item: MediaItem) => void;
+  readOnly?: boolean;
 }
 
 type SortKey = 'crawled' | 'published' | 'source';
@@ -55,6 +56,7 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
   onToggleHideNoise,
   onUpdateTone,
   onResetTone,
+  readOnly = false,
 }) => {
   const [search, setSearch] = useState('');
   const [toneFilter, setToneFilter] = useState<'Semua' | LightweightTone>('Semua');
@@ -133,17 +135,34 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
     return <span className="text-slate-600">Netral</span>;
   };
 
-  const renderToneToggle = (item: MediaItem, compact = true) => (
-    <div
-      className="space-y-1"
-      onClick={(e) => e.stopPropagation()}
-    >
-      <div className="print:hidden space-y-1">
-        <div
-          className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden"
-          role="group"
-          aria-label={`Ubah sentimen untuk ${item.title.slice(0, 40)}`}
-        >
+  const renderToneToggle = (item: MediaItem, compact = true) => {
+    if (readOnly) {
+      return (
+        <div className="space-y-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {renderToneText(item.tone)}
+            {item.isToneVerified && (
+              <span className="inline-flex items-center gap-1 text-[11px] text-emerald-800 font-medium">
+                <Check className="w-3 h-3 text-emerald-700" />
+                <span>Terverifikasi</span>
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className="space-y-1"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="print:hidden space-y-1">
+          <div
+            className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden"
+            role="group"
+            aria-label={`Ubah sentimen untuk ${item.title.slice(0, 40)}`}
+          >
           {TONE_OPTIONS.map((opt, idx) => {
             const isActive = item.tone === opt.value;
             return (
@@ -223,7 +242,8 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
         )}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="bg-white border border-slate-200 rounded-lg">

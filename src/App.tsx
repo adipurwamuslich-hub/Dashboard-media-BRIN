@@ -6,10 +6,13 @@ import {
   ChevronDown,
   Copy,
   Database,
+  Eye,
   FileText,
   Gauge,
+  KeyRound,
   LayoutDashboard,
   Layers,
+  LogOut,
   Menu,
   MessageSquareText,
   Newspaper,
@@ -25,6 +28,38 @@ import {
   Smile,
   X,
 } from 'lucide-react';
+import {
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
+import {
+  doc,
+  onSnapshot,
+} from 'firebase/firestore';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from './services/firebase';
+import {
+  configureOwnerPassword,
+  disableOwnerPassword,
+  fetchOwnerPasswordMeta,
+  hashPasscode,
+  isOwnerEmail,
+  saveSharedDashboardState,
+} from './services/accessService';
+import {
+  AccessRole,
+  PasswordSlotConfigState,
+  SharedDashboardStatePayload,
+} from './types/access';
+import { OwnerAccessManagerModal } from './components/OwnerAccessManagerModal';
+import { OwnerUnlockModal } from './components/OwnerUnlockModal';
 import {
   ChannelType,
   ColumnMapping,
@@ -275,6 +310,20 @@ export default function App() {
     Record<string, DailyNarrativeOverrideRecord>
   >(() => loadNarrativeOverridesSync());
 
+  // Auth, Exclusive Owner Full Access & Login-Free Read-Only state
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isSigningIn, setIsSigningIn] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [ownerMetaLoaded, setOwnerMetaLoaded] = useState<boolean>(false);
+  const [ownerPasswordUnlocked, setOwnerPasswordUnlocked] = useState<boolean>(false);
+  const [ownerUnlockDismissed, setOwnerUnlockDismissed] = useState<boolean>(false);
+  const [passwordMeta, setPasswordMeta] = useState<PasswordSlotConfigState>({
+    ownerEnabled: false,
+    ownerHash: '',
+  });
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
+
   // Performa Konten state (Bahan Dasbor Medsos BRIN_2026 & Sentimen Medsos 2026)
   const [rawContentRows, setRawContentRows] = useState<RawContentRow[]>([]);
   const [sentimenPostRows, setSentimenPostRows] = useState<SentimenPostRow[]>([]);
@@ -327,6 +376,81 @@ export default function App() {
     saveNarrativeOverrides(narrativeOverrides);
   }, [narrativeOverrides]);
 
+  // Subscribe to Firebase Auth state
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setCurrentUser(nextUser);
+      setAuthReady(true);
+      setAuthError(null);
+      if (!nextUser) {
+        setOwnerMetaLoaded(false);
+        setOwnerPasswordUnlocked(false);
+        setOwnerUnlockDismissed(false);
+        setIsAdminPanelOpen(false);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  const isOwner = useMemo(
+    () => Boolean(currentUser?.emailVerified && isOwnerEmail(currentUser?.email)),
+    [currentUser]
+  );
+
+  // Load Owner optional password lock config when signed in as owner
+  useEffect(() => {
+    if (!authReady || !currentUser || !currentUser.emailVerified || !isOwner) {
+      return;
+    }
+
+    let cancelled = false;
+    setOwnerMetaLoaded(false);
+    void (async () => {
+      try {
+        const meta = await fetchOwnerPasswordMeta();
+        if (cancelled) return;
+        setPasswordMeta(meta);
+        setOwnerMetaLoaded(true);
+      } catch (err) {
+        if (!cancelled) {
+          setOwnerMetaLoaded(true);
+          setAuthError(
+            err instanceof Error
+              ? err.message
+              : 'Gagal memuat konfigurasi akses pemilik.'
+          );
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, currentUser, isOwner]);
+
+  const accessRole: AccessRole = useMemo(() => {
+    if (
+      authReady &&
+      currentUser?.emailVerified &&
+      isOwner &&
+      ownerMetaLoaded &&
+      (!passwordMeta.ownerEnabled || ownerPasswordUnlocked)
+    ) {
+      return 'full_access';
+    }
+    return 'viewer';
+  }, [
+    authReady,
+    currentUser,
+    isOwner,
+    ownerMetaLoaded,
+    passwordMeta.ownerEnabled,
+    ownerPasswordUnlocked,
+  ]);
+
+  const canEdit = accessRole === 'full_access';
+  const isReadOnly = !canEdit;
+
   // Hydrate backup overrides from IndexedDB on mount in case localStorage was cleared
   useEffect(() => {
     let active = true;
@@ -350,6 +474,72 @@ export default function App() {
     return () => {
       active = false;
     };
+  }, []);
+
+  // Keep refs of latest overrides for debounced cloud persistence
+  const toneOverridesRef = useRef(toneOverrides);
+  const crisisDismissalsRef = useRef(crisisDismissals);
+  const narrativeOverridesRef = useRef(narrativeOverrides);
+  toneOverridesRef.current = toneOverrides;
+  crisisDismissalsRef.current = crisisDismissals;
+  narrativeOverridesRef.current = narrativeOverrides;
+  const cloudSaveTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (cloudSaveTimerRef.current) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleCloudOverridesSave = useCallback(
+    (next: {
+      toneOverrides?: Record<string, ToneOverrideRecord>;
+      crisisDismissals?: Record<string, CrisisDismissalRecord>;
+      narrativeOverrides?: Record<string, DailyNarrativeOverrideRecord>;
+    }) => {
+      if (!canEdit) return;
+      if (cloudSaveTimerRef.current) {
+        window.clearTimeout(cloudSaveTimerRef.current);
+      }
+      cloudSaveTimerRef.current = window.setTimeout(() => {
+        void saveSharedDashboardState({
+          toneOverrides: next.toneOverrides ?? toneOverridesRef.current,
+          crisisDismissals:
+            next.crisisDismissals ?? crisisDismissalsRef.current,
+          narrativeOverrides:
+            next.narrativeOverrides ?? narrativeOverridesRef.current,
+        }).catch((err) => {
+          console.error('Gagal menyimpan status bersama:', err);
+        });
+      }, 1000);
+    },
+    [canEdit]
+  );
+
+  // Sync shared manual overrides (verified tones, crisis dismissals, narratives) for all visitors (login-free read-only)
+  useEffect(() => {
+    const unsubShared = onSnapshot(
+      doc(db, 'dashboardState', 'shared'),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data() as SharedDashboardStatePayload;
+        if (data.toneOverrides) {
+          setToneOverrides(data.toneOverrides);
+        }
+        if (data.crisisDismissals) {
+          setCrisisDismissals(data.crisisDismissals);
+        }
+        if (data.narrativeOverrides) {
+          setNarrativeOverrides(data.narrativeOverrides);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, 'dashboardState/shared');
+      }
+    );
+    return unsubShared;
   }, []);
 
   const setChannelConfig = useCallback(
@@ -475,7 +665,7 @@ export default function App() {
     }
   }, [syncSingleSheet]);
 
-  // Initial automatic sync on mount (no Google Sign-In required)
+  // Initial automatic sync on mount
   useEffect(() => {
     void syncAllSheets();
   }, [syncAllSheets]);
@@ -579,6 +769,7 @@ export default function App() {
   }, [syncPerformaSources]);
 
   const handleConnectBahanSheet = async (urlInput: string) => {
+    if (!canEdit) return;
     const id = extractSpreadsheetId(urlInput);
     if (!id) {
       setPerformaSourceConfig((prev) => ({
@@ -622,6 +813,7 @@ export default function App() {
   };
 
   const handleConnectDimensiSheet = async (urlInput: string) => {
+    if (!canEdit) return;
     const id = extractSpreadsheetId(urlInput);
     if (!id) {
       setPerformaSourceConfig((prev) => ({
@@ -661,6 +853,7 @@ export default function App() {
     target: 'raw' | 'sentimen' | 'dimensi',
     file: File
   ) => {
+    if (!canEdit) return;
     const text = await file.text();
     const matrix = parseCsvMatrix(text);
     if (target === 'raw') {
@@ -691,6 +884,7 @@ export default function App() {
   };
 
   const handleResetPerformaToBundled = async () => {
+    if (!canEdit) return;
     setPerformaSourceConfig((prev) => ({
       ...prev,
       bahanSheetUrl: OFFICIAL_PERFORMA_SHEETS.bahan.url,
@@ -718,6 +912,7 @@ export default function App() {
     rawInput: string,
     preferredTab?: string
   ) => {
+    if (!canEdit) return;
     const spreadsheetId = extractSpreadsheetId(rawInput);
     if (!spreadsheetId) {
       setChannelConfig(channel, (prev) => ({
@@ -787,6 +982,7 @@ export default function App() {
   };
 
   const handleSelectTab = async (channel: ChannelType, tabName: string) => {
+    if (!canEdit) return;
     const cfg = channel === 'medsos' ? medsosConfig : beritaConfig;
     if (!cfg.spreadsheetId) return;
 
@@ -821,6 +1017,7 @@ export default function App() {
     channel: ChannelType,
     mapping: ColumnMapping
   ) => {
+    if (!canEdit) return;
     const values = rawValuesMap[channel];
     const parsed = parseRowsToMediaItems(values, channel, mapping);
     setChannelItems(channel, parsed, values);
@@ -832,12 +1029,14 @@ export default function App() {
   };
 
   const handleDisconnectSheet = (channel: ChannelType) => {
+    if (!canEdit) return;
     setChannelConfig(channel, () => createEmptyConfig(channel));
     setChannelItems(channel, [], []);
   };
 
   const handleUpdateTone = useCallback(
     (item: MediaItem, tone: LightweightTone) => {
+      if (!canEdit) return;
       const record: ToneOverrideRecord = {
         tone,
         updatedAt: formatSyncTimestamp(),
@@ -852,83 +1051,108 @@ export default function App() {
         for (const k of allKeys) {
           if (k) next[k] = record;
         }
+        scheduleCloudOverridesSave({ toneOverrides: next });
         return next;
       });
     },
-    []
+    [canEdit, scheduleCloudOverridesSave]
   );
 
-  const handleResetTone = useCallback((item: MediaItem) => {
-    const allKeys =
-      item.overrideKeys && item.overrideKeys.length > 0
-        ? item.overrideKeys
-        : [item.overrideKey];
-    setToneOverrides((prev) => {
-      let changed = false;
-      const next = { ...prev };
-      for (const k of allKeys) {
-        if (k in next) {
-          delete next[k];
-          changed = true;
+  const handleResetTone = useCallback(
+    (item: MediaItem) => {
+      if (!canEdit) return;
+      const allKeys =
+        item.overrideKeys && item.overrideKeys.length > 0
+          ? item.overrideKeys
+          : [item.overrideKey];
+      setToneOverrides((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const k of allKeys) {
+          if (k in next) {
+            delete next[k];
+            changed = true;
+          }
         }
-      }
-      return changed ? next : prev;
-    });
-  }, []);
+        if (changed) {
+          scheduleCloudOverridesSave({ toneOverrides: next });
+          return next;
+        }
+        return prev;
+      });
+    },
+    [canEdit, scheduleCloudOverridesSave]
+  );
 
   const handleDismissCrisis = useCallback(
     (dateKey: string, originalLevel: SignalLevel) => {
-      if (!dateKey) return;
-      setCrisisDismissals((prev) => ({
-        ...prev,
-        [dateKey]: {
-          dateKey,
-          originalLevel,
-          dismissedAt: formatSyncTimestamp(),
-        },
-      }));
+      if (!canEdit || !dateKey) return;
+      setCrisisDismissals((prev) => {
+        const next = {
+          ...prev,
+          [dateKey]: {
+            dateKey,
+            originalLevel,
+            dismissedAt: formatSyncTimestamp(),
+          },
+        };
+        scheduleCloudOverridesSave({ crisisDismissals: next });
+        return next;
+      });
     },
-    []
+    [canEdit, scheduleCloudOverridesSave]
   );
 
-  const handleRestoreCrisisCheck = useCallback((dateKey: string) => {
-    if (!dateKey) return;
-    setCrisisDismissals((prev) => {
-      if (!(dateKey in prev)) return prev;
-      const next = { ...prev };
-      delete next[dateKey];
-      return next;
-    });
-  }, []);
+  const handleRestoreCrisisCheck = useCallback(
+    (dateKey: string) => {
+      if (!canEdit || !dateKey) return;
+      setCrisisDismissals((prev) => {
+        if (!(dateKey in prev)) return prev;
+        const next = { ...prev };
+        delete next[dateKey];
+        scheduleCloudOverridesSave({ crisisDismissals: next });
+        return next;
+      });
+    },
+    [canEdit, scheduleCloudOverridesSave]
+  );
 
   const handleSaveNarrativeOverride = useCallback(
     (
       dateISO: string,
       patch: Omit<DailyNarrativeOverrideRecord, 'dateISO' | 'updatedAt'>
     ) => {
-      if (!dateISO) return;
-      setNarrativeOverrides((prev) => ({
-        ...prev,
-        [dateISO]: {
-          ...(prev[dateISO] || {}),
-          ...patch,
-          dateISO,
-          updatedAt: formatSyncTimestamp(),
-        },
-      }));
+      if (!canEdit || !dateISO) return;
+      setNarrativeOverrides((prev) => {
+        const next = {
+          ...prev,
+          [dateISO]: {
+            ...(prev[dateISO] || {}),
+            ...patch,
+            dateISO,
+            updatedAt: formatSyncTimestamp(),
+          },
+        };
+        scheduleCloudOverridesSave({ narrativeOverrides: next });
+        return next;
+      });
     },
-    []
+    [canEdit, scheduleCloudOverridesSave]
   );
 
-  const handleResetNarrativeOverride = useCallback((dateISO: string) => {
-    if (!dateISO) return;
-    setNarrativeOverrides((prev) => {
-      if (!(dateISO in prev)) return prev;
-      const next = { ...prev };
-      delete next[dateISO];
-      return next;
-    });
-  }, []);
+  const handleResetNarrativeOverride = useCallback(
+    (dateISO: string) => {
+      if (!canEdit || !dateISO) return;
+      setNarrativeOverrides((prev) => {
+        if (!(dateISO in prev)) return prev;
+        const next = { ...prev };
+        delete next[dateISO];
+        scheduleCloudOverridesSave({ narrativeOverrides: next });
+        return next;
+      });
+    },
+    [canEdit, scheduleCloudOverridesSave]
+  );
 
   const applyToneOverrides = useCallback(
     (list: MediaItem[]): MediaItem[] =>
@@ -1178,6 +1402,67 @@ export default function App() {
     },
   ];
 
+  // Auth & Owner Password handlers
+  const handleGoogleSignIn = async () => {
+    setIsSigningIn(true);
+    setAuthError(null);
+    setOwnerUnlockDismissed(false);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal masuk dengan Google. Pastikan pop-up diizinkan.'
+      );
+    } finally {
+      setIsSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (cloudSaveTimerRef.current) {
+      window.clearTimeout(cloudSaveTimerRef.current);
+      cloudSaveTimerRef.current = null;
+    }
+    setIsEditingOverviewNarrative(false);
+    await signOut(auth);
+    setOwnerPasswordUnlocked(false);
+    setOwnerUnlockDismissed(false);
+  };
+
+  const handleUnlockOwnerWithPassword = async (
+    rawPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!isOwner) return { ok: false, error: 'Bukan akun pemilik.' };
+    const hashed = await hashPasscode(rawPassword);
+    if (hashed && hashed === passwordMeta.ownerHash) {
+      setOwnerPasswordUnlocked(true);
+      setOwnerUnlockDismissed(false);
+      return { ok: true };
+    }
+    return { ok: false, error: 'Password pemilik tidak cocok.' };
+  };
+
+  const handleBypassOwnerLockWithGoogle = () => {
+    if (!isOwner) return;
+    setOwnerPasswordUnlocked(true);
+    setOwnerUnlockDismissed(false);
+  };
+
+  const handleSaveOwnerPassword = async (newPassword: string) => {
+    if (!isOwner) return;
+    const updatedMeta = await configureOwnerPassword(newPassword);
+    setPasswordMeta(updatedMeta);
+    setOwnerPasswordUnlocked(true);
+  };
+
+  const handleDisableOwnerPassword = async () => {
+    if (!isOwner) return;
+    const updatedMeta = await disableOwnerPassword();
+    setPasswordMeta(updatedMeta);
+  };
+
   return (
     <div className="min-h-screen flex bg-[#F8FAFC] text-[#0F172A]">
       {/* LEFT MENU SIDEBAR: Performa Konten (Desktop when Performa mode active) */}
@@ -1369,6 +1654,93 @@ export default function App() {
           </div>
         </div>
 
+        {/* Access Role & Owner Control Strip */}
+        <div className="no-print bg-slate-50/90 border-b border-slate-200 px-4 lg:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-slate-600">
+            {canEdit ? (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-800">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span>Mode Full Akses (Pemilik)</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#064CFA]">
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>Mode Hanya Lihat · Tanpa Login</span>
+              </span>
+            )}
+            {currentUser?.email && (
+              <>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span className="text-slate-500 truncate max-w-[260px]">
+                  {isOwner
+                    ? currentUser.email
+                    : `Masuk sebagai ${currentUser.email} (baca-saja)`}
+                </span>
+              </>
+            )}
+            {authError && (
+              <>
+                <span aria-hidden="true" className="text-slate-300">
+                  ·
+                </span>
+                <span className="text-red-700 font-medium">{authError}</span>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {isOwner && canEdit && (
+              <button
+                type="button"
+                onClick={() => setIsAdminPanelOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-[#B91C1C]" />
+                <span>Password Pemilik</span>
+              </button>
+            )}
+
+            {isOwner &&
+              ownerMetaLoaded &&
+              passwordMeta.ownerEnabled &&
+              !ownerPasswordUnlocked && (
+                <button
+                  type="button"
+                  onClick={() => setOwnerUnlockDismissed(false)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] whitespace-nowrap"
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>Buka Full Akses</span>
+                </button>
+              )}
+
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:text-red-700 hover:border-red-200 hover:bg-red-50 whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Keluar</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSigningIn}
+                onClick={() => void handleGoogleSignIn()}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:border-slate-900 hover:text-slate-900 disabled:opacity-50 whitespace-nowrap"
+              >
+                <KeyRound className="w-3.5 h-3.5 text-[#B91C1C]" />
+                <span>
+                  {isSigningIn ? 'Membuka Google...' : 'Login Pemilik (Full Akses)'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+
         {/* Workspace Viewport */}
         <main className="flex-1 p-4 lg:p-8 print:p-0 max-w-[1440px] w-full mx-auto space-y-6 print:space-y-4">
           {/* PERFORMA KONTEN WORKSPACE */}
@@ -1386,6 +1758,7 @@ export default function App() {
               onUploadCsv={handleUploadPerformaCsv}
               onResetToBundled={handleResetPerformaToBundled}
               onSyncPerforma={syncPerformaSources}
+              readOnly={isReadOnly}
             />
           )}
 
@@ -1798,47 +2171,49 @@ export default function App() {
                       </h2>
                     </div>
                     <div className="no-print flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-                      {!isEditingOverviewNarrative ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOverviewNarrativeDraft(latestBrief.summarySentence);
-                            setIsEditingOverviewNarrative(true);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                          <span>Edit</span>
-                        </button>
-                      ) : (
-                        <>
+                      {canEdit && (
+                        !isEditingOverviewNarrative ? (
                           <button
                             type="button"
                             onClick={() => {
-                              handleSaveNarrativeOverride(latestBrief.dateISO, {
-                                summarySentence: overviewNarrativeDraft.trim(),
-                              });
-                              setIsEditingOverviewNarrative(false);
-                              setJustSavedOverviewNarrative(true);
-                              window.setTimeout(
-                                () => setJustSavedOverviewNarrative(false),
-                                2200
-                              );
+                              setOverviewNarrativeDraft(latestBrief.summarySentence);
+                              setIsEditingOverviewNarrative(true);
                             }}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
                           >
-                            <Save className="w-3.5 h-3.5" />
-                            <span>Save</span>
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setIsEditingOverviewNarrative(false)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>Batal</span>
-                          </button>
-                        </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleSaveNarrativeOverride(latestBrief.dateISO, {
+                                  summarySentence: overviewNarrativeDraft.trim(),
+                                });
+                                setIsEditingOverviewNarrative(false);
+                                setJustSavedOverviewNarrative(true);
+                                window.setTimeout(
+                                  () => setJustSavedOverviewNarrative(false),
+                                  2200
+                                );
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-white bg-[#B91C1C] rounded-md hover:bg-[#991B1B] whitespace-nowrap shrink-0"
+                            >
+                              <Save className="w-3.5 h-3.5" />
+                              <span>Save</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsEditingOverviewNarrative(false)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              <span>Batal</span>
+                            </button>
+                          </>
+                        )
                       )}
 
                       <button
@@ -2052,6 +2427,7 @@ export default function App() {
                   onToggleHideNoise={() => setHideNoise(!hideNoise)}
                   onUpdateTone={handleUpdateTone}
                   onResetTone={handleResetTone}
+                  readOnly={isReadOnly}
                 />
               </div>
 
@@ -2069,9 +2445,10 @@ export default function App() {
                 dateKey={latestBrief?.dateISO || 'overview-all'}
                 beritaCount={latestBrief?.beritaCount}
                 medsosCount={latestBrief?.medsosCount}
-                onDismissCrisis={handleDismissCrisis}
-                onRestoreCrisisCheck={handleRestoreCrisisCheck}
-                onUpdateTone={handleUpdateTone}
+                onDismissCrisis={canEdit ? handleDismissCrisis : undefined}
+                onRestoreCrisisCheck={canEdit ? handleRestoreCrisisCheck : undefined}
+                onUpdateTone={canEdit ? handleUpdateTone : undefined}
+                readOnly={isReadOnly}
               />
             </div>
           )}
@@ -2089,6 +2466,7 @@ export default function App() {
               onRestoreCrisisCheck={handleRestoreCrisisCheck}
               onSaveNarrativeOverride={handleSaveNarrativeOverride}
               onResetNarrativeOverride={handleResetNarrativeOverride}
+              readOnly={isReadOnly}
             />
           )}
 
@@ -2141,6 +2519,7 @@ export default function App() {
                 onToggleHideNoise={() => setHideNoise(!hideNoise)}
                 onUpdateTone={handleUpdateTone}
                 onResetTone={handleResetTone}
+                readOnly={isReadOnly}
               />
             </div>
           )}
@@ -2194,6 +2573,7 @@ export default function App() {
                 onToggleHideNoise={() => setHideNoise(!hideNoise)}
                 onUpdateTone={handleUpdateTone}
                 onResetTone={handleResetTone}
+                readOnly={isReadOnly}
               />
             </div>
           )}
@@ -2211,6 +2591,7 @@ export default function App() {
               onUpdateMapping={handleUpdateMapping}
               onSyncAll={() => syncAllSheets()}
               onDisconnectSheet={handleDisconnectSheet}
+              readOnly={isReadOnly}
             />
           )}
             </>
@@ -2340,6 +2721,30 @@ export default function App() {
           </aside>
         </div>
       )}
+      {/* OWNER OPTIONAL PASSWORD SETTINGS MODAL */}
+      {isOwner && canEdit && (
+        <OwnerAccessManagerModal
+          isOpen={isAdminPanelOpen}
+          onClose={() => setIsAdminPanelOpen(false)}
+          passwordMeta={passwordMeta}
+          onSaveOwnerPassword={handleSaveOwnerPassword}
+          onDisableOwnerPassword={handleDisableOwnerPassword}
+        />
+      )}
+
+      {/* NON-BLOCKING OWNER PASSWORD VERIFICATION MODAL (WHEN OWNER PASSWORD LOCK ENABLED) */}
+      {isOwner &&
+        ownerMetaLoaded &&
+        passwordMeta.ownerEnabled &&
+        !ownerPasswordUnlocked && (
+          <OwnerUnlockModal
+            isOpen={!ownerUnlockDismissed}
+            userEmail={currentUser?.email || ''}
+            onUnlockWithPassword={handleUnlockOwnerWithPassword}
+            onBypassWithGoogle={handleBypassOwnerLockWithGoogle}
+            onStayReadOnly={() => setOwnerUnlockDismissed(true)}
+          />
+        )}
     </div>
   );
 }

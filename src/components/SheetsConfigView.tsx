@@ -35,6 +35,7 @@ interface SheetsConfigViewProps {
   onUpdateMapping: (channel: ChannelType, mapping: ColumnMapping) => Promise<void>;
   onSyncAll: () => Promise<void>;
   onDisconnectSheet: (channel: ChannelType) => void;
+  readOnly?: boolean;
 }
 
 const SINGLE_MAPPING_FIELDS: Array<{
@@ -61,6 +62,7 @@ export const SheetsConfigView: React.FC<SheetsConfigViewProps> = ({
   onUpdateMapping,
   onSyncAll,
   onDisconnectSheet,
+  readOnly = false,
 }) => {
   const [medsosInput, setMedsosInput] = useState(medsosConfig.rawInput);
   const [beritaInput, setBeritaInput] = useState(beritaConfig.rawInput);
@@ -149,18 +151,21 @@ export const SheetsConfigView: React.FC<SheetsConfigViewProps> = ({
             <input
               type="text"
               value={inputValue}
+              disabled={readOnly}
               onChange={(e) => setInputValue(e.target.value)}
               placeholder="https://docs.google.com/spreadsheets/d/..."
-              className="flex-1 px-3 py-2 text-sm bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900"
+              className="flex-1 px-3 py-2 text-sm bg-white border border-slate-200 rounded-md font-mono-tabular focus:outline-none focus:border-slate-900 disabled:bg-slate-50 disabled:text-slate-500"
             />
-            <button
-              type="button"
-              onClick={() => handleConnect(channel)}
-              disabled={isBusy || !inputValue.trim()}
-              className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
-            >
-              {isBusy ? 'Memuat...' : isConnected ? 'Muat Ulang' : 'Hubungkan'}
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={() => handleConnect(channel)}
+                disabled={isBusy || !inputValue.trim()}
+                className="px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-40 whitespace-nowrap shrink-0"
+              >
+                {isBusy ? 'Memuat...' : isConnected ? 'Muat Ulang' : 'Hubungkan'}
+              </button>
+            )}
           </div>
           <div className="text-xs text-slate-500 space-y-1">
             <p>
@@ -198,8 +203,9 @@ export const SheetsConfigView: React.FC<SheetsConfigViewProps> = ({
                 </label>
                 <select
                   value={config.sheetName}
+                  disabled={readOnly}
                   onChange={(e) => onSelectTab(channel, e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                  className="w-full px-2.5 py-1.5 text-sm bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900 disabled:bg-slate-50 disabled:text-slate-500"
                 >
                   {config.availableTabs.map((tab) => (
                     <option key={tab} value={tab}>
@@ -226,28 +232,30 @@ export const SheetsConfigView: React.FC<SheetsConfigViewProps> = ({
                   : 'Belum disinkronkan'}
               </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setOpenMapper(openMapper === channel ? null : channel)
-                  }
-                  className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
-                >
-                  {openMapper === channel ? 'Tutup Pemetaan Kolom' : 'Atur Pemetaan Kolom'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDisconnectSheet(channel)}
-                  className="px-3 py-1.5 text-xs font-medium text-red-700 bg-white border border-slate-200 rounded-md hover:bg-red-50 whitespace-nowrap shrink-0"
-                >
-                  Putuskan
-                </button>
-              </div>
+              {!readOnly && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOpenMapper(openMapper === channel ? null : channel)
+                    }
+                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                  >
+                    {openMapper === channel ? 'Tutup Pemetaan Kolom' : 'Atur Pemetaan Kolom'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDisconnectSheet(channel)}
+                    className="px-3 py-1.5 text-xs font-medium text-red-700 bg-white border border-slate-200 rounded-md hover:bg-red-50 whitespace-nowrap shrink-0"
+                  >
+                    Putuskan
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Column Mapper */}
-            {openMapper === channel && config.headers.length > 0 && (
+            {!readOnly && openMapper === channel && config.headers.length > 0 && (
               <div className="pt-4 border-t border-slate-100 space-y-3">
                 <div className="text-xs font-medium text-slate-700">
                   Pemetaan Kolom Otomatis (Ubah jika header sheet berbeda)
@@ -304,14 +312,20 @@ export const SheetsConfigView: React.FC<SheetsConfigViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {readOnly && (
+        <div className="p-3.5 bg-blue-50/70 border border-blue-200 rounded-lg text-xs text-blue-900">
+          Mode Hanya Lihat (Tim Produksi Media Sosial): Anda dapat menyinkronkan ulang data yang sudah terhubung, sedangkan perubahan tautan atau pemetaan Google Sheets hanya dapat dilakukan oleh pemilik dasbor.
+        </div>
+      )}
+
       {/* Direct Sync & Auto-Refresh Bar (No Google Sign-In required) */}
       <div className="bg-white border border-slate-200 rounded-lg p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
         <div className="space-y-1">
           <h3 className="text-base font-semibold text-slate-900">
-            Sinkronisasi Langsung Google Sheets (Tanpa Login Google)
+            Sinkronisasi Langsung Google Sheets
           </h3>
           <p className="text-sm text-slate-600">
-            Dashboard membaca langsung kedua Google Sheets BRIN tanpa perlu masuk ke akun Google. Pastikan kedua spreadsheet tetap berstatus berbagi{' '}
+            Dashboard membaca langsung kedua Google Sheets BRIN. Pastikan kedua spreadsheet tetap berstatus berbagi{' '}
             <span className="font-medium text-slate-900">
               Anyone with the link can view
             </span>
@@ -320,27 +334,29 @@ export const SheetsConfigView: React.FC<SheetsConfigViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="sync-interval"
-              className="text-xs text-slate-600 whitespace-nowrap"
-            >
-              Pembaruan Otomatis:
-            </label>
-            <select
-              id="sync-interval"
-              value={syncInterval}
-              onChange={(e) =>
-                onChangeSyncInterval(Number(e.target.value) as SyncIntervalMinutes)
-              }
-              className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
-            >
-              <option value={0}>Manual</option>
-              <option value={5}>Setiap 5 menit</option>
-              <option value={15}>Setiap 15 menit</option>
-              <option value={60}>Setiap 1 jam</option>
-            </select>
-          </div>
+          {!readOnly && (
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="sync-interval"
+                className="text-xs text-slate-600 whitespace-nowrap"
+              >
+                Pembaruan Otomatis:
+              </label>
+              <select
+                id="sync-interval"
+                value={syncInterval}
+                onChange={(e) =>
+                  onChangeSyncInterval(Number(e.target.value) as SyncIntervalMinutes)
+                }
+                className="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+              >
+                <option value={0}>Manual</option>
+                <option value={5}>Setiap 5 menit</option>
+                <option value={15}>Setiap 15 menit</option>
+                <option value={60}>Setiap 1 jam</option>
+              </select>
+            </div>
+          )}
 
           <button
             type="button"
@@ -409,15 +425,17 @@ export const SheetsConfigView: React.FC<SheetsConfigViewProps> = ({
                     )}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => handleUseOfficialLink(ch)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap shrink-0"
-                  >
-                    <span>
-                      {`Isi & Hubungkan ${info.order === 1 ? 'Sheet 1' : 'Sheet 2'}`}
-                    </span>
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      onClick={() => handleUseOfficialLink(ch)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 whitespace-nowrap shrink-0"
+                    >
+                      <span>
+                        {`Isi & Hubungkan ${info.order === 1 ? 'Sheet 1' : 'Sheet 2'}`}
+                      </span>
+                    </button>
+                  )}
 
                   <a
                     href={info.url}

@@ -3,6 +3,7 @@
   "appId": "1:680940883518:web:5799f46adbf7eacd6d0b6f",
   "apiKey": "AIzaSyAuHfBGBVqOPVjKa8adxt9HpTNXMKNSazU",
   "authDomain": "gen-lang-client-0806004436.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-brinmediamonitor-c7432d57-9633-48ea-aad9-290b37ff46f6",
   "storageBucket": "gen-lang-client-0806004436.firebasestorage.app",
   "messagingSenderId": "680940883518",
   "measurementId": "",

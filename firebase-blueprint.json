@@ -1,0 +1,116 @@
+{
+  "entities": {
+    "PasswordVaultEntry": {
+      "title": "PasswordVaultEntry",
+      "description": "Hashed owner passcode entry keyed by salted SHA-256 hex digest.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["full_access"]
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "active", "label", "createdAt", "updatedAt"]
+    },
+    "PasswordMetaEntry": {
+      "title": "PasswordMetaEntry",
+      "description": "Owner-only metadata describing optional owner password lock configuration.",
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "string",
+          "enum": ["owner"]
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "activeHash": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["slot", "enabled", "activeHash", "updatedAt"]
+    },
+    "DashboardState": {
+      "title": "DashboardState",
+      "description": "Publicly readable (read-only) snapshot of manual sentiment verifications, crisis dismissals, and edited daily narratives curated exclusively by the owner.",
+      "type": "object",
+      "properties": {
+        "toneOverrides": {
+          "type": "object"
+        },
+        "crisisDismissals": {
+          "type": "object"
+        },
+        "narrativeOverrides": {
+          "type": "object"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "toneOverrides",
+        "crisisDismissals",
+        "narrativeOverrides",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "ConnectionTest": {
+      "title": "ConnectionTest",
+      "description": "Startup Firestore connectivity probe target.",
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "required": ["ok"]
+    }
+  },
+  "firestore": {
+    "/passwordVault/{hashId}": {
+      "schema": { "$ref": "#/entities/PasswordVaultEntry" },
+      "description": "Owner-only salted SHA-256 passcode verification records keyed by hash ID."
+    },
+    "/passwordMeta/{slotId}": {
+      "schema": { "$ref": "#/entities/PasswordMetaEntry" },
+      "description": "Owner-only metadata for the optional owner password lock."
+    },
+    "/dashboardState/{docId}": {
+      "schema": { "$ref": "#/entities/DashboardState" },
+      "description": "Shared dashboard manual overrides readable without login (read-only) and writable exclusively by the verified owner."
+    },
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/ConnectionTest" },
+      "description": "Connectivity check path."
+    }
+  }
+}

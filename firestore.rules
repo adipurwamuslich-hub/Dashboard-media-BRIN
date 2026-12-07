@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Primitive Definitions
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && isEmailVerified();
+    }
+
+    function isOwner() {
+      return isVerifiedUser() &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() == 'adipurwa.muslich@gmail.com';
+    }
+
+    // Pillar 2: Validation Blueprints (never use existing() or diff() inside helpers)
+    function isValidPasswordVault(data) {
+      return data.keys().hasAll(['role', 'active', 'label', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['role', 'active', 'label', 'createdAt', 'updatedAt']) &&
+        data.role == 'full_access' &&
+        data.active is bool &&
+        data.label is string &&
+        data.label.size() >= 1 &&
+        data.label.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPasswordMeta(data, slotId) {
+      return data.keys().hasAll(['slot', 'enabled', 'activeHash', 'updatedAt']) &&
+        data.keys().hasOnly(['slot', 'enabled', 'activeHash', 'updatedAt']) &&
+        data.slot == 'owner' &&
+        data.slot == slotId &&
+        data.enabled is bool &&
+        data.activeHash is string &&
+        (data.activeHash == '' || isValidHashId(data.activeHash)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDashboardState(data) {
+      return data.keys().hasAll([
+          'toneOverrides',
+          'crisisDismissals',
+          'narrativeOverrides',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'toneOverrides',
+          'crisisDismissals',
+          'narrativeOverrides',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.toneOverrides is map &&
+        data.toneOverrides.size() <= 2000 &&
+        data.crisisDismissals is map &&
+        data.crisisDismissals.size() <= 500 &&
+        data.narrativeOverrides is map &&
+        data.narrativeOverrides.size() <= 500 &&
+        data.updatedBy is string &&
+        data.updatedBy.size() >= 1 &&
+        data.updatedBy.size() <= 80 &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Owner Password Vault (Owner-only)
+    match /passwordVault/{hashId} {
+      allow get: if isOwner() && isValidHashId(hashId);
+      allow list: if isOwner();
+      allow create: if isOwner() &&
+        isValidHashId(hashId) &&
+        isValidPasswordVault(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner() &&
+        isValidHashId(hashId) &&
+        isValidPasswordVault(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'label', 'updatedAt']);
+      allow delete: if isOwner() && isValidHashId(hashId);
+    }
+
+    // 2. Owner Password Meta (Owner-only)
+    match /passwordMeta/{slotId} {
+      allow get: if isOwner() && slotId == 'owner';
+      allow list: if isOwner();
+      allow create: if isOwner() &&
+        slotId == 'owner' &&
+        isValidPasswordMeta(incoming(), slotId) &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner() &&
+        slotId == 'owner' &&
+        isValidPasswordMeta(incoming(), slotId) &&
+        incoming().slot == existing().slot &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'activeHash', 'updatedAt']);
+      allow delete: if isOwner() && slotId == 'owner';
+    }
+
+    // 3. Shared Dashboard State (Publicly readable single-doc read-only; exclusive owner write)
+    match /dashboardState/{docId} {
+      allow get: if isValidId(docId) && docId == 'shared';
+      allow list: if false;
+      allow create: if isOwner() &&
+        isValidId(docId) &&
+        docId == 'shared' &&
+        isValidDashboardState(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwner() &&
+        isValidId(docId) &&
+        docId == 'shared' &&
+        isValidDashboardState(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'toneOverrides',
+          'crisisDismissals',
+          'narrativeOverrides',
+          'updatedBy',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner() && isValidId(docId);
+    }
+
+    // 4. Startup Connection Test Document
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

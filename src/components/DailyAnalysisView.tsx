@@ -53,6 +53,7 @@ interface DailyAnalysisViewProps {
     patch: Omit<DailyNarrativeOverrideRecord, 'dateISO' | 'updatedAt'>
   ) => void;
   onResetNarrativeOverride: (dateISO: string) => void;
+  readOnly?: boolean;
 }
 
 const TONE_OPTIONS: Array<{
@@ -88,6 +89,7 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
   onRestoreCrisisCheck,
   onSaveNarrativeOverride,
   onResetNarrativeOverride,
+  readOnly = false,
 }) => {
   const [groupBy, setGroupBy] = useState<'crawled' | 'published'>('crawled');
 
@@ -127,7 +129,7 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
 
   useEffect(() => {
     setIsEditingNarrative(false);
-  }, [activeBrief?.dateISO, groupBy]);
+  }, [activeBrief?.dateISO, groupBy, readOnly]);
 
   const handleStartEditNarrative = () => {
     if (!activeBrief) return;
@@ -211,31 +213,45 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
   const renderToneControl = (item: MediaItem) => (
     <>
       <div className="print:hidden flex flex-wrap items-center gap-2 pt-1">
-        <div
-          className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden"
-          role="group"
-          aria-label="Ubah sentimen manual"
-        >
-          {TONE_OPTIONS.map((opt, idx) => {
-            const isActive = item.tone === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => onUpdateTone(item, opt.value)}
-                className={`px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
-                  idx > 0 ? 'border-l border-slate-200' : ''
-                } ${
-                  isActive
-                    ? opt.activeClass
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                {opt.shortLabel}
-              </button>
-            );
-          })}
-        </div>
+        {readOnly ? (
+          <span
+            className={`text-[11px] font-medium ${
+              item.tone === 'Positif'
+                ? 'text-emerald-700'
+                : item.tone === 'Negatif'
+                  ? 'text-red-700'
+                  : 'text-slate-600'
+            }`}
+          >
+            Sentimen: {item.tone}
+          </span>
+        ) : (
+          <div
+            className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden"
+            role="group"
+            aria-label="Ubah sentimen manual"
+          >
+            {TONE_OPTIONS.map((opt, idx) => {
+              const isActive = item.tone === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => onUpdateTone(item, opt.value)}
+                  className={`px-2 py-0.5 text-[11px] whitespace-nowrap transition-colors ${
+                    idx > 0 ? 'border-l border-slate-200' : ''
+                  } ${
+                    isActive
+                      ? opt.activeClass
+                      : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {item.isToneVerified && (
           <span
             className="inline-flex items-center gap-1 text-[11px] text-emerald-800 font-medium"
@@ -396,14 +412,16 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
 
                 {!isEditingNarrative ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={handleStartEditNarrative}
-                      className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit Narasi</span>
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={handleStartEditNarrative}
+                        className="no-print inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit Narasi</span>
+                      </button>
+                    )}
 
                     <button
                       type="button"
@@ -1018,9 +1036,10 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
             dateKey={activeBrief.dateISO}
             beritaCount={activeBrief.beritaCount}
             medsosCount={activeBrief.medsosCount}
-            onDismissCrisis={onDismissCrisis}
-            onRestoreCrisisCheck={onRestoreCrisisCheck}
-            onUpdateTone={onUpdateTone}
+            onDismissCrisis={readOnly ? undefined : onDismissCrisis}
+            onRestoreCrisisCheck={readOnly ? undefined : onRestoreCrisisCheck}
+            onUpdateTone={readOnly ? undefined : onUpdateTone}
+            readOnly={readOnly}
           />
         </div>
       ) : null}

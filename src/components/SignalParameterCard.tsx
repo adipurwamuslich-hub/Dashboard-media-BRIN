@@ -25,6 +25,7 @@ interface SignalParameterCardProps {
   onDismissCrisis?: (dateKey: string, originalLevel: SignalLevel) => void;
   onRestoreCrisisCheck?: (dateKey: string) => void;
   onUpdateTone?: (item: MediaItem, tone: LightweightTone) => void;
+  readOnly?: boolean;
 }
 
 const PARAMETER_OPTIONS: Array<{
@@ -99,6 +100,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
   onDismissCrisis,
   onRestoreCrisisCheck,
   onUpdateTone,
+  readOnly = false,
 }) => {
   const [showAllRules, setShowAllRules] = useState(true);
   const [expandedRuleIds, setExpandedRuleIds] = useState<Record<string, boolean>>({});
@@ -164,7 +166,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
       </div>
 
       <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
-        {onUpdateTone && (
+        {!readOnly && onUpdateTone && (
           <div
             className="inline-flex items-center rounded border border-slate-200 bg-white overflow-hidden"
             role="group"
@@ -255,6 +257,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
           : '#94A3B8';
 
   const canDismissCrisis =
+    !readOnly &&
     Boolean(onDismissCrisis) &&
     (signal.level === 'Peringatan' || signal.level === 'Waspada');
 
@@ -280,7 +283,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
             {signal.ruleDescription}
           </p>
 
-          {(canDismissCrisis || (signal.isCrisisDismissed && onRestoreCrisisCheck)) && (
+          {(canDismissCrisis || (!readOnly && signal.isCrisisDismissed && onRestoreCrisisCheck)) && (
             <div className="no-print flex flex-wrap items-center gap-2 pt-1">
               {canDismissCrisis && onDismissCrisis && (
                 <button
@@ -292,7 +295,7 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
                   <span>Reset Status Krisis (Verifikasi Aman)</span>
                 </button>
               )}
-              {signal.isCrisisDismissed && onRestoreCrisisCheck && (
+              {!readOnly && signal.isCrisisDismissed && onRestoreCrisisCheck && (
                 <button
                   type="button"
                   onClick={() => onRestoreCrisisCheck(dateKey)}
