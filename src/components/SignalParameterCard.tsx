@@ -15,6 +15,7 @@ import {
   MediaItem,
   SignalLevel,
 } from '../types/monitoring';
+import { sanitizeHttpUrl } from '../utils/exportHelpers';
 
 interface SignalParameterCardProps {
   signal: DailySignalStatus;
@@ -193,17 +194,21 @@ export const SignalParameterCard: React.FC<SignalParameterCardProps> = ({
             })}
           </div>
         )}
-        {item.url && (
-          <a
-            href={item.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 whitespace-nowrap"
-          >
-            <span>Buka Sumber</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
-        )}
+        {(() => {
+          const safeUrl = sanitizeHttpUrl(item.url);
+          if (!safeUrl) return null;
+          return (
+            <a
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 whitespace-nowrap"
+            >
+              <span>Buka Sumber</span>
+              <ExternalLink className="w-3 h-3" />
+            </a>
+          );
+        })()}
       </div>
     </div>
   );

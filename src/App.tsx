@@ -104,6 +104,9 @@ import {
   loadNarrativeOverridesSync,
   loadToneOverridesFromIdb,
   loadToneOverridesSync,
+  normalizeCrisisDismissalsMap,
+  normalizeNarrativeOverridesMap,
+  normalizeToneOverridesMap,
   saveCrisisDismissals,
   saveNarrativeOverrides,
   saveToneOverrides,
@@ -530,13 +533,15 @@ export default function App() {
         if (!snap.exists()) return;
         const data = snap.data() as SharedDashboardStatePayload;
         if (data.toneOverrides) {
-          setToneOverrides(data.toneOverrides);
+          setToneOverrides(normalizeToneOverridesMap(data.toneOverrides));
         }
         if (data.crisisDismissals) {
-          setCrisisDismissals(data.crisisDismissals);
+          setCrisisDismissals(normalizeCrisisDismissalsMap(data.crisisDismissals));
         }
         if (data.narrativeOverrides) {
-          setNarrativeOverrides(data.narrativeOverrides);
+          setNarrativeOverrides(
+            normalizeNarrativeOverridesMap(data.narrativeOverrides)
+          );
         }
       },
       (error) => {

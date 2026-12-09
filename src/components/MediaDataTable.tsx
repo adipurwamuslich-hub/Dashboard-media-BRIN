@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { LightweightTone, MediaItem } from '../types/monitoring';
 import { exportItemsToCsv } from '../services/sheetsService';
+import { sanitizeHttpUrl } from '../utils/exportHelpers';
 
 interface MediaDataTableProps {
   items: MediaItem[];
@@ -441,31 +442,36 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
                     className="py-3 px-4 text-right whitespace-nowrap align-top print:hidden"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    {item.url ? (
-                      <div className="inline-flex items-center gap-3">
-                        <a
-                          href={item.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-medium text-slate-800 hover:text-[#B91C1C]"
-                        >
-                          <span>{item.channel === 'berita' ? 'URL Berita' : 'URL Konten'}</span>
-                          <ExternalLink className="w-3 h-3" />
-                        </a>
-                        {item.secondaryUrl && (
+                    {(() => {
+                      const safePrimaryUrl = sanitizeHttpUrl(item.url);
+                      const safeSecondaryUrl = sanitizeHttpUrl(item.secondaryUrl);
+                      if (!safePrimaryUrl) {
+                        return <span className="text-xs text-slate-300">-</span>;
+                      }
+                      return (
+                        <div className="inline-flex items-center gap-3">
                           <a
-                            href={item.secondaryUrl}
+                            href={safePrimaryUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="text-xs text-slate-500 hover:text-slate-900 underline"
+                            className="inline-flex items-center gap-1 text-xs font-medium text-slate-800 hover:text-[#B91C1C]"
                           >
-                            Link Aggregator
+                            <span>{item.channel === 'berita' ? 'URL Berita' : 'URL Konten'}</span>
+                            <ExternalLink className="w-3 h-3" />
                           </a>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-xs text-slate-300">-</span>
-                    )}
+                          {safeSecondaryUrl && (
+                            <a
+                              href={safeSecondaryUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-slate-500 hover:text-slate-900 underline"
+                            >
+                              Link Aggregator
+                            </a>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               ))}
@@ -554,32 +560,40 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
                 Baris Sheet #{selectedItem.rawRowIndex}
               </span>
               <div className="flex items-center gap-2">
-                {selectedItem.secondaryUrl && (
-                  <a
-                    href={selectedItem.secondaryUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
-                  >
-                    <span>Link Berita</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
-                {selectedItem.url && (
-                  <a
-                    href={selectedItem.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
-                  >
-                    <span>
-                      {selectedItem.channel === 'berita'
-                        ? 'Buka URL Berita'
-                        : 'Buka URL Konten'}
-                    </span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
+                {(() => {
+                  const safePrimaryUrl = sanitizeHttpUrl(selectedItem.url);
+                  const safeSecondaryUrl = sanitizeHttpUrl(selectedItem.secondaryUrl);
+                  return (
+                    <>
+                      {safeSecondaryUrl && (
+                        <a
+                          href={safeSecondaryUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50"
+                        >
+                          <span>Link Berita</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                      {safePrimaryUrl && (
+                        <a
+                          href={safePrimaryUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800"
+                        >
+                          <span>
+                            {selectedItem.channel === 'berita'
+                              ? 'Buka URL Berita'
+                              : 'Buka URL Konten'}
+                          </span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
           </div>

@@ -69,13 +69,19 @@ const normalizeLegacyTone = (val: unknown): LightweightTone | null => {
   return null;
 };
 
+const isSafeMapKey = (key: string): boolean =>
+  Boolean(key) &&
+  key !== '__proto__' &&
+  key !== 'constructor' &&
+  key !== 'prototype';
+
 export const normalizeToneOverridesMap = (
   raw: unknown
 ): Record<string, ToneOverrideRecord> => {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, ToneOverrideRecord> = {};
   for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (!key) continue;
+    if (!isSafeMapKey(key)) continue;
     if (typeof val === 'string') {
       const tone = normalizeLegacyTone(val);
       if (tone) {
@@ -129,7 +135,7 @@ export const normalizeCrisisDismissalsMap = (
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, CrisisDismissalRecord> = {};
   for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (!key || !val || typeof val !== 'object') continue;
+    if (!isSafeMapKey(key) || !val || typeof val !== 'object') continue;
     const rec = val as Partial<CrisisDismissalRecord>;
     if (
       typeof rec.dismissedAt === 'string' &&
@@ -184,7 +190,7 @@ export const normalizeNarrativeOverridesMap = (
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, DailyNarrativeOverrideRecord> = {};
   for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (!key || !val || typeof val !== 'object') continue;
+    if (!isSafeMapKey(key) || !val || typeof val !== 'object') continue;
     const rec = val as Partial<DailyNarrativeOverrideRecord>;
     const normalized: DailyNarrativeOverrideRecord = {
       dateISO: typeof rec.dateISO === 'string' ? rec.dateISO : key,
