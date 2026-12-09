@@ -830,12 +830,12 @@ const TOPIC_RULES: Array<{ topic: string; keywords: RegExp }> = [
   {
     topic: 'Inovasi dan Penemuan Spesies Baru',
     keywords:
-      /\b(spesies(?:\s+[a-zA-Z0-9-]+){0,4}\s+baru|spesies\s+baru|temu(?:an|kan)\s+spesies|menemukan\s+spesies|penemuan\s+spesies|new\s+species|takson\s+baru|fauna\s+baru|flora\s+baru|(?:kepiting|katak|kodok|ikan|burung|anggrek|tumbuhan|serangga|kupu|kumbang|kadal|ular|cicak|tokek|laba|siput|keong|udang|karang|jamur|lumut|bakteri|mikroba)\s+(?:jenis|spesies)\s+baru|paten|invensi|purwarupa|prototipe|hilirisasi|komersialisasi|alat\s+deteksi|perangkat\s+inovatif|teknologi\s+tepat\s+guna|produk\s+inovasi|inovasi\s+teknologi|kembangkan\s+(?:alat|teknologi|aplikasi|sistem|kapal|implan|vaksin|varietas)|ciptakan\s+(?:alat|teknologi|sistem)|varietas\s+unggul|hak\s+kekayaan\s+intelektual|hki)\b/i,
+      /\b(spesies(?:\s+[a-zA-Z0-9-]+){0,4}\s+baru|spesies\s+baru|temu(?:an|kan)\s+spesies|menemukan\s+spesies|penemuan\s+spesies|new\s+species|takson\s+baru|fauna\s+baru|flora\s+baru|(?:kepiting|katak|kodok|ikan|burung|anggrek|tumbuhan|serangga|kupu|kumbang|kadal|ular|cicak|tokek|laba|siput|keong|udang|karang|jamur|lumut|bakteri|mikroba)\s+(?:jenis|spesies)\s+baru|paten|invensi|purwarupa|prototipe|hilirisasi|komersialisasi|alat\s+deteksi|perangkat\s+inovatif|teknologi\s+tepat\s+guna|produk\s+inovasi|inovasi\s+teknologi|inovasi\s+teknik|teknik\s+fluidisasi|model\s+(?:3d|tumor|miniatur)|asisten\s+guru|studio\s+guru|mesin\s+sangrai|platform\s+asisten|berbasis\s+ai|kembangkan\s+(?:alat|teknologi|aplikasi|sistem|kapal|implan|vaksin|varietas|model|mesin|platform)|ciptakan\s+(?:alat|teknologi|sistem)|varietas\s+unggul|hak\s+kekayaan\s+intelektual|hki)\b/i,
   },
   {
     topic: 'Kolaborasi Riset, Program, Pendanaan, dan Informasi Publik',
     keywords:
-      /\b(kolaborasi|kerja\s*sama|kerjasama|kemitraan|sinergi|mou|moa|konsorsium|pendanaan|dana riset|hibah|beasiswa|manajemen talenta|program riset|skema riset|riim|insentif|informasi publik|keterbukaan informasi|ppid|bakohumas|siaran pers|edukasi publik|sosialisasi|literasi|diseminasi|seminar|webinar|fgd|konferensi|simposium|lokakarya|workshop|pameran|ina-?ri|inari|expo|kuliah umum|kunjungan|audiensi|dialog publik|forum|bimbingan teknis|bimtek|pelatihan|universitas|kampus|perguruan tinggi|pemda|pemkab|pemkot|bappeda|bapperida)\b/i,
+      /\b(kolaborasi|kerja\s*sama|kerjasama|kemitraan|sinergi|mou|moa|konsorsium|pendanaan|dana riset|hibah|beasiswa|manajemen talenta|program riset|skema riset|skema dbr|degree\s+by\s+research|\bdbr\b|research\s+assistant|jalur\s+s2|kuliah\s+s2|program\s+(?:kuliah|s2|pendidikan)|riim|insentif|informasi publik|keterbukaan informasi|ppid|bakohumas|siaran pers|edukasi publik|sosialisasi|literasi|diseminasi|seminar|webinar|fgd|konferensi|simposium|lokakarya|workshop|pameran|pamerkan|dipamerkan|\biise\b|ina-?ri|inari|expo|ajak\s+masyarakat|kuliah umum|kunjungan|audiensi|dialog publik|forum|bimbingan teknis|bimtek|pelatihan|universitas|kampus|perguruan tinggi|pemda|pemkab|pemkot|bappeda|bapperida)\b/i,
   },
   {
     topic: 'Citra Lembaga dan Kepemimpinan',
@@ -854,20 +854,36 @@ export const classifyTopic = (title: string): string => {
 };
 
 const POSITIVE_CUES =
-  /\b(perkuat|terima|buka peluang|kolaborasi|potensi|inovatif|penghargaan|kerja sama|kerjasama|meningkat|prestasi|luncurkan|dukung|apresiasi|hormat|targetkan|efektif|sukses|unggulan|solusi|kembangkan|spesies(?:\s+[a-zA-Z0-9-]+){0,2}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies)\b/i;
+  /\b(perkuat|terima|buka peluang|kolaborasi|potensi|inovatif|penghargaan|kerja sama|kerjasama|meningkat|prestasi|luncurkan|dukung|apresiasi|hormat|targetkan|efektif|sukses|unggulan|solusi|kembangkan|raih|meraih|dana\s+riset|spesies(?:\s+[a-zA-Z0-9-]+){0,2}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies)\b/i;
 const ATTENTION_CUES =
   /\b(tagihan|pajak|bea masuk|keluhkan|kritik|mengkritik|disorot|soroti|evaluasi|belum adanya|masalah|kendala|terkendala|kontroversi|dugaan|gagal|menurun|protes|polemik|penurunan|tuding|tudingan|tuduh|tuduhan|kecam|korupsi|penyalahgunaan|penyelewengan|copot|pecat|mundur|skandal|sara|rasis|intoleran|diskriminasi)\b/i;
 const ACADEMIC_DISCUSSION_CUES =
-  /\b(bahas|membahas|kaji|mengkaji|kajian|riset|penelitian|meneliti|teliti|studi|diskusi|seminar|webinar|fgd|konferensi|simposium|bedah buku|pameran|workshop)\b/i;
+  /\b(bahas|membahas|kaji|mengkaji|kajian|riset|penelitian|meneliti|teliti|studi|diskusi|diskusi\s+buku|seminar|webinar|fgd|konferensi|simposium|bedah buku|pameran|workshop)\b/i;
 const DIRECT_CRISIS_OR_ACCUSATION_CUES =
-  /\b(tuding|menuding|tudingan|dituding|tuduh|menuduh|tuduhan|dituduh|kecam|mengecam|kecaman|dikecam|korupsi|penyalahgunaan|penyelewengan|skandal|pecat|dipecat|copot|dicopot|mundur|oknum|tersangka|terlibat\s+kasus|keluhkan|protes|polemik|tagihan|bea masuk|gagal|kritik|mengkritik|disorot|soroti)\b/i;
+  /\b(tuding|menuding|tudingan|dituding|tuduh|menuduh|tuduhan|dituduh|kecam|mengecam|kecaman|dikecam|korupsi|penyalahgunaan|penyelewengan|skandal|pecat|dipecat|copot|dicopot|mundur|oknum|tersangka|terlibat\s+kasus|keluhkan|protes|polemik|tagihan|bea masuk|gagal|kritik|mengkritik)\b/i;
+const TRIUMPH_OVERRIDE_CUES =
+  /\b(\d+\s+kali\s+gagal|pernah\s+gagal|sempat\s+gagal|tak\s+patah\s+semangat)\b.*\b(raih|meraih|menang|lolos|berhasil|sukses|juara|dana\s+riset|penghargaan|prestasi)\b|\bakhirnya\s+(?:raih|meraih|menang|lolos|berhasil|sukses)\b/i;
+const SCIENTIFIC_HYPOTHESIS_CUES =
+  /\bdugaan\s+(?:gas|fenomena|asal|penyebab|sumber|mineral|fosil|spesies|termogenik|biogenik|geologi|tektonik|vulkanik|metana|hidrokarbon|mikroba|bakteri|anomali|radiasi)\b/i;
+const SCANDAL_OR_CRIMINAL_CUES =
+  /\b(korupsi|suap|gratifikasi|penyalahgunaan|penyelewengan|skandal|pelanggaran|etik|kriminal|pidana|pencurian|penipuan|pemalsuan|plagiarisme|intoleran|radikalisme|sara|oknum|tersangka|ditangkap|polisi|kpk)\b/i;
 
 export const classifyLightweightTone = (title: string): LightweightTone => {
+  let toneText = title;
+  if (TRIUMPH_OVERRIDE_CUES.test(toneText)) {
+    toneText = toneText.replace(/\bgagal\b/gi, 'perjuangan');
+  }
+  if (SCIENTIFIC_HYPOTHESIS_CUES.test(toneText) && !SCANDAL_OR_CRIMINAL_CUES.test(toneText)) {
+    toneText = toneText.replace(
+      /\bdugaan(?=\s+(?:gas|fenomena|asal|penyebab|sumber|mineral|fosil|spesies|termogenik|biogenik|geologi|tektonik|vulkanik|metana|hidrokarbon|mikroba|bakteri|anomali|radiasi)\b)/gi,
+      'indikasi'
+    );
+  }
   const isAcademicDiscussion =
-    ACADEMIC_DISCUSSION_CUES.test(title) &&
-    !DIRECT_CRISIS_OR_ACCUSATION_CUES.test(title);
-  const hasAttention = !isAcademicDiscussion && ATTENTION_CUES.test(title);
-  const hasPositive = POSITIVE_CUES.test(title);
+    ACADEMIC_DISCUSSION_CUES.test(toneText) &&
+    !DIRECT_CRISIS_OR_ACCUSATION_CUES.test(toneText);
+  const hasAttention = !isAcademicDiscussion && ATTENTION_CUES.test(toneText);
+  const hasPositive = POSITIVE_CUES.test(toneText);
   if (hasAttention) return 'Negatif';
   if (hasPositive) return 'Positif';
   return 'Netral';
@@ -1635,6 +1651,25 @@ const hashDateSeed = (dateISO: string, salt = 0): number => {
 const FEAR_OR_NEGATIVE_CONNOTATION_REGEX =
   /\b(bahaya|berbahaya|racun|beracun|keracunan|toksik|musibah|bencana|peringatkan|memperingatkan|peringatan|ancaman|mengancam|terancam|waspada|kewaspadaan|darurat|krisis|gempa|tsunami|megathrust|erupsi|banjir|longsor|radiasi|radioaktif|tercemar|pencemaran|limbah|kebocoran|bocor|meledak|ledakan|korban|tewas|meninggal|wabah|virus|kontroversi|polemik|mematikan|ambruk|terancam\s+punah|kerusakan|kegagalan|konflik|gejolak|dampak\s+buruk)\b/i;
 
+// Public POV controversy domains: kondisi sosial, kebutuhan publik, dan SARA
+const PUBLIC_SOCIAL_RISK_REGEX =
+  /\b(warga|masyarakat|publik|penduduk|sumur|air\s+minum|sungai|udara|lingkungan|permukiman|gempa|tsunami|megathrust|banjir|longsor|erupsi|karhutla|racun|beracun|toksik|radiasi|radioaktif|tercemar|pencemaran|limbah|kebocoran|wabah|keracunan|kelaparan|kemiskinan|pengangguran|phk|konflik\s+sosial|kerusuhan|perundungan|bullying|kekerasan|santri|pesantren|sekolah|anak|perempuan|korban|tewas)\b/i;
+
+const PUBLIC_NEEDS_IMPACT_REGEX =
+  /\b(pangan|beras|sembako|harga|mahal|langka|kelangkaan|bbm|listrik|energi|tarif|pajak|bea\s+masuk|subsidi|bpjs|obat|vaksin|layanan\s+publik|air\s+bersih|pupuk|petani|nelayan|umkm|gaji|tunjangan|upah|anggaran|apbn|korupsi|dana\s+publik|kesehatan\s+publik)\b/i;
+
+const PUBLIC_SARA_RISK_REGEX =
+  /\b(sara|agama|umat|ibadah|masjid|gereja|pesantren|ulama|kyai|ustaz|suku|etnis|ras|rasis|rasial|diskriminasi|intoleran|intoleransi|penistaan|sektarian|minoritas|mayoritas|radikalisme|ujaran\s+kebencian)\b/i;
+
+type PublicPovDomain = 'isu SARA' | 'kebutuhan publik' | 'kondisi sosial masyarakat';
+
+const inferPublicPovDomain = (text: string): PublicPovDomain | null => {
+  if (PUBLIC_SARA_RISK_REGEX.test(text)) return 'isu SARA';
+  if (PUBLIC_NEEDS_IMPACT_REGEX.test(text)) return 'kebutuhan publik';
+  if (PUBLIC_SOCIAL_RISK_REGEX.test(text)) return 'kondisi sosial masyarakat';
+  return null;
+};
+
 interface HeadlineClusterRisk {
   headline: string;
   count: number;
@@ -1643,6 +1678,7 @@ interface HeadlineClusterRisk {
   uniqueSources: number;
   negativeCount: number;
   isFearConnotation: boolean;
+  publicPovDomain: PublicPovDomain | null;
   matchedTerms: string[];
 }
 
@@ -1667,6 +1703,76 @@ const extractRiskTermsFromText = (text: string): string[] => {
   return Array.from(terms).slice(0, 4);
 };
 
+const CLUSTER_BOILERPLATE_TOKENS = new Set([
+  'brin',
+  'peneliti',
+  'periset',
+  'pakar',
+  'ahli',
+  'kepala',
+  'ingatkan',
+  'mengingatkan',
+  'peringatkan',
+  'memperingatkan',
+  'ungkap',
+  'mengungkap',
+  'jelaskan',
+  'menjelaskan',
+  'sebut',
+  'menyebut',
+  'duga',
+  'menduga',
+  'dugaan',
+  'temukan',
+  'menemukan',
+  'kembangkan',
+  'mengembangkan',
+  'picu',
+  'memicu',
+  'terus',
+  'menyala',
+  'sekitar',
+  'potensi',
+  'penyebab',
+  'keluarkan',
+  'mengeluarkan',
+  'semburkan',
+  'menyemburkan',
+  'baru',
+  'indonesia',
+  'nasional',
+  'jakarta',
+  'tahun',
+  '2025',
+  '2026',
+  'kini',
+  'saat',
+  'kata',
+  'buat',
+  'bisa',
+  'jadi',
+  'akan',
+  'masih',
+  'telah',
+  'sudah',
+  'juga',
+  'hanya',
+  'lebih',
+  'agar',
+  'dalam',
+  'oleh',
+  'sebagai',
+  'terkait',
+  'soal',
+  'atas',
+  'hingga',
+  'sampai',
+  'antara',
+  'atau',
+  'serta',
+  'tersebut',
+]);
+
 const clusterHeadlinesForRisk = (list: MediaItem[]): HeadlineClusterRisk[] => {
   interface InternalCluster {
     normKey: string;
@@ -1687,6 +1793,7 @@ const clusterHeadlinesForRisk = (list: MediaItem[]): HeadlineClusterRisk[] => {
     if (!cleaned || cleaned.length < 16) continue;
     const normKey = cleaned
       .toLowerCase()
+      .replace(/₂/g, '2')
       .replace(/[^a-z0-9\s]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
@@ -1695,23 +1802,41 @@ const clusterHeadlinesForRisk = (list: MediaItem[]): HeadlineClusterRisk[] => {
     const tokens = new Set(
       normKey
         .split(' ')
-        .filter((w) => w.length >= 4 && !STOPWORDS_ID.has(w) && !/^\d+$/.test(w))
+        .filter(
+          (w) =>
+            w.length >= 3 &&
+            !STOPWORDS_ID.has(w) &&
+            !CLUSTER_BOILERPLATE_TOKENS.has(w) &&
+            !/^\d+$/.test(w)
+        )
     );
 
     let target = exactMap.get(normKey);
-    if (!target && tokens.size >= 4) {
+    if (!target && tokens.size >= 3) {
+      let bestMatch: { cluster: InternalCluster; score: number } | null = null;
       for (const existing of clusters) {
-        if (existing.tokens.size < 4) continue;
+        if (existing.tokens.size < 3) continue;
         let overlap = 0;
         for (const t of tokens) {
           if (existing.tokens.has(t)) overlap++;
         }
+        if (overlap < 3) continue;
         const union = existing.tokens.size + tokens.size - overlap;
         const jaccard = union > 0 ? overlap / union : 0;
-        if (overlap >= 4 && jaccard >= 0.72) {
-          target = existing;
-          break;
+        const minSize = Math.min(existing.tokens.size, tokens.size);
+        const containment = minSize > 0 ? overlap / minSize : 0;
+        if (
+          (overlap >= 4 && jaccard >= 0.44) ||
+          (overlap >= 3 && (jaccard >= 0.42 || containment >= 0.6))
+        ) {
+          const score = jaccard + containment * 0.5;
+          if (!bestMatch || score > bestMatch.score) {
+            bestMatch = { cluster: existing, score };
+          }
         }
+      }
+      if (bestMatch) {
+        target = bestMatch.cluster;
       }
     }
 
@@ -1740,12 +1865,26 @@ const clusterHeadlinesForRisk = (list: MediaItem[]): HeadlineClusterRisk[] => {
 
   return clusters
     .map((c) => {
+      const sortedTitles = Array.from(c.titleCounts.entries()).sort(
+        (a, b) => b[1] - a[1]
+      );
+      const fearTitles = sortedTitles.filter(
+        ([t]) =>
+          FEAR_OR_NEGATIVE_CONNOTATION_REGEX.test(t) ||
+          ATTENTION_CUES.test(t)
+      );
+      const fearHeadlineCount = fearTitles.reduce((sum, [, n]) => sum + n, 0);
       const repTitle =
-        Array.from(c.titleCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] ||
+        (fearTitles.length > 0 ? fearTitles[0][0] : sortedTitles[0]?.[0]) ||
         c.normKey;
+      const combinedText = `${repTitle} ${sortedTitles
+        .slice(0, 5)
+        .map(([t]) => t)
+        .join(' ')}`;
       const isFearConnotation =
-        FEAR_OR_NEGATIVE_CONNOTATION_REGEX.test(repTitle) ||
-        ATTENTION_CUES.test(repTitle);
+        c.count >= 5
+          ? fearHeadlineCount >= 4 || fearHeadlineCount / c.count >= 0.4
+          : fearHeadlineCount > 0;
       return {
         headline: repTitle,
         count: c.count,
@@ -1754,7 +1893,8 @@ const clusterHeadlinesForRisk = (list: MediaItem[]): HeadlineClusterRisk[] => {
         uniqueSources: c.sources.size,
         negativeCount: c.negativeCount,
         isFearConnotation,
-        matchedTerms: extractRiskTermsFromText(repTitle),
+        publicPovDomain: inferPublicPovDomain(combinedText),
+        matchedTerms: extractRiskTermsFromText(combinedText),
       };
     })
     .sort((a, b) => b.count - a.count || b.uniqueSources - a.uniqueSources);
@@ -1765,16 +1905,23 @@ const detectDayRiskSignals = (
   signal: DailySignalStatus
 ): DayRiskSignals => {
   const clusters = clusterHeadlinesForRisk(items);
+  const totalItems = items.length;
+
+  // Require substantial publication volume (not just "segelintir") AND alignment with Public POV (kondisi sosial, kebutuhan publik, SARA)
+  const isSubstantialVolume = (c: HeadlineClusterRisk): boolean =>
+    c.count >= 5 &&
+    (c.count >= 7 || (totalItems > 0 && c.count / totalItems >= 0.1));
 
   const repeatedRiskHeadline =
     clusters.find(
       (c) =>
+        isSubstantialVolume(c) &&
         (c.isFearConnotation || c.negativeCount > 0) &&
-        (c.count >= 3 || (c.count >= 2 && c.uniqueSources >= 2))
+        c.publicPovDomain !== null
     ) || null;
 
   const topRepeatedNegativeHeadline =
-    clusters.find((c) => c.negativeCount > 0 && c.count >= 2) || null;
+    clusters.find((c) => c.negativeCount >= 3 && isSubstantialVolume(c)) || null;
 
   const negSorted = sortByEditorialPriority(items.filter((i) => i.tone === 'Negatif'));
   const topNegativeItemTitle =
@@ -1783,12 +1930,31 @@ const detectDayRiskSignals = (
   const partialRmHints = signal.isCrisisDismissed
     ? []
     : signal.rapidMinerRules
-        .filter((r) => !r.triggered && r.matchedItems.length > 0)
-        .map((r) => ({
-          title: r.title,
-          count: r.matchedItems.length,
-          sampleTitle: cleanHeadlineSnippet(r.matchedItems[0].title, 160),
-        }));
+        .map((r) => {
+          const validMatches = r.matchedItems.filter(
+            (m) => !(m.isToneVerified && m.tone !== 'Negatif')
+          );
+          const negMatches = validMatches.filter((m) => m.tone === 'Negatif');
+          if (r.triggered || validMatches.length === 0) return null;
+          // Ignore isolated "segelintir" items; only flag meaningful multi-item accumulation
+          if (r.id === 'rm-tudingan' && negMatches.length < 4 && validMatches.length < 15) {
+            return null;
+          }
+          if (
+            r.id !== 'rm-tudingan' &&
+            negMatches.length < 3 &&
+            (validMatches.length < 3 || (totalItems > 0 && validMatches.length / totalItems < 0.08))
+          ) {
+            return null;
+          }
+          const sample = negMatches[0] || validMatches[0];
+          return {
+            title: r.title,
+            count: validMatches.length,
+            sampleTitle: cleanHeadlineSnippet(sample.title, 160),
+          };
+        })
+        .filter((x): x is { title: string; count: number; sampleTitle: string } => x !== null);
 
   return {
     repeatedRiskHeadline,
@@ -2026,7 +2192,10 @@ const buildDailyRecommendations = (params: {
   } = params;
   const recs: string[] = [];
 
-  // 1. Monitoring posture & immediate risk mitigation
+  // 1. Monitoring posture & immediate risk mitigation (accounting for volume & Public POV)
+  const isSignificantNegativeVolume =
+    toneCounts.Negatif >= 4 || tonePercentages.Negatif >= 10;
+
   if (signal.level === 'Peringatan' || triggeredRmTitles.length > 0) {
     const triggerDetail =
       triggeredRmTitles.length > 0
@@ -2037,7 +2206,7 @@ const buildDailyRecommendations = (params: {
       `Lakukan verifikasi cepat atas pemicu kewaspadaan (${triggerDetail}) serta siapkan poin penjelasan faktual lintas kanal`,
     ];
     recs.push(alertRecs[hashDateSeed(dateISO, 31) % alertRecs.length]);
-  } else if (signal.level === 'Waspada' || toneCounts.Negatif >= 2) {
+  } else if (signal.level === 'Waspada' || isSignificantNegativeVolume) {
     const watchRecs = [
       'Tingkatkan intensitas pemantauan isu dan siapkan poin penjelasan berbasis data riset pada topik yang memicu sorotan kritis',
       'Pantau pergerakan sentimen negatif secara ketat sembari memvalidasi konteks pemberitaan agar potensi polemik cepat terpetakan',
@@ -2045,14 +2214,15 @@ const buildDailyRecommendations = (params: {
     recs.push(watchRecs[hashDateSeed(dateISO, 31) % watchRecs.length]);
   } else if (riskSignals.repeatedRiskHeadline) {
     const rep = riskSignals.repeatedRiskHeadline;
+    const domainNote = rep.publicPovDomain || 'kondisi sosial dan kepentingan publik';
     const fearMitigationRecs = [
-      `Siapkan penjelasan edukatif berbasis mitigasi ilmiah atas tajuk "${rep.headline}" (muncul ${rep.count} kali) agar informasi hasil riset tidak memicu rasa takut atau kontroversi publik`,
-      `Cermati amplifikasi tajuk "${rep.headline}" (${rep.count} kali dalam 24 jam) dan dampingi dengan narasi penenang serta langkah antisipasi berbasis data peneliti`,
+      `Siapkan penjelasan edukatif berbasis mitigasi ilmiah atas tajuk "${rep.headline}" (muncul ${rep.count} kali dan menyentuh ${domainNote}) agar tidak memicu rasa takut atau kontroversi publik`,
+      `Cermati amplifikasi tajuk "${rep.headline}" (${rep.count} kali dalam 24 jam) dengan menghadirkan konteks penenang berbasis data peneliti karena bersinggungan langsung dengan ${domainNote}`,
     ];
     recs.push(fearMitigationRecs[hashDateSeed(dateISO, 31) % fearMitigationRecs.length]);
-  } else if (toneCounts.Negatif === 1 || riskSignals.partialRmHints.length > 0) {
+  } else if (riskSignals.partialRmHints.length > 0) {
     recs.push(
-      'Tetap pantau secara berkala sambil mencermati sinyal awal sentimen negatif agar tidak berkembang ke kanal lain'
+      'Tetap pantau secara berkala sambil mencermati akumulasi sinyal awal pada topik sensitif agar potensi polemik publik terantisipasi'
     );
   } else {
     const safeRecs = [
@@ -2100,7 +2270,7 @@ const buildDailyRecommendations = (params: {
   }
 
   // 3. Targeted action for negative issues, narrative balance, neutral repackaging, or external amplification
-  if (toneCounts.Negatif > 0) {
+  if (isSignificantNegativeVolume || signal.level !== 'Aman') {
     const negItems = [...beritaList, ...medsosList].filter((i) => i.tone === 'Negatif');
     const negTopicCount = new Map<string, number>();
     for (const ni of negItems) {
@@ -2364,12 +2534,14 @@ export const generateDailyBriefs = (
       const rmNames = activeTriggeredRm.map((r) => r.title).join(', ');
 
       const hasImmediateCrisisOrHighNeg =
-        activeTriggeredRm.length > 0 || signal.level !== 'Aman' || negCount >= 2;
-      const hasLatentRiskOrSingleNeg =
+        activeTriggeredRm.length > 0 ||
+        signal.level !== 'Aman' ||
+        negCount >= 4 ||
+        tonePercentages.Negatif >= 10;
+      const hasMinorNegOnly = !hasImmediateCrisisOrHighNeg && negCount > 0;
+      const hasLatentRiskOrHints =
         !hasImmediateCrisisOrHighNeg &&
-        (riskSignals.repeatedRiskHeadline !== null ||
-          negCount > 0 ||
-          riskSignals.partialRmHints.length > 0);
+        (riskSignals.repeatedRiskHeadline !== null || riskSignals.partialRmHints.length > 0);
 
       // Paragraph 1: Exposure dominance + immediate candid landscape/tension assessment
       const p1CalmStatusVariants = [
@@ -2388,7 +2560,7 @@ export const generateDailyBriefs = (
         paragraph1 = crisisP1Variants[hashDateSeed(dateISO, 1) % crisisP1Variants.length];
       } else if (hasImmediateCrisisOrHighNeg) {
         const negP1Variants = [
-          `Selama 24 jam terakhir, pada tanggal ${shortDate} ${channelScopeLabel} mengenai BRIN mengemuka pada klaster ${mainTopic} dengan kontribusi ${topicSharePct}% dari keseluruhan eksposur BRIN. Perlu perhatian sejak awal karena terpantau ${negCount} item bernada negatif (status ${signal.level}) yang berpotensi menekan persepsi publik.`,
+          `Selama 24 jam terakhir, pada tanggal ${shortDate} ${channelScopeLabel} mengenai BRIN mengemuka pada klaster ${mainTopic} dengan kontribusi ${topicSharePct}% dari keseluruhan eksposur BRIN. Perlu perhatian sejak awal karena terpantau ${negCount} item bernada negatif (status ${signal.level}) yang cukup signifikan dan berpotensi menekan persepsi publik.`,
           `Pada pemantauan 24 jam terakhir tanggal ${windowRange}, arus isu BRIN mengarah ke klaster ${mainTopic} (${topicSharePct}% dari total eksposur), namun langsung diwarnai tekanan ${negCount} temuan bernada negatif dengan status kewaspadaan ${signal.level}.`,
         ];
         paragraph1 = negP1Variants[hashDateSeed(dateISO, 1) % negP1Variants.length];
@@ -2401,7 +2573,7 @@ export const generateDailyBriefs = (
         paragraph1 = calmP1Variants[hashDateSeed(dateISO, 1) % calmP1Variants.length];
       }
 
-      // Paragraph 2: Candid risk/repetition analysis (Bangkalan-angle) or substantive + zero-risk check
+      // Paragraph 2: Volume-aware & Public-POV risk/repetition analysis (kondisi sosial, kebutuhan publik, SARA)
       let paragraph2 = '';
       const repRisk = riskSignals.repeatedRiskHeadline;
 
@@ -2422,39 +2594,34 @@ export const generateDailyBriefs = (
             : repRisk.matchedTerms.length === 1
               ? `${repRisk.matchedTerms[0]}, racun, musibah`
               : 'bahaya, racun, musibah';
+        const povReason = repRisk.publicPovDomain || 'kondisi sosial masyarakat';
         const bangkalanVariants = [
-          `Akan tetapi, perlu untuk diperhatikan bahwa tajuk "${repRisk.headline}" muncul sebanyak ${repRisk.count} kali pada pemberitaan 24 jam terakhir. Dari riset audiens dan pengalaman sebelumnya, berita/konten hasil riset yang mengandung nada negatif (seperti: ${sampleTerms}, dsb.), dapat memancing kontroversi rasa takut publik.`,
-          `Meskipun demikian, patut dicermati bahwa tajuk "${repRisk.headline}" teramplifikasi sebanyak ${repRisk.count} kali dalam 24 jam terakhir. Mengacu pada riset audiens dan pengalaman sebelumnya, pemberitaan ilmiah yang memuat diksi bernada negatif (seperti: ${sampleTerms}, dsb.) berpotensi memancing kontroversi maupun rasa takut publik.`,
-          `Namun demikian, perlu kewaspadaan sejak awal terhadap kemunculan tajuk "${repRisk.headline}" sebanyak ${repRisk.count} kali pada pantauan 24 jam terakhir. Berdasarkan pola respons audiens, konten hasil riset dengan muatan kata bernada negatif (seperti: ${sampleTerms}, dsb.) rentan memicu kekhawatiran dan kontroversi di ruang publik.`,
+          `Akan tetapi, perlu untuk diperhatikan bahwa tajuk "${repRisk.headline}" muncul sebanyak ${repRisk.count} kali pada pemberitaan 24 jam terakhir. Dilihat dari sudut pandang publik, berita/konten hasil riset yang mengandung nada negatif (seperti: ${sampleTerms}, dsb.) dan bersinggungan langsung dengan ${povReason} dapat memancing kontroversi maupun rasa takut publik.`,
+          `Meskipun demikian, patut dicermati bahwa tajuk "${repRisk.headline}" teramplifikasi masif sebanyak ${repRisk.count} kali dalam 24 jam terakhir. Dari perspektif publik, pemberitaan ilmiah bermuatan diksi negatif (seperti: ${sampleTerms}, dsb.) yang menyentuh ${povReason} berpotensi memicu kecemasan serta kontroversi di masyarakat.`,
+          `Namun demikian, perlu kewaspadaan terhadap kemunculan tajuk "${repRisk.headline}" sebanyak ${repRisk.count} kali pada pantauan 24 jam terakhir. Dalam sudut pandang audiens, konten hasil riset bernada negatif (seperti: ${sampleTerms}, dsb.) yang berkaitan dengan ${povReason} rentan menimbulkan kekhawatiran dan perdebatan publik.`,
         ];
         paragraph2 = bangkalanVariants[hashDateSeed(dateISO, 2) % bangkalanVariants.length];
-      } else if (negCount > 0) {
+      } else if (hasImmediateCrisisOrHighNeg) {
         const sampleNeg = riskSignals.topNegativeItemTitle
           ? ` antara lain melalui tajuk "${riskSignals.topNegativeItemTitle}"`
           : '';
-        const partialNote =
-          riskSignals.partialRmHints.length > 0
-            ? ` Indikasi awal pada klaster ${riskSignals.partialRmHints
-                .map((h) => h.title)
-                .join(', ')} juga terdeteksi (${riskSignals.partialRmHints
-                .map((h) => `${h.count} item`)
-                .join(', ')}) sehingga perlu dicermati sebelum meluas.`
-            : '';
-        paragraph2 = `Akan tetapi, perlu diperhatikan sejak awal adanya ${negCount} item bernada negatif pada pantauan 24 jam terakhir${sampleNeg}.${partialNote} ${angleSentence}`;
+        paragraph2 = `Akan tetapi, perlu diperhatikan sejak awal adanya ${negCount} item bernada negatif pada pantauan 24 jam terakhir${sampleNeg} yang berpotensi berkembang apabila menyentuh sensitivitas sosial, kebutuhan publik, atau isu SARA. ${angleSentence}`;
       } else if (riskSignals.partialRmHints.length > 0) {
         const hint = riskSignals.partialRmHints[0];
-        paragraph2 = `Meskipun status masih aman, perlu pencermatan dini terhadap ${hint.count} item pada indikator "${hint.title}" (misalnya tajuk "${hint.sampleTitle}") agar potensi persepsi negatif dapat diantisipasi lebih awal. ${angleSentence}`;
+        paragraph2 = `Meskipun status masih aman, perlu pencermatan dini terhadap ${hint.count} item pada indikator "${hint.title}" (misalnya tajuk "${hint.sampleTitle}") agar potensi kontroversi dari sudut pandang publik dapat diantisipasi lebih awal. ${angleSentence}`;
+      } else if (hasMinorNegOnly) {
+        paragraph2 = `${angleSentence} Meski terdapat ${negCount} item bernada negatif, jumlahnya masih segelintir dan belum membentuk arus kontroversi terkait kondisi sosial, kebutuhan publik, maupun SARA sehingga belum memerlukan kewaspadaan khusus.`;
       } else {
         const cleanCheckVariants = [
-          `${angleSentence} Tidak terdeteksi pengulangan tajuk bernada negatif maupun indikator pemicu kecemasan dan kontroversi publik pada pantauan 24 jam terakhir.`,
-          `${angleSentence} Sejauh ini belum ditemukan pengulangan tajuk bermuatan diksi negatif ataupun gejala awal krisis yang berpotensi memancing keresahan audiens.`,
+          `${angleSentence} Tidak ditemukan pengulangan tajuk bernada negatif dalam jumlah signifikan maupun isu yang berpotensi memancing kontroversi publik (terkait kondisi sosial, kebutuhan publik, atau SARA).`,
+          `${angleSentence} Sejauh ini belum ada akumulasi pemberitaan bermuatan emosi negatif dalam volume besar yang berisiko memicu keresahan publik dari sisi kondisi sosial, kebutuhan masyarakat, maupun SARA.`,
         ];
         paragraph2 = cleanCheckVariants[hashDateSeed(dateISO, 2) % cleanCheckVariants.length];
       }
 
       // Paragraph 3: Current sentiment tendency + external contribution + RapidMiner/closing note
       const tendencyPhrase =
-        negCount > posCount && negCount >= 2
+        negCount > posCount && hasImmediateCrisisOrHighNeg
           ? 'tertekan oleh sentimen kritis'
           : posCount > negCount
             ? 'cenderung positif'
@@ -2463,7 +2630,8 @@ export const generateDailyBriefs = (
       const rmSafePhrase =
         !signal.isCrisisDismissed &&
         activeTriggeredRm.length === 0 &&
-        !hasLatentRiskOrSingleNeg
+        !hasLatentRiskOrHints &&
+        !hasImmediateCrisisOrHighNeg
           ? ' Parameter potensi isu melalui machine learning RapidMiner tidak terpicu, mencerminkan penerimaan publik yang sehat.'
           : '';
 
@@ -2523,8 +2691,12 @@ export const generateDailyBriefs = (
 
     const posNetRounded = Math.round(signal.positiveNeutralPct);
 
-    // Surface negative / crisis / repeated-risk headlines candidly RIGHT AFTER the opening sentence
+    // Surface negative / crisis / repeated-risk headlines candidly RIGHT AFTER the opening sentence,
+    // while ignoring minor ("segelintir") negative items unless threshold or Public-POV impact is met
     let earlyRiskCallout = '';
+    const isMeaningfulNegativeCount =
+      toneCounts.Negatif >= 4 || tonePercentages.Negatif >= 10;
+
     if (activeTriggeredRm.length > 0) {
       const rmNames = activeTriggeredRm.map((r) => r.title).join(', ');
       earlyRiskCallout = ` Peringatan dini sejak awal: terdeteksi potensi krisis (${rmNames})${
@@ -2534,7 +2706,7 @@ export const generateDailyBriefs = (
             ? `, antara lain dipicu oleh "${riskSignals.topNegativeItemTitle}"`
             : ''
       }.`;
-    } else if (toneCounts.Negatif > 0) {
+    } else if (isMeaningfulNegativeCount || signal.level !== 'Aman') {
       earlyRiskCallout = ` Perlu perhatian sejak awal: tercatat ${toneCounts.Negatif} item bernada negatif (status ${signal.level})${
         riskSignals.topNegativeItemTitle
           ? `, terutama terkait "${riskSignals.topNegativeItemTitle}"`
@@ -2546,7 +2718,8 @@ export const generateDailyBriefs = (
       }.`;
     } else if (riskSignals.repeatedRiskHeadline) {
       const rep = riskSignals.repeatedRiskHeadline;
-      earlyRiskCallout = ` Akan tetapi, perlu dicermati sejak awal kemunculan tajuk "${rep.headline}" sebanyak ${rep.count} kali karena memuat diksi bernada negatif yang berpotensi memancing kontroversi rasa takut publik.`;
+      const povNote = rep.publicPovDomain || 'kondisi sosial dan kepentingan publik';
+      earlyRiskCallout = ` Akan tetapi, perlu dicermati sejak awal kemunculan tajuk "${rep.headline}" sebanyak ${rep.count} kali karena memuat diksi bernada negatif terkait ${povNote} yang berpotensi memancing kontroversi publik.`;
     } else if (riskSignals.partialRmHints.length > 0) {
       const h = riskSignals.partialRmHints[0];
       earlyRiskCallout = ` Catatan kewaspadaan awal: ditemukan ${h.count} item pada indikator "${h.title}" yang perlu dipantau.`;
@@ -2557,7 +2730,7 @@ export const generateDailyBriefs = (
           ` Status komunikasi dinyatakan Aman (terverifikasi manual) dengan ${posNetRounded}% sentimen positif-netral.`,
           ` Postur komunikasi terverifikasi Aman secara manual (${posNetRounded}% positif-netral).`,
         ]
-      : toneCounts.Negatif > 0
+      : isMeaningfulNegativeCount || signal.level !== 'Aman'
         ? ['']
         : [
             ` Sentimen keseluruhan berada pada status ${signal.level} (${posNetRounded}% positif-netral).`,
