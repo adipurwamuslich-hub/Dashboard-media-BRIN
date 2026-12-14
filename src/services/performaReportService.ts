@@ -71,6 +71,7 @@ export interface TopResponPostEntry {
 
 export interface ExternalMonitorDigest {
   hasData: boolean;
+  isPeriodAligned: boolean;
   periodLabel: string;
   totalRelevant: number;
   beritaCount: number;
@@ -107,6 +108,28 @@ export interface PerformaLaporanBundle {
 const fmtInt = (n: number): string => Math.round(n).toLocaleString('id-ID');
 const fmtDec = (n: number, digits = 1): string =>
   n.toFixed(digits).replace('.', ',');
+
+const cleanTitle = (raw: string): string =>
+  (raw || '').replace(/\s+/g, ' ').trim();
+
+const joinIdList = (items: string[], conj = 'dan'): string => {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} ${conj} ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, ${conj} ${items[items.length - 1]}`;
+};
+
+const hashSeed = (input: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+};
+
+const pickVariant = <T,>(seed: number, salt: number, items: T[]): T =>
+  items[(seed + salt) % items.length];
 
 const SHORT_MONTHS = [
   'Jan',
@@ -183,10 +206,12 @@ const extractExternalDigest = (
         )
       : relevantAll;
 
+  const isPeriodAligned = selectedMonth === 'all' || monthScoped.length > 0;
   const scoped = monthScoped.length > 0 ? monthScoped : relevantAll;
   if (scoped.length === 0) {
     return {
       hasData: false,
+      isPeriodAligned: false,
       periodLabel: 'Belum tersinkronisasi',
       totalRelevant: 0,
       beritaCount: 0,
@@ -286,6 +311,7 @@ const extractExternalDigest = (
 
   return {
     hasData: true,
+    isPeriodAligned,
     periodLabel,
     totalRelevant: total,
     beritaCount: beritaList.length,
@@ -335,13 +361,15 @@ export const buildPerformaLaporanBundle = (params: {
       ? 'monthly'
       : 'daily'
   );
+  // Always derive start/end follower growth from daily snapshots so multi-month ranges start at day 1 (e.g. 1 Jan), not month-end
+  const dailyFollowerSeries = computeFollowerSeries(filteredRaw, 'daily');
   const latestFollowers = computeLatestFollowersSnapshot(filteredRaw);
 
   const channelKeys: SocialChannelKey[] = ['ig', 'tiktok', 'x', 'fb'];
   const followerGrowth: FollowerChannelGrowth[] = channelKeys.map((key) => {
     let startVal: number | null = null;
     let endVal: number | null = null;
-    for (const pt of followerSeries) {
+    for (const pt of dailyFollowerSeries) {
       const val = pt[key];
       if (val !== null && val > 0) {
         if (startVal === null) startVal = val;
@@ -382,7 +410,7 @@ export const buildPerformaLaporanBundle = (params: {
         rank: idx + 1,
         id: r.id,
         dateRaw: r.dateRaw || parseIndonesianDate(r.dateISO).display,
-        topic: r.topic,
+        topic: cleanTitle(r.topic),
         category: r.category,
         totalRespon: r.totalRespon,
         totalViews: r.totalViews,
@@ -393,10 +421,37 @@ export const buildPerformaLaporanBundle = (params: {
   const erBenchmarks = computeErBenchmarks(filteredRaw);
   const sentimentSummary = computeSentimentSummary(sentimenRows, selectedMonth);
 
+  // Backfill any missing monthKey on Dimensi entries by matching title against Sentimen/Raw rows
+  const titleMonthLookup = new Map<string, { monthKey: string; dateISO: string }>();
+  for (const s of sentimenRows) {
+    if (s.monthKey && s.title) {
+      const norm = cleanTitle(s.title).toLowerCase();
+      if (norm && !titleMonthLookup.has(norm)) {
+        titleMonthLookup.set(norm, { monthKey: s.monthKey, dateISO: s.dateISO });
+      }
+    }
+  }
+  for (const r of rawRows) {
+    if (r.monthKey && r.topic) {
+      const norm = cleanTitle(r.topic).toLowerCase();
+      if (norm && !titleMonthLookup.has(norm)) {
+        titleMonthLookup.set(norm, { monthKey: r.monthKey, dateISO: r.dateISO });
+      }
+    }
+  }
+
+  const normalizedDimensi = dimensiEntries.map((e) => {
+    if (e.monthKey || !e.title) return e;
+    const hit = titleMonthLookup.get(cleanTitle(e.title).toLowerCase());
+    return hit ? { ...e, monthKey: hit.monthKey, dateISO: hit.dateISO || e.dateISO } : e;
+  });
+
   const scopedDimensi = (
     selectedMonth === 'all'
-      ? dimensiEntries
-      : dimensiEntries.filter((e) => matchesPeriodFilter(e.monthKey, selectedMonth))
+      ? normalizedDimensi
+      : normalizedDimensi.filter((e) =>
+          matchesPeriodFilter(e.monthKey, selectedMonth)
+        )
   )
     .map((e) => {
       const cleaned = cleanDimensiCommentText(e.comment);
@@ -415,7 +470,7 @@ export const buildPerformaLaporanBundle = (params: {
 
   const externalDigest = extractExternalDigest(eksternalItems, selectedMonth);
 
-  // Build formal, concise, non-redundant narratives + Insights for all 7 sections
+  // Build formal, concise, dynamic, non-templated narratives + Insights for all 7 sections
   const narratives = buildFormalNarratives({
     periodLabel,
     selectedMonth,
@@ -469,8 +524,8 @@ const buildSubstancePointers = (
     const counts = new Map<string, number>();
     for (const e of scopedDimensi) {
       if ((e.dimension || 'Umum') === dim && e.sentiment === tone && e.title) {
-        const cleanTitle = e.title.replace(/\s+/g, ' ').trim();
-        if (cleanTitle) counts.set(cleanTitle, (counts.get(cleanTitle) || 0) + 1);
+        const cleaned = cleanTitle(e.title);
+        if (cleaned) counts.set(cleaned, (counts.get(cleaned) || 0) + 1);
       }
     }
     return Array.from(counts.entries())
@@ -485,37 +540,37 @@ const buildSubstancePointers = (
       titles.length > 0 ? `, terutama pada unggahan ${titles.join(' dan ')}` : '';
     switch (dim) {
       case 'Dukungan & Respons Positif Umum':
-        return `Dukungan dan antusiasme publik terhadap konten edukatif serta informasi sains yang disajikan secara ringkas dan mudah diikuti${titleClause}.`;
+        return `Antusiasme dan dukungan publik terhadap konten edukasi sains yang dikemas komunikatif serta dekat dengan keseharian audiens${titleClause}.`;
       case 'Apresiasi & Kebanggaan Publik':
-        return `Rasa bangga dan apresiasi warganet atas dedikasi periset maupun capaian inovasi nasional yang dinilai membanggakan${titleClause}.`;
+        return `Rasa bangga serta penghargaan warganet atas dedikasi periset, rekognisi internasional, dan capaian inovasi nasional${titleClause}.`;
       case 'Relevansi & Manfaat Nyata Riset':
-        return `Pengakuan audiens bahwa hasil riset BRIN memberi solusi nyata bagi masyarakat, mitigasi bencana, dan kebutuhan sehari-hari${titleClause}.`;
+        return `Pengakuan audiens atas riset terapan BRIN yang menawarkan solusi langsung bagi mitigasi bencana, pangan, dan kebutuhan masyarakat${titleClause}.`;
       case 'Kualitas Riset & Kapabilitas Iptek':
-        return `Kepercayaan publik terhadap kapasitas penguasaan teknologi, infrastruktur laboratorium, dan kompetensi riset lembaga${titleClause}.`;
+        return `Kepercayaan publik terhadap kapabilitas teknologi, kesiapan infrastruktur laboratorium, dan kedalaman kajian ilmiah lembaga${titleClause}.`;
       case 'Kejelasan Informasi & Layanan':
-        return `Tanggapan positif terhadap keterbukaan informasi program, layanan publik, dan penjelasan ilmiah yang menjawab pertanyaan audiens${titleClause}.`;
+        return `Respons positif atas keterbukaan informasi program magang, beasiswa, dan penjelasan faktual yang menjawab rasa ingin tahu publik${titleClause}.`;
       default:
-        return `${dim}: apresiasi dan dukungan positif audiens yang menguat${titleClause}.`;
+        return `${dim}: respons positif dan dukungan audiens yang menguat${titleClause}.`;
     }
   };
 
   const formatNegativePointer = (dim: string): string => {
     const titles = collectSampleTitles(dim, 'Negatif');
     const titleClause =
-      titles.length > 0 ? `, seperti terlihat pada topik ${titles.join(' dan ')}` : '';
+      titles.length > 0 ? `, sebagaimana mencuat pada ${titles.join(' dan ')}` : '';
     switch (dim) {
       case 'Kritik & Skeptisisme Umum':
-        return `Skeptisisme dan komentar sinis warganet yang muncul pada unggahan bermuatan seremonial maupun isu yang dianggap kurang relevan dengan kebutuhan publik${titleClause}.`;
+        return `Skeptisisme dan nada kritis warganet yang muncul terhadap pengemasan konten, sensitivitas momentum publikasi, maupun anggapan kurang relevannya topik${titleClause}.`;
       case 'Tata Kelola, Kebijakan & Anggaran':
-        return `Sorotan kritis publik terhadap efektivitas penggunaan anggaran riset, tata kelola kelembagaan, serta kebijakan administratif${titleClause}.`;
+        return `Sorotan publik mengenai kesepadanan alokasi anggaran riset dengan luaran teknologi serta perbaikan tata kelola komunikasi kelembagaan${titleClause}.`;
       case 'Kualitas Riset & Kapabilitas Iptek':
-        return `Pertanyaan kritis dan keraguan audiens atas keandalan, kesiapan penerapan, serta validitas temuan teknologi yang dipublikasikan${titleClause}.`;
+        return `Pertanyaan kritis dan tuntutan publik agar BRIN menghasilkan terobosan teknologi strategis berdaya saing tinggi serta ketelitian verifikasi konten${titleClause}.`;
       case 'Relevansi & Manfaat Nyata Riset':
-        return `Tuntutan agar riset tidak berhenti pada tataran wacana, melainkan lebih cepat dihilirisasi agar manfaatnya dirasakan langsung oleh warga${titleClause}.`;
+        return `Desakan agar hasil inovasi tidak berhenti pada skala uji coba atau produk sederhana, melainkan dipercepat hilirisasi dan industrialisasinya agar terjangkau warga${titleClause}.`;
       case 'Kejelasan Informasi & Layanan':
-        return `Keluhan mengenai informasi layanan, syarat program, atau keterangan konten yang dinilai belum cukup rinci bagi audiens${titleClause}.`;
+        return `Masukan terkait ketepatan diksi, kejelasan syarat layanan, serta akurasi informasi visual dan peringatan dini bagi masyarakat${titleClause}.`;
       default:
-        return `${dim}: catatan kritis dan masukan audiens yang perlu ditindaklanjuti${titleClause}.`;
+        return `${dim}: catatan kritis audiens yang membutuhkan klarifikasi dan penguatan substansi${titleClause}.`;
     }
   };
 
@@ -531,33 +586,87 @@ const buildSubstancePointers = (
     .slice(0, 3)
     .map((d) => formatNegativePointer(d.dimension));
 
-  if (positiveSubstancePointers.length === 0 && sentimenRows.length > 0) {
-    const topPosTitles = [...sentimenRows]
-      .filter((s) => s.totalPos > 0)
-      .sort((a, b) => b.totalPos - a.totalPos)
-      .slice(0, 2)
-      .map((s) => `«${s.title}»`);
-    if (topPosTitles.length > 0) {
-      positiveSubstancePointers = [
-        `Apresiasi audiens terkonsentrasi pada konten riset aplikatif dan berdampak langsung seperti ${topPosTitles.join(' serta ')}.`,
-      ];
+  // Supplement with top high-volume Sentimen posts if not already mentioned in Dimensi pointers
+  const topPosSentPosts = [...sentimenRows]
+    .filter((s) => s.totalPos >= 20)
+    .sort((a, b) => b.totalPos - a.totalPos)
+    .slice(0, 2);
+  if (positiveSubstancePointers.length === 0 && topPosSentPosts.length > 0) {
+    positiveSubstancePointers = [
+      `Apresiasi audiens terkonsentrasi pada konten riset aplikatif dan berdampak langsung seperti ${topPosSentPosts
+        .map((s) => `«${cleanTitle(s.title)}»`)
+        .join(' serta ')}.`,
+    ];
+  } else if (topPosSentPosts.length > 0) {
+    const joinedPos = positiveSubstancePointers.join(' ').toLowerCase();
+    const missingTopPos = topPosSentPosts.filter(
+      (s) => !joinedPos.includes(cleanTitle(s.title).slice(0, 18).toLowerCase())
+    );
+    if (missingTopPos.length > 0 && positiveSubstancePointers.length < 3) {
+      positiveSubstancePointers.push(
+        `Lonjakan dukungan terbesar pada tabulasi sentimen juga terekam pada topik ${missingTopPos
+          .map((s) => `«${cleanTitle(s.title)}»`)
+          .join(' dan ')}.`
+      );
     }
   }
 
-  if (negativeSubstancePointers.length === 0 && sentimenRows.length > 0) {
-    const topNegTitles = [...sentimenRows]
-      .filter((s) => s.totalNeg > 0)
-      .sort((a, b) => b.totalNeg - a.totalNeg)
-      .slice(0, 2)
-      .map((s) => `«${s.title}»`);
-    if (topNegTitles.length > 0) {
-      negativeSubstancePointers = [
-        `Kritik dan komentar negatif dominan muncul pada unggahan dengan konteks sensitif atau seremonial, antara lain ${topNegTitles.join(' dan ')}.`,
-      ];
+  const topNegSentPosts = [...sentimenRows]
+    .filter((s) => s.totalNeg >= 30)
+    .sort((a, b) => b.totalNeg - a.totalNeg)
+    .slice(0, 2);
+  if (negativeSubstancePointers.length === 0 && topNegSentPosts.length > 0) {
+    negativeSubstancePointers = [
+      `Komentar negatif paling banyak terkumpul pada unggahan yang memicu sorotan tinggi, antara lain ${topNegSentPosts
+        .map((s) => `«${cleanTitle(s.title)}»`)
+        .join(' dan ')}.`,
+    ];
+  } else if (topNegSentPosts.length > 0) {
+    const joinedNeg = negativeSubstancePointers.join(' ').toLowerCase();
+    const missingTopNeg = topNegSentPosts.filter(
+      (s) => !joinedNeg.includes(cleanTitle(s.title).slice(0, 18).toLowerCase())
+    );
+    if (missingTopNeg.length > 0 && negativeSubstancePointers.length < 3) {
+      negativeSubstancePointers.push(
+        `Dari sisi volume komentar terbanyak, gelombang kritik tertinggi terpusat pada unggahan ${missingTopNeg
+          .map((s) => `«${cleanTitle(s.title)}»`)
+          .join(' serta ')}.`
+      );
     }
   }
 
   return { positiveSubstancePointers, negativeSubstancePointers };
+};
+
+const classifyTop3Theme = (
+  posts: TopResponPostEntry[]
+):
+  | 'public_service'
+  | 'disaster_sky'
+  | 'biodiversity'
+  | 'editorial_crisis'
+  | 'expectation_debate'
+  | 'mixed_science' => {
+  const joined = posts.map((p) => `${p.category} ${p.topic}`).join(' ').toLowerCase();
+  if (/(permohonan maaf|pancasila)/.test(joined)) {
+    return 'editorial_crisis';
+  }
+  if (/(rehat|cerita periset|kepo)/.test(joined)) {
+    return 'expectation_debate';
+  }
+  const servicePosts = posts.filter((p) =>
+    /(magang|beasiswa|kemnaker|poltek|irifair|pengumuman\/informasi publik)/i.test(
+      `${p.category} ${p.topic}`
+    ) && !/(el nino|meteor|gerhana|blood moon|gempa)/i.test(p.topic)
+  );
+  if (servicePosts.length >= 2) return 'public_service';
+  if (/(el nino|gempa|meteor|blood moon|parade|planet|modifikasi cuaca|api|banjir|nipah)/.test(joined)) {
+    return 'disaster_sky';
+  }
+  if (/(spesies|anggrek|rafflesia|homalomena|kawan lama|flora|banyuwangi|hatta)/.test(joined)) {
+    return 'biodiversity';
+  }
+  return 'mixed_science';
 };
 
 const buildFormalNarratives = (ctx: {
@@ -578,6 +687,7 @@ const buildFormalNarratives = (ctx: {
 }): Record<ReportSectionId, string> => {
   const {
     periodLabel,
+    selectedMonth,
     channelShare,
     monthlyPostShare,
     followerGrowth,
@@ -592,23 +702,33 @@ const buildFormalNarratives = (ctx: {
     externalDigest,
   } = ctx;
 
+  const seed = hashSeed(`${selectedMonth}|${periodLabel}`);
+  const isQuarter = selectedMonth.startsWith('quarter:');
+  const isYearOrAll =
+    selectedMonth === 'all' || selectedMonth.startsWith('year:');
+
   const periodText =
-    ctx.selectedMonth === 'all'
+    selectedMonth === 'all'
       ? monthlyPostShare.length >= 2
         ? `${monthlyPostShare[0].label}–${monthlyPostShare[monthlyPostShare.length - 1].label} ${monthlyPostShare[0].monthKey.slice(0, 4)}`
         : 'keseluruhan periode berjalan'
-      : ctx.selectedMonth.startsWith('year:')
+      : selectedMonth.startsWith('year:')
         ? monthlyPostShare.length >= 2
           ? `${periodLabel} (${monthlyPostShare[0].label}–${monthlyPostShare[monthlyPostShare.length - 1].label})`
           : periodLabel
         : periodLabel;
 
-  // 1. Tren Proporsi Postingan
+  // -------------------------------------------------------------------------
+  // 1. TREN PROPORSI POSTINGAN PER KANAL
+  // -------------------------------------------------------------------------
   let proporsiKonten = `Belum terdapat data unggahan untuk periode ${periodText}.\n\nInsight: Data produksi pada periode ini belum cukup untuk membaca kecenderungan distribusi kanal.`;
   if (channelShare.totalPosts > 0) {
     const sorted = [...channelShare.items].sort((a, b) => b.posts - a.posts);
     const leader = sorted[0];
+    const runnerUp = sorted[1];
     const trailer = sorted[sorted.length - 1];
+    const spread = leader.pct - trailer.pct;
+
     if (monthlyPostShare.length >= 2) {
       const firstM = monthlyPostShare[0];
       const lastM = monthlyPostShare[monthlyPostShare.length - 1];
@@ -620,29 +740,61 @@ const buildFormalNarratives = (ctx: {
       ];
       const gainer = [...chMoves].sort((a, b) => b.diff - a.diff)[0];
       const dropper = [...chMoves].sort((a, b) => a.diff - b.diff)[0];
-      const spread = leader.pct - trailer.pct;
 
       const shiftSentence =
-        Math.abs(gainer.diff) >= 2 || Math.abs(dropper.diff) >= 2
-          ? `Secara tren bulanan, komposisi produksi bergeser ke arah penguatan ${gainer.label} dari ${fmtDec(gainer.start, 1)}% (${firstM.label}) menjadi ${fmtDec(gainer.end, 1)}% (${lastM.label}), sementara porsi pada ${dropper.label} menyusut dari ${fmtDec(dropper.start, 1)}% menjadi ${fmtDec(dropper.end, 1)}%.`
-          : `Secara tren bulanan (${firstM.label}–${lastM.label}), komposisi produksi antarempat kanal berlangsung relatif berimbang dengan selisih porsi ${fmtDec(spread, 1)} poin persentase.`;
+        Math.abs(gainer.diff) >= 4 || Math.abs(dropper.diff) >= 4
+          ? `Secara lintas bulan, komposisi produksi bergerak ke arah penguatan ${gainer.label} dari ${fmtDec(gainer.start, 1)}% (${firstM.label}) menjadi ${fmtDec(gainer.end, 1)}% (${lastM.label}), beriringan dengan penyusutan porsi pada ${dropper.label} dari ${fmtDec(dropper.start, 1)}% menjadi ${fmtDec(dropper.end, 1)}%.`
+          : `Sepanjang ${firstM.label}–${lastM.label}, ritme distribusi di empat kanal berlangsung stabil dengan rentang antarkanal hanya ${fmtDec(spread, 1)} poin persentase.`;
 
-      const trendInsight =
-        spread <= 5 && Math.abs(gainer.diff) < 3
-          ? `Insight: Sebaran produksi yang merata di seluruh kanal menunjukkan distribusi pada periode ini masih mempertahankan strategi publikasi lintas platform secara paralel.`
-          : `Insight: Penguatan porsi pada ${gainer.label} beriringan dengan pengurangan pada ${dropper.label} menunjukkan penyesuaian alokasi produksi menuju kanal yang dinilai lebih efektif menjangkau audiens utama BRIN.`;
+      let trendInsight = '';
+      if (spread <= 5 && Math.abs(gainer.diff) < 3.5) {
+        trendInsight = pickVariant(seed, 1, [
+          `Insight: Keseimbangan porsi antara ${leader.label} (${fmtDec(leader.pct, 1)}%) dan ${trailer.label} (${fmtDec(trailer.pct, 1)}%) menandakan strategi publikasi selama ${periodText} masih bertumpu pada distribusi paralel lintas platform tanpa pemusatan kanal tertentu.`,
+          `Insight: Selisih tipis antarempat kanal (${fmtDec(spread, 1)} poin) memperlihatkan pola kerja redaksional yang masih membagi kapasitas produksi secara merata, sehingga evaluasi efektivitas per platform menjadi kunci sebelum melakukan realokasi beban konten.`,
+        ]);
+      } else if (Math.abs(gainer.diff) >= 10 || spread >= 15) {
+        trendInsight = pickVariant(seed, 2, [
+          `Insight: Lonjakan porsi ${gainer.label} hingga ${fmtDec(gainer.end, 1)}% disertai pemangkasan tajam ${dropper.label} ke ${fmtDec(dropper.end, 1)}% menandai pergeseran strategi dari sebaran seragam menuju pemusatan aset pada kanal visual yang paling produktif menjangkau publik.`,
+          `Insight: Peralihan bobot produksi menuju ${gainer.label} (+${fmtDec(gainer.diff, 1)} poin) bukan sekadar fluktuasi volume, melainkan konsolidasi sadar tim media sosial untuk mengurangi produksi di ${dropper.label} yang rasio interaksinya lebih rendah.`,
+        ]);
+      } else {
+        trendInsight = pickVariant(seed, 3, [
+          `Insight: Kenaikan bertahap porsi ${gainer.label} sejak ${firstM.label} disertai penyesuaian di ${dropper.label} menunjukkan kalibrasi awal prioritas distribusi ke kanal yang lebih responsif terhadap format visual dan video singkat.`,
+          `Insight: Meski ${leader.label} dan ${runnerUp.label} masih berbagi porsi teratas, pergerakan +${fmtDec(gainer.diff, 1)} poin pada ${gainer.label} mengindikasikan mulai bergesernya fokus produksi dari sekadar kuantitas unggah ke efektivitas jangkauan kanal.`,
+        ]);
+      }
 
       proporsiKonten = `Sepanjang ${periodText}, total produksi mencapai ${fmtInt(channelShare.totalPosts)} unggahan lintas empat kanal dengan porsi terbesar pada ${leader.label} (${fmtDec(leader.pct, 1)}%, ${fmtInt(leader.posts)} unggahan) dan terendah pada ${trailer.label} (${fmtDec(trailer.pct, 1)}%, ${fmtInt(trailer.posts)} unggahan). ${shiftSentence}\n\n${trendInsight}`;
     } else {
       const breakdown = sorted
         .map((c) => `${c.label} ${fmtDec(c.pct, 1)}% (${fmtInt(c.posts)})`)
         .join(', ');
-      const singleInsight = `Insight: Konsentrasi unggahan tertinggi pada ${leader.label} (${fmtDec(leader.pct, 1)}%) memperlihatkan fokus distribusi utama pada periode tersebut, sementara porsi lebih rendah di ${trailer.label} membuka ruang penyeimbangan konten lintas platform.`;
-      proporsiKonten = `Pada periode ${periodText}, tercatat ${fmtInt(channelShare.totalPosts)} unggahan dengan distribusi ${breakdown}. Fokus publikasi tertinggi berada pada kanal ${leader.label}.\n\n${singleInsight}`;
+
+      let singleInsight = '';
+      if (spread <= 4.5) {
+        singleInsight = pickVariant(seed, 4, [
+          `Insight: Sebaran unggahan pada ${periodText} nyaris seragam di seluruh kanal (rentang hanya ${fmtDec(spread, 1)} poin), yang mencerminkan pola unggah lintas platform secara simultan masih menjadi standar kerja utama.`,
+          `Insight: Dengan porsi setiap kanal berkisar ${fmtDec(trailer.pct, 1)}%–${fmtDec(leader.pct, 1)}%, belum tampak diferensiasi intensitas publikasi antarkanal pada ${periodText}; penyesuaian format per platform berpeluang meningkatkan daya ungkit interaksi.`,
+        ]);
+      } else if (spread >= 15) {
+        singleInsight = pickVariant(seed, 5, [
+          `Insight: Pemusatan agresif pada ${leader.label} (${fmtDec(leader.pct, 1)}%) dan penyusutan ${trailer.label} hingga ${fmtDec(trailer.pct, 1)}% menunjukkan keputusan editorial yang tegas untuk memfokuskan energi produksi pada kanal berimbal hasil interaksi tertinggi.`,
+          `Insight: Kesenjangan ${fmtDec(spread, 1)} poin antara ${leader.label} dan ${trailer.label} menandai transformasi alokasi konten yang sangat terarah, di mana kanal berbasis teks tidak lagi menjadi prioritas distribusi harian.`,
+        ]);
+      } else {
+        singleInsight = pickVariant(seed, 6, [
+          `Insight: Keunggulan ${leader.label} (${fmtDec(leader.pct, 1)}%) atas ${trailer.label} (${fmtDec(trailer.pct, 1)}%) memperlihatkan kecenderungan penebalan konten visual di ${leader.label} sambil menjaga kehadiran reguler pada kanal lainnya.`,
+          `Insight: Proporsi ${leader.label} dan ${runnerUp.label} yang mendominasi separuh lebih produksi bulan ini menunjukkan prioritas jangkauan audiens visual, sementara ${trailer.label} mulai ditempatkan sebagai kanal pendukung selektif.`,
+        ]);
+      }
+
+      proporsiKonten = `Pada periode ${periodText}, tercatat ${fmtInt(channelShare.totalPosts)} unggahan dengan komposisi ${breakdown}.\n\n${singleInsight}`;
     }
   }
 
-  // 2. Tren Pertumbuhan Followers (Angka Aktual)
+  // -------------------------------------------------------------------------
+  // 2. TREN PERTUMBUHAN FOLLOWERS (ANGKA AKTUAL)
+  // -------------------------------------------------------------------------
   let pertumbuhanFollowers = `Belum tersedia data posisi followers aktual pada periode ${periodText}.\n\nInsight: Data posisi pengikut pada periode ini belum tersedia untuk membaca dinamika akuisisi audiens.`;
   const validFollowers = followerGrowth.filter(
     (f) => f.startVal !== null && f.endVal !== null
@@ -650,7 +802,9 @@ const buildFormalNarratives = (ctx: {
   if (validFollowers.length > 0) {
     const netDelta = validFollowers.reduce((acc, f) => acc + (f.delta || 0), 0);
     const growers = validFollowers.filter((f) => (f.delta || 0) > 0);
+    const flatChannels = validFollowers.filter((f) => (f.delta || 0) === 0);
     const decliners = validFollowers.filter((f) => (f.delta || 0) < 0);
+
     const growerTexts = growers.map(
       (f) =>
         `${f.label} (+${fmtInt(f.delta || 0)}; dari ${fmtInt(f.startVal || 0)} menjadi ${fmtInt(f.endVal || 0)} atau +${fmtDec(f.deltaPct || 0, 1)}%)`
@@ -659,31 +813,58 @@ const buildFormalNarratives = (ctx: {
       (f) =>
         `${f.label} (${fmtInt(f.delta || 0)}; ${fmtInt(f.startVal || 0)} menjadi ${fmtInt(f.endVal || 0)})`
     );
+    const flatTexts = flatChannels.map(
+      (f) => `${f.label} (stagnan di ${fmtInt(f.endVal || 0)})`
+    );
+
     const parts: string[] = [
       `Pada posisi terakhir (${latestFollowersDateLabel}), total audiens aktual gabungan empat kanal mencapai ${fmtInt(latestFollowersTotal)} followers dengan perubahan bersih ${netDelta >= 0 ? '+' : ''}${fmtInt(netDelta)} sejak awal periode.`,
     ];
     if (growerTexts.length > 0) {
-      parts.push(`Pertumbuhan positif dicatatkan oleh ${growerTexts.join(' dan ')}.`);
+      parts.push(`Pertumbuhan positif dicatatkan oleh ${joinIdList(growerTexts)}.`);
+    }
+    if (flatTexts.length > 0) {
+      parts.push(`Sementara itu, ${joinIdList(flatTexts)} tercatat stagnan pada titik awal dan akhir periode.`);
     }
     if (declinerTexts.length > 0) {
       parts.push(
-        `Sebaliknya, koreksi terjadi pada ${declinerTexts.join(' serta ')}.`
+        `${growerTexts.length > 0 || flatTexts.length > 0 ? 'Di sisi lain, k' : 'K'}oreksi terjadi pada ${joinIdList(declinerTexts, 'serta')}.`
       );
     }
 
-    const growerNames = growers.map((f) => f.label).join(' dan ');
-    const declinerNames = decliners.map((f) => f.label).join(' serta ');
-    const followerInsight =
-      growers.length > 0 && decliners.length > 0
-        ? `Insight: Penambahan pengikut pada ${growerNames} membuktikan akuisisi audiens baru BRIN kini bertumpu pada format visual dan video pendek, sedangkan penurunan di ${declinerNames} menandakan berkurangnya retensi audiens pada kanal berbasis teks maupun feed konvensional.`
-        : growers.length > 0
-          ? `Insight: Kenaikan konsisten pada ${growerNames} mencerminkan daya tarik format konten yang sesuai dengan preferensi pengguna aktif pada kanal tersebut.`
-          : `Insight: Koreksi jumlah pengikut pada periode ini menuntut penyegaran format visual dan relevansi topik agar daya tarik organik kembali meningkat.`;
+    const topAbsGrower = [...growers].sort((a, b) => (b.delta || 0) - (a.delta || 0))[0];
+    const topPctGrower = [...growers].sort((a, b) => (b.deltaPct || 0) - (a.deltaPct || 0))[0];
+    const topDecliner = [...decliners].sort((a, b) => (a.delta || 0) - (b.delta || 0))[0];
+
+    let followerInsight = '';
+    if (netDelta < 0 && decliners.length > 0) {
+      followerInsight = `Insight: Kontraksi bersih sebesar ${fmtInt(netDelta)} followers memperlihatkan bahwa laju pelepasan pengikut di ${joinIdList(decliners.map((f) => f.label))} melampaui akuisisi baru${topAbsGrower ? ` di ${topAbsGrower.label}` : ''}, sehingga perbaikan kepercayaan audiens dan konsistensi format perlu diprioritaskan pada kanal yang terkoreksi.`;
+    } else if (growers.length === 1 && flatChannels.length > 0) {
+      followerInsight = `Insight: ${topAbsGrower.label} menjadi satu-satunya motor akuisisi audiens baru (+${fmtDec(topAbsGrower.deltaPct || 0, 1)}%) ketika ${joinIdList(flatChannels.map((f) => f.label))} stagnan serta ${joinIdList(decliners.map((f) => f.label))} menyusut; hal ini menegaskan daya dorong format video pendek di tengah kejenuhan kanal lama.`;
+    } else if (growers.length > 0 && decliners.length > 0) {
+      if (topPctGrower && topAbsGrower && topPctGrower.key !== topAbsGrower.key) {
+        followerInsight = pickVariant(seed, 11, [
+          `Insight: Meskipun ${topAbsGrower.label} menyumbang tambahan massa terbesar (+${fmtInt(topAbsGrower.delta || 0)}), ${topPctGrower.label} melaju paling cepat secara persentase (+${fmtDec(topPctGrower.deltaPct || 0, 1)}%), menandakan pergeseran minat audiens muda ke video vertikal sementara ${joinIdList(decliners.map((f) => f.label))} mengalami erosi basis lama.`,
+          `Insight: Akuisisi bersih sebesar +${fmtInt(netDelta)} pengikut sepenuhnya ditopang oleh ekspansi ${topAbsGrower.label} dan akselerasi ${topPctGrower.label} (+${fmtDec(topPctGrower.deltaPct || 0, 1)}%), yang cukup menutupi penyusutan bertahap pada ${topDecliner?.label || 'kanal teks'}.`,
+        ]);
+      } else {
+        followerInsight = pickVariant(seed, 12, [
+          `Insight: Pertumbuhan terkonsentrasi pada ${joinIdList(growers.map((f) => f.label))} dengan ${topAbsGrower?.label} memimpin (+${fmtInt(topAbsGrower?.delta || 0)}), sedangkan penyusutan pada ${joinIdList(decliners.map((f) => f.label))} menunjukkan perlunya revitalisasi pendekatan topik agar tidak sekadar mendaur ulang rilis formal.`,
+          `Insight: Polarisasi pertumbuhan kian jelas: kanal berbasis visual (${joinIdList(growers.map((f) => f.label))}) terus menarik pengikut organik, sementara ${joinIdList(decliners.map((f) => f.label))} kehilangan retensi sehingga perlu peran berbeda sebagai kanal informasi cepat dan klarifikasi isu.`,
+        ]);
+      }
+    } else if (growers.length > 0) {
+      followerInsight = `Insight: Pertumbuhan merata di seluruh kanal yang tumbuh (${joinIdList(growers.map((f) => f.label))}) menunjukkan penerimaan audiens yang sehat terhadap portofolio konten sepanjang ${periodText}.`;
+    } else {
+      followerInsight = `Insight: Tidak adanya pertumbuhan bersih pada periode ini menjadi sinyal perlunya penyegaran format visual dan relevansi topik di kanal utama.`;
+    }
 
     pertumbuhanFollowers = `${parts.join(' ')}\n\n${followerInsight}`;
   }
 
-  // 3. Frekuensi Produksi vs Respon Audiens per Kategori
+  // -------------------------------------------------------------------------
+  // 3. FREKUENSI PRODUKSI VS RESPON AUDIENS PER KATEGORI
+  // -------------------------------------------------------------------------
   let kategoriVsRespon = `Belum tersedia data perbandingan kategori dan respon pada periode ${periodText}.\n\nInsight: Data kategori pada periode ini belum mencukupi untuk memetakan perilaku respon audiens.`;
   if (categoryStats.length > 0) {
     const byFreq = [...categoryStats].sort((a, b) => b.count - a.count);
@@ -692,19 +873,41 @@ const buildFormalNarratives = (ctx: {
     const secondFreq = byFreq[1];
     const topEfficiency = byAvg[0];
     const lowEfficiency = byAvg[byAvg.length - 1];
+    const effRatio = topEfficiency.avgRespon / Math.max(1, lowEfficiency.avgRespon);
+    const isSameLeader = topFreq.name === topEfficiency.name;
+
     const gapText =
-      secondFreq && secondFreq.avgRespon < topFreq.avgRespon * 0.5
-        ? ` Di sisi lain, kategori ${secondFreq.name} berfrekuensi produksi tinggi (${fmtInt(secondFreq.count)} konten; ${fmtDec(secondFreq.sharePct, 1)}%), tetapi rata-rata responnya hanya ${fmtInt(secondFreq.avgRespon)} per konten.`
+      secondFreq && secondFreq.avgRespon < topFreq.avgRespon * 0.5 && secondFreq.name !== lowEfficiency.name
+        ? ` Di sisi lain, kategori ${secondFreq.name} diproduksi cukup sering (${fmtInt(secondFreq.count)} konten; ${fmtDec(secondFreq.sharePct, 1)}%), tetapi rata-rata responnya hanya ${fmtInt(secondFreq.avgRespon)} per konten.`
         : '';
-    const lowFocusName =
-      secondFreq && secondFreq.avgRespon < topFreq.avgRespon * 0.5
-        ? secondFreq.name
-        : lowEfficiency.name;
-    const catInsight = `Insight: Kesenjangan antara tingginya frekuensi ${lowFocusName} dan tingginya daya tarik ${topEfficiency.name} memperlihatkan bahwa audiens digital BRIN jauh lebih responsif terhadap sains terapan, penemuan baru, dan isu yang berdampak langsung pada kehidupan warga dibanding konten seremonial atau rutinitas kelembagaan.`;
-    kategoriVsRespon = `Produksi konten didominasi kategori ${topFreq.name} sebanyak ${fmtInt(topFreq.count)} konten (${fmtDec(topFreq.sharePct, 1)}%) yang menghimpun ${fmtDec(topFreq.responSharePct, 1)}% total respon audiens (rata-rata ${fmtInt(topFreq.avgRespon)} respon/konten). Dari sisi efisiensi interaksi, ${topEfficiency.name} mencatat rata-rata tertinggi sebesar ${fmtInt(topEfficiency.avgRespon)} respon/konten meski hanya diproduksi ${fmtInt(topEfficiency.count)} kali (${fmtDec(topEfficiency.sharePct, 1)}%), sedangkan rata-rata terendah berada pada ${lowEfficiency.name} (${fmtInt(lowEfficiency.avgRespon)} respon/konten).${gapText}\n\n${catInsight}`;
+
+    let catInsight = '';
+    const effLower = topEfficiency.name.toLowerCase();
+    if (isSameLeader) {
+      catInsight = `Insight: Keselarasan terjadi ketika ${topFreq.name} sekaligus menjadi kategori paling produktif dan paling efisien (${fmtInt(topEfficiency.avgRespon)} respon/konten, ${fmtDec(effRatio, 1)}x lipat dibanding ${lowEfficiency.name}), membuktikan alokasi produksi pada ${periodText} tepat menyasar minat audiens.`;
+    } else if (effLower.includes('pengumuman') || effLower.includes('informasi publik')) {
+      catInsight = pickVariant(seed, 21, [
+        `Insight: Efisiensi tertinggi pada ${topEfficiency.name} (${fmtDec(effRatio, 1)}x lipat dari ${lowEfficiency.name}) memperlihatkan bahwa publik BRIN paling aktif merespons konten bernilai guna langsung—seperti peluang magang, beasiswa, atau agenda publik—meski porsi produksinya masih di bawah ${topFreq.name}.`,
+        `Insight: Meskipun ${topFreq.name} mendominasi volume unggahan (${fmtDec(topFreq.sharePct, 1)}%), daya tarik per konten justru dipimpin ${topEfficiency.name} (${fmtInt(topEfficiency.avgRespon)} respon/konten), menandakan kebutuhan informasi praktis dan layanan terbuka memiliki efek pengganda interaksi paling kuat.`,
+      ]);
+    } else if (effLower.includes('penemuan')) {
+      catInsight = pickVariant(seed, 22, [
+        `Insight: Kategori ${topEfficiency.name} mencatat daya tarik ${fmtDec(effRatio, 1)}x lebih tinggi dibanding ${lowEfficiency.name} meski frekuensinya terbatas (${fmtInt(topEfficiency.count)} konten), menegaskan bahwa publikasi temuan spesies dan invensi baru memiliki nilai kebanggaan serta potensi viralitas organik tertinggi.`,
+        `Insight: Ketimpangan antara tingginya produksi ${topFreq.name} (${fmtInt(topFreq.count)} konten) dan tingginya efisiensi ${topEfficiency.name} (${fmtInt(topEfficiency.avgRespon)} respon/konten) menunjukkan bahwa pengemasan riset bernilai kebaruan jauh lebih efektif memicu interaksi dibanding liputan ${lowEfficiency.name.toLowerCase()}.`,
+      ]);
+    } else {
+      catInsight = pickVariant(seed, 23, [
+        `Insight: Perbedaan rasio interaksi hingga ${fmtDec(effRatio, 1)}x antara ${topEfficiency.name} dan ${lowEfficiency.name} mengonfirmasi bahwa audiens memilih berinteraksi pada topik riset terapan yang relevan dengan persoalan nyata, bukan pada publikasi seremonial berpola satu arah.`,
+        `Insight: Tingginya rata-rata respon ${topEfficiency.name} (${fmtInt(topEfficiency.avgRespon)}/konten) dibanding rendahnya keterlibatan pada ${lowEfficiency.name} menjadi dasar untuk mengalihfungsikan konten seremonial menjadi cerita manfaat riset.`,
+      ]);
+    }
+
+    kategoriVsRespon = `Produksi konten didominasi kategori ${topFreq.name} sebanyak ${fmtInt(topFreq.count)} konten (${fmtDec(topFreq.sharePct, 1)}%) yang menghimpun ${fmtDec(topFreq.responSharePct, 1)}% total respon audiens (rata-rata ${fmtInt(topFreq.avgRespon)} respon/konten). Dari sisi efisiensi interaksi, ${topEfficiency.name} mencatat rata-rata tertinggi sebesar ${fmtInt(topEfficiency.avgRespon)} respon/konten meski diproduksi ${fmtInt(topEfficiency.count)} kali (${fmtDec(topEfficiency.sharePct, 1)}%), sedangkan rata-rata terendah berada pada ${lowEfficiency.name} (${fmtInt(lowEfficiency.avgRespon)} respon/konten).${gapText}\n\n${catInsight}`;
   }
 
-  // 4. Top 3 Konten Pemicu Respon Audiens
+  // -------------------------------------------------------------------------
+  // 4. TOP 3 KONTEN PEMICU RESPON AUDIENS
+  // -------------------------------------------------------------------------
   let top3Konten = `Belum terdapat konten terukur pada periode ${periodText}.\n\nInsight: Belum ada konten yang dapat dibandingkan kinerjanya pada periode terpilih.`;
   if (top3Posts.length > 0) {
     const first = top3Posts[0];
@@ -714,14 +917,44 @@ const buildFormalNarratives = (ctx: {
       .filter(Boolean)
       .map((p) => `«${p.topic}» (${p.category}, ${fmtInt(p.totalRespon)} respon)`)
       .join(' serta ');
-    const uniqueTopCats = Array.from(
-      new Set(top3Posts.map((p) => p.category).filter(Boolean))
-    );
-    const top3Insight = `Insight: Dominasi kategori ${uniqueTopCats.join(' dan ')} di posisi puncak menegaskan bahwa topik sains yang menyentuh fenomena alam terkini, kesiapsiagaan iklim, serta penjelasan teknologi sehari-hari menjadi pemicu utama interaksi dan penyebaran ulang secara organik.`;
+    const ratio12 = second && second.totalRespon > 0 ? first.totalRespon / second.totalRespon : 1;
+    const themeKind = classifyTop3Theme(top3Posts);
+    const serviceTopicRef =
+      top3Posts.find((p) =>
+        /(magang|beasiswa|kemnaker|poltek|irifair)/i.test(p.topic)
+      )?.topic || first.topic;
+
+    let top3Insight = '';
+    if (themeKind === 'editorial_crisis') {
+      top3Insight = `Insight: Masuknya unggahan seremonial dan permohonan maaf ke jajaran puncak pada ${periodText} menandakan lonjakan interaksi tidak seluruhnya mencerminkan dukungan positif, melainkan tingginya atensi dan pengawasan audiens terhadap ketelitian konten lembaga.`;
+    } else if (themeKind === 'expectation_debate') {
+      top3Insight = `Insight: Masuknya konten bertema riset harian dan pengumuman jeda meteor ke jajaran tiga teratas menandai tingginya keterlibatan audiens yang sekaligus membawa perdebatan ekspektasi publik mengenai arah serta relevansi riset BRIN.`;
+    } else if (themeKind === 'public_service') {
+      top3Insight = pickVariant(seed, 31, [
+        `Insight: Dominasi konten layanan publik seperti «${serviceTopicRef}» di jajaran puncak menunjukkan bahwa akses langsung terhadap program pengembangan talenta dan informasi terbuka BRIN menjadi magnet interaksi serta simpan-bagikan paling kuat pada ${periodText}.`,
+        `Insight: Tingginya respons terhadap unggahan informasi program dan peluang magang memperlihatkan pola perilaku audiens yang memanfaatkan kanal resmi BRIN sebagai rujukan utama kesempatan karier riset dan keterlibatan publik.`,
+      ]);
+    } else if (themeKind === 'disaster_sky') {
+      top3Insight = ratio12 >= 2.2
+        ? `Insight: Keunggulan mencolok «${first.topic}» (${fmtDec(ratio12, 1)}x lipat di atas posisi kedua) menegaskan bahwa isu fenomena alam, cuaca ekstrem, dan mitigasi risiko langsung memicu lonjakan penyebaran organik jauh melampaui konten rutin.`
+        : `Insight: Konsentrasi respon pada topik kebencanaan, iklim, dan fenomena astronomi membuktikan kepekaan audiens terhadap sains yang menjawab kekhawatiran aktual maupun momentum alam yang dapat diamati langsung.`;
+    } else if (themeKind === 'biodiversity') {
+      top3Insight = pickVariant(seed, 32, [
+        `Insight: Menguatnya daya tarik konten kekayaan hayati dan penemuan lokal seperti «${first.topic}» menunjukkan bahwa narasi kebanggaan ilmiah Nusantara sangat efektif memperluas jangkauan non-pengikut secara organik.`,
+        `Insight: Tingginya interaksi pada topik flora-fauna dan jejak budaya lokal menandai kuatnya emosi positif audiens ketika riset BRIN mengangkat kekhasan biodiversitas Indonesia.`,
+      ]);
+    } else {
+      top3Insight = ratio12 >= 2
+        ? `Insight: Konten «${first.topic}» mendominasi interaksi secara tunggal (${fmtInt(first.totalRespon)} respon), menunjukkan bahwa topik dengan pengemasan relevan terhadap kebutuhan publik mampu menciptakan efek bola salju di luar rata-rata unggahan harian.`
+        : `Insight: Berimbangnya perolehan respon di antara tiga konten teratas memperlihatkan ketertarikan audiens yang merata antara inovasi terapan dan informasi publik berbasis manfaat nyata.`;
+    }
+
     top3Konten = `Berdasarkan akumulasi seluruh metrik interaksi, posisi teratas ditempati konten «${first.topic}» (${first.category}, ${first.dateRaw}) dengan ${fmtInt(first.totalRespon)} respon${first.totalViews > 0 ? ` dan ${fmtInt(first.totalViews)} penayangan` : ''}${others ? `, diikuti ${others}` : ''}.\n\n${top3Insight}`;
   }
 
-  // 5. Engagement Rate Rata-Rata per Kanal
+  // -------------------------------------------------------------------------
+  // 5. ENGAGEMENT RATE RATA-RATA PER KANAL
+  // -------------------------------------------------------------------------
   let engagementRate = `Belum tersedia data Engagement Rate pada periode ${periodText}.\n\nInsight: Data rasio interaksi pada periode ini belum memadai untuk evaluasi standar kanal.`;
   const validEr = erBenchmarks.filter((b) => b.avgEr !== null);
   if (validEr.length > 0) {
@@ -735,95 +968,224 @@ const buildFormalNarratives = (ctx: {
     const segments: string[] = [];
     if (aboveList.length > 0) {
       segments.push(
-        `Performa Engagement Rate rata-rata melampaui standar ideal pada ${aboveList.map(fmtBench).join(' dan ')}`
+        `Performa Engagement Rate rata-rata melampaui standar ideal pada ${joinIdList(aboveList.map(fmtBench))}`
       );
     }
     if (withinList.length > 0) {
       segments.push(
-        `berada dalam rentang ideal pada ${withinList.map(fmtBench).join(' dan ')}`
+        `berada dalam rentang ideal pada ${joinIdList(withinList.map(fmtBench))}`
       );
     }
     if (belowList.length > 0) {
       segments.push(
-        `${segments.length > 0 ? 'namun ' : ''}masih di bawah batas ideal pada ${belowList.map(fmtBench).join(' dan ')}`
+        `${segments.length > 0 ? 'namun ' : ''}masih di bawah batas ideal pada ${joinIdList(belowList.map(fmtBench))}`
       );
     }
 
+    // Cross-reference ER with channel sentiment & median skew for consultant-grade insight
+    const highErToxicChannels = validEr.filter((b) => {
+      if (b.status !== 'Di Atas Batas Ideal') return false;
+      const chSent = sentimentSummary.byChannel.find((c) => c.label === b.label);
+      return Boolean(chSent && chSent.total >= 30 && chSent.negPct >= 40);
+    });
+    const skewedChannels = validEr.filter(
+      (b) =>
+        b.avgEr !== null &&
+        b.medianEr !== null &&
+        b.medianEr > 0 &&
+        b.avgEr > b.medianEr * 1.85
+    );
+    const topHealthyEr = [...aboveList]
+      .filter((b) => !highErToxicChannels.some((t) => t.key === b.key))
+      .sort((a, b) => (b.avgEr || 0) - (a.avgEr || 0))[0];
+
     const erInsightParts: string[] = [];
-    if (aboveList.length > 0) {
+    if (highErToxicChannels.length > 0) {
       erInsightParts.push(
-        `capaian ${aboveList.map((b) => b.label).join(' dan ')} yang jauh melampaui ambang ideal menunjukkan konten yang tayang mampu memicu keterlibatan aktif audiens alih-alih sekadar lewat di linimasa`
+        `lonjakan ER di ${joinIdList(highErToxicChannels.map((b) => b.label))} perlu dibaca hati-hati karena bertautan dengan tingginya sentimen negatif (di atas 40%), menandakan keterlibatan didorong oleh kritik atau polemik alih-alih keterikatan positif`
+      );
+    } else if (topHealthyEr) {
+      const skewNote = skewedChannels.some((s) => s.key === topHealthyEr.key)
+        ? `meski rata-ratanya banyak terdongkrak oleh segelintir unggahan viral (median ${fmtDec(topHealthyEr.medianEr || 0, 2)}%)`
+        : `dengan distribusi performa yang konsisten di atas ambang ideal (median ${fmtDec(topHealthyEr.medianEr || 0, 2)}%)`;
+      erInsightParts.push(
+        `${joinIdList(aboveList.map((b) => b.label))} tampil sebagai kanal dengan kualitas interaksi tertinggi pada ${periodText}, ${skewNote}`
+      );
+    } else if (withinList.length > 0) {
+      erInsightParts.push(
+        `terjaganya ${joinIdList(withinList.map((b) => b.label))} di dalam rentang ideal menandakan keseimbangan yang sehat antara jangkauan konten dan respons aktif pengikut`
       );
     }
+
     if (belowList.length > 0) {
-      erInsightParts.push(
-        `tertinggalnya ${belowList.map((b) => b.label).join(' dan ')} mengindikasikan format penyampaian saat ini belum cukup memancing diskusi sehingga perlu diubah ke utas yang lebih ringkas, berbasis pertanyaan, atau relevan dengan percakapan aktual`
-      );
+      const lowCh = belowList[0];
+      if ((lowCh.avgEr || 0) < 0.3) {
+        erInsightParts.push(
+          `rendahnya ER ${lowCh.label} (${fmtDec(lowCh.avgEr || 0, 2)}%) memperlihatkan audiens pada kanal tersebut cenderung pasif terhadap unggahan repetitif dari kanal lain sehingga membutuhkan format utas ringkas atau sudut pandang dialogis tersendiri`
+        );
+      } else {
+        erInsightParts.push(
+          `capaian ${joinIdList(belowList.map((b) => b.label))} yang masih di bawah tolok ukur membutuhkan penyegaran pemantik visual dan ajakan diskusi agar interaksi tidak sekadar berupa tayangan pasif`
+        );
+      }
     }
+
     const erInsight =
       erInsightParts.length > 0
-        ? `Insight: ${erInsightParts[0].charAt(0).toUpperCase()}${erInsightParts[0].slice(1)}${erInsightParts[1] ? `, sedangkan ${erInsightParts[1]}` : ''}.`
+        ? `Insight: ${erInsightParts[0].charAt(0).toUpperCase()}${erInsightParts[0].slice(1)}${erInsightParts[1] ? `; sementara itu, ${erInsightParts[1]}` : ''}.`
         : `Insight: Keseimbangan tingkat interaksi di seluruh kanal mencerminkan penerimaan audiens yang stabil terhadap format konten berjalan.`;
 
     engagementRate = `${segments.join(', ')}.\n\n${erInsight}`;
   }
 
-  // 6. Sentimen Persentase & Analisis Isi Positif/Negatif
+  // -------------------------------------------------------------------------
+  // 6. SENTIMEN PERSENTASE & ANALISIS ISI POSITIF / NEGATIF (UPDATED)
+  // -------------------------------------------------------------------------
   let sentimenIsi = `Belum terdapat data sentimen komentar pada periode ${periodText}.\n\nInsight: Belum tersedia basis komentar untuk mengevaluasi persepsi audiens pada periode ini.`;
   if (sentimentSummary.totalComments > 0) {
     const posTopPosts = [...sentimenRows]
       .filter((s) => s.totalPos > 0)
       .sort((a, b) => b.totalPos - a.totalPos)
       .slice(0, 2)
-      .map((s) => `«${s.title}»`);
+      .map((s) => `«${cleanTitle(s.title)}»`);
     const negTopPosts = [...sentimenRows]
       .filter((s) => s.totalNeg > 0)
       .sort((a, b) => b.totalNeg - a.totalNeg)
       .slice(0, 2)
-      .map((s) => `«${s.title}»`);
+      .map((s) => `«${cleanTitle(s.title)}»`);
 
-    const negMonths = [...sentimentSummary.monthlyTrend]
-      .filter((m) => m.negPct >= 30)
-      .sort((a, b) => b.neg - a.neg)
-      .slice(0, 2)
-      .map((m) => `${m.label} sebesar ${fmtDec(m.negPct, 1)}%`);
+    // Channels inside active period with highest negative & positive rates
+    const activeChSent = sentimentSummary.byChannel.filter((c) => c.total >= 15);
+    const highestNegCh = [...activeChSent].sort((a, b) => b.negPct - a.negPct)[0];
+    const highestPosCh = [...activeChSent].sort((a, b) => b.posPct - a.posPct)[0];
+
+    // Spike months inside the active period (for quarterly / annual / all periods)
+    const scopedMonths = sentimentSummary.monthlyTrend.filter((m) =>
+      selectedMonth === 'all' ? true : matchesPeriodFilter(m.monthKey, selectedMonth)
+    );
+    const negSpikeMonths = [...scopedMonths]
+      .filter((m) => m.negPct >= 25)
+      .sort((a, b) => b.neg - a.neg);
+    const negMonthsText =
+      scopedMonths.length >= 2 && negSpikeMonths.length > 0
+        ? negSpikeMonths
+            .slice(0, 2)
+            .map((m) => `${m.label} (${fmtDec(m.negPct, 1)}%, ${fmtInt(m.neg)} komentar)`)
+            .join(' dan ')
+        : '';
+
+    // When multiple spike months exist (e.g. Jun & Agu), cite the top negative post from distinct spike months
+    const representativeNegPosts =
+      negSpikeMonths.length >= 2
+        ? negSpikeMonths
+            .slice(0, 2)
+            .map((m) => {
+              const topForM = [...sentimenRows]
+                .filter((s) => s.monthKey === m.monthKey && s.totalNeg > 0)
+                .sort((a, b) => b.totalNeg - a.totalNeg)[0];
+              return topForM ? `«${cleanTitle(topForM.title)}» (${m.label})` : null;
+            })
+            .filter((x): x is string => Boolean(x))
+        : negTopPosts;
 
     const dimNegTop = dimensiSummary.dimensionBreakdown
-      .filter(
-        (d) =>
-          d.neg > 0 &&
-          d.dimension !== 'Kritik & Skeptisisme Umum'
-      )
+      .filter((d) => d.neg > 0 && d.dimension !== 'Kritik & Skeptisisme Umum')
       .sort((a, b) => b.neg - a.neg)
       .slice(0, 2)
       .map((d) => d.dimension.toLowerCase());
 
     const dimPosTop = dimensiSummary.dimensionBreakdown
-      .filter(
-        (d) =>
-          d.pos > 0 &&
-          d.dimension !== 'Dukungan & Respons Positif Umum'
-      )
+      .filter((d) => d.pos > 0 && d.dimension !== 'Dukungan & Respons Positif Umum')
       .sort((a, b) => b.pos - a.pos)
       .slice(0, 2)
       .map((d) => d.dimension.toLowerCase());
 
     const posSubstance =
       posTopPosts.length > 0
-        ? `Sentimen positif terutama didorong oleh konten berdampak langsung seperti ${posTopPosts.join(' dan ')}${dimPosTop.length > 0 ? `, dengan fokus dukungan pada ${dimPosTop.join(' serta ')}` : ''}.`
-        : 'Sentimen positif berpusat pada apresiasi terhadap capaian riset terapan BRIN.';
+        ? `Sentimen positif terutama didorong oleh unggahan ${posTopPosts.join(' dan ')}${dimPosTop.length > 0 ? `, dengan fokus dukungan pada ${dimPosTop.join(' serta ')}` : ''}.`
+        : 'Sentimen positif berpusat pada apresiasi terhadap konten edukasi dan capaian riset BRIN.';
 
-    const negSubstance =
-      negTopPosts.length > 0
-        ? `Sementara itu, sentimen negatif terkonsentrasi pada ${negTopPosts.join(' dan ')}${negMonths.length > 0 ? `, dengan lonjakan bulanan tercatat pada ${negMonths.join(' dan ')}` : ''}${dimNegTop.length > 0 ? `${negMonths.length > 0 ? ' serta' : ', dengan'} substansi kritik yang dominan menyoroti ${dimNegTop.join(' dan ')}` : ''}.`
-        : 'Sementara itu, komentar negatif masih relatif terkendali dan tersebar pada kritik umum.';
+    let negSubstance = '';
+    if (sentimentSummary.negPct < 5) {
+      negSubstance =
+        negTopPosts.length > 0
+          ? `Sementara itu, komentar negatif berada pada level minimal (${fmtInt(sentimentSummary.totalNeg)} komentar) dan hanya muncul terbatas pada ${negTopPosts.join(' dan ')}.`
+          : `Sementara itu, komentar negatif berada pada level sangat rendah (${fmtInt(sentimentSummary.totalNeg)} komentar) tanpa isu spesifik yang menguat.`;
+    } else if (representativeNegPosts.length > 0) {
+      negSubstance = `Sebaliknya, sentimen negatif terpusat pada ${representativeNegPosts.join(' serta ')}${negMonthsText ? `, yang memicu lonjakan bulanan pada ${negMonthsText}` : ''}${dimNegTop.length > 0 ? `, dengan substansi sorotan utama pada ${dimNegTop.join(' dan ')}` : ''}.`;
+    } else {
+      negSubstance =
+        'Sementara itu, komentar negatif relatif tersebar pada skeptisisme umum tanpa konsentrasi di satu unggahan.';
+    }
 
-    const sentimenInsight = `Insight: Gabungan sentimen positif dan netral sebesar ${fmtDec(sentimentSummary.posPct + sentimentSummary.netPct, 1)}% menandakan legitimasi keilmuan BRIN tetap kuat di mata publik; lonjakan komentar negatif bersifat episodik pada isu seremonial atau tata kelola, bukan penolakan terhadap kapabilitas riset BRIN.`;
+    // Dynamic, regime-accurate Insight for Section 6
+    const nonNegPct = sentimentSummary.posPct + sentimentSummary.netPct;
+    const negWordsJoined = dimensiSummary.topNegativeThemes
+      .slice(0, 5)
+      .map((w) => w.word)
+      .join(' ');
+    const isScaleBudgetCritique =
+      /(keripik|kripik|genteng|sepatu|rudal|roket|triliun|umkm|industri|anggaran|bikin)/.test(
+        `${negTopPosts.join(' ').toLowerCase()} ${negWordsJoined}`
+      ) ||
+      negTopPosts.some((t) => /cerita periset|kepo|rehat|meteor/i.test(t));
+    const isCeremonialAiCrisis = negTopPosts.some((t) =>
+      /pancasila|permohonan maaf/i.test(t)
+    );
+
+    let sentimenInsight = '';
+    if (sentimentSummary.negPct >= 40) {
+      // High negative dominance (e.g. Jun 59.9%, Aug 52.8%, Q2 46.9%)
+      if (isCeremonialAiCrisis) {
+        sentimenInsight = isQuarter
+          ? `Insight: Tekanan negatif kuartalan sebesar ${fmtDec(sentimentSummary.negPct, 1)}% di ${periodText} mencerminkan krisis reputasi akibat kekeliruan visual pada unggahan hari besar yang meluas di ${highestNegCh ? `${highestNegCh.label} (${fmtDec(highestNegCh.negPct, 1)}%)` : 'berbagai kanal'}, menegaskan perlunya lapis verifikasi editorial sebelum konten seremonial dipublikasikan.`
+          : `Insight: Dominasi sentimen negatif hingga ${fmtDec(sentimentSummary.negPct, 1)}% pada ${periodText} mencerminkan krisis kepercayaan akibat kekeliruan ketelitian pada konten simbol kenegaraan yang merembet lintas kanal (${highestNegCh ? `terutama ${highestNegCh.label} sebesar ${fmtDec(highestNegCh.negPct, 1)}%` : 'lintas platform'}), sehingga pengawasan mutu editorial pra-tayang menjadi keharusan mutlak sebelum mengunggah konten seremonial.`;
+      } else if (isScaleBudgetCritique) {
+        const igCh = activeChSent.find((c) => c.label === 'Instagram');
+        const channelContrast =
+          igCh && highestNegCh && highestNegCh.label !== 'Instagram' && igCh.posPct >= 20
+            ? ` Ketimpangan tajam tampak antarkanal: sementara ${highestNegCh.label} mencatat ${fmtDec(highestNegCh.negPct, 1)}% negatif, Instagram masih mempertahankan ${fmtDec(igCh.posPct, 1)}% sentimen positif pada topik ketahanan bencana dan profil periset.`
+            : '';
+        sentimenInsight = `Insight: Lonjakan sentimen negatif ke ${fmtDec(sentimentSummary.negPct, 1)}% (${highestNegCh ? `paling tajam di ${highestNegCh.label} sebesar ${fmtDec(highestNegCh.negPct, 1)}%` : ''}) dipicu oleh kesenjangan ekspektasi publik—warganet mempertanyakan relevansi anggaran riset terhadap produk olahan/UMKM yang dianggap sederhana dan menuntut pembuktian hilirisasi teknologi berdaya saing tinggi.${channelContrast}`;
+      } else {
+        sentimenInsight = `Insight: Tingginya porsi komentar negatif (${fmtDec(sentimentSummary.negPct, 1)}%), terutama di ${highestNegCh?.label || 'kanal aktif'} (${fmtDec(highestNegCh?.negPct || 0, 1)}%), menandakan tekanan reputasi yang membutuhkan penyesuaian narasi dan respons klarifikasi langsung pada unggahan pemicu.`;
+      }
+    } else if (sentimentSummary.negPct >= 20) {
+      // Elevated negative (e.g. Q3 33.1%, All 31.9%)
+      const quietMonths = scopedMonths.filter((m) => m.negPct < 10);
+      if (negSpikeMonths.length > 0 && quietMonths.length > 0) {
+        const spikeInline = negSpikeMonths
+          .slice(0, 2)
+          .map((m) => `${m.label} sebesar ${fmtDec(m.negPct, 1)}%`)
+          .join(' dan ');
+        sentimenInsight = `Insight: Angka negatif agregat ${fmtDec(sentimentSummary.negPct, 1)}% sepanjang ${periodText} tidak berlangsung merata, melainkan ditarik oleh ${negSpikeMonths.length} bulan bertekanan tinggi (${spikeInline}) di tengah ${quietMonths.length} bulan lainnya yang kondusif (<10% negatif); pola episodik ini menunjukkan publik tetap menghargai kapasitas sains BRIN selama isu tata kelola, skala hilirisasi, dan ketelitian editorial terjaga.`;
+      } else {
+        sentimenInsight = `Insight: Tekanan negatif sebesar ${fmtDec(sentimentSummary.negPct, 1)}% (${highestNegCh ? `terpusat di ${highestNegCh.label} ${fmtDec(highestNegCh.negPct, 1)}%` : 'pada kanal utama'}) menuntut penguatan narasi dampak ekonomi-industri riset agar diskusi di kolom komentar tidak terjebak pada keraguan efektivitas kelembagaan.`;
+      }
+    } else if (sentimentSummary.negPct >= 8) {
+      // Moderate / topic-driven friction (e.g. Feb 9.9%, Mar 12.6%, Q1 10.5%)
+      sentimenInsight = pickVariant(seed, 51, [
+        `Insight: Meski sentimen non-negatif bertahan kuat di angka ${fmtDec(nonNegPct, 1)}%, munculnya friksi ${fmtDec(sentimentSummary.negPct, 1)}%${highestNegCh ? ` (tertinggi pada ${highestNegCh.label} ${fmtDec(highestNegCh.negPct, 1)}%)` : ''} berakar pada kecemasan dan skeptisisme warganet terhadap topik ${negTopPosts[0] || 'isu strategis'}, bukan penolakan terhadap institusi secara umum.`,
+        `Insight: Dengan komposisi positif-netral ${fmtDec(nonNegPct, 1)}%, sentimen negatif (${fmtDec(sentimentSummary.negPct, 1)}%) masih berada pada batas wajar diskusi publik seputar kesiapsiagaan risiko dan kemandirian teknologi yang justru membuka ruang edukasi berbasis data.`,
+      ]);
+    } else {
+      // Very healthy / positive dominant (e.g. Jan 3.8%, Apr 1.5%, Mei 3.7%, Jul 1.7%, Sep 7.0%, Okt 6.8%, Nov 0.7%, Q4 3.6%)
+      if (sentimentSummary.posPct >= 25) {
+        sentimenInsight = `Insight: Lonjakan sentimen positif hingga ${fmtDec(sentimentSummary.posPct, 1)}% disertai minimnya kritik (${fmtDec(sentimentSummary.negPct, 1)}%)—terutama di ${highestPosCh?.label || 'Instagram'} (${fmtDec(highestPosCh?.posPct || 0, 1)}% positif)—membuktikan bahwa publikasi solusi riset aplikatif yang menjawab persoalan nyata warga langsung memanen dukungan aktif tanpa resistensi berarti.`;
+      } else {
+        sentimenInsight = pickVariant(seed, 52, [
+          `Insight: Dominasi respon netral-informatif (${fmtDec(sentimentSummary.netPct, 1)}%) dan rendahnya sentimen negatif (${fmtDec(sentimentSummary.negPct, 1)}%) selama ${periodText} mencerminkan penerimaan publik yang stabil dan kondusif, sehingga peluang berikutnya terletak pada konversi pembaca netral menjadi pendukung aktif lewat cerita manfaat yang lebih membumi.`,
+          `Insight: Tekanan kritik sangat terkendali di bawah ${fmtDec(Math.ceil(sentimentSummary.negPct), 0)}% dengan sentimen positif ${fmtDec(sentimentSummary.posPct, 1)}% (${highestPosCh ? `terkuat di ${highestPosCh.label} ${fmtDec(highestPosCh.posPct, 1)}%` : ''}), menandakan kesesuaian antara topik edukatif-solutif yang ditayangkan dan ekspektasi audiens.`,
+        ]);
+      }
+    }
 
     sentimenIsi = `Dari ${fmtInt(sentimentSummary.totalComments)} komentar terklasifikasi pada ${periodText}, komposisi sentimen terdiri atas Positif ${fmtDec(sentimentSummary.posPct, 1)}% (${fmtInt(sentimentSummary.totalPos)}), Netral ${fmtDec(sentimentSummary.netPct, 1)}% (${fmtInt(sentimentSummary.totalNet)}), dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}% (${fmtInt(sentimentSummary.totalNeg)}). ${posSubstance} ${negSubstance}\n\n${sentimenInsight}`;
   }
 
-  // 7. Analisis Ringkas Monitor Eksternal (Holistik)
+  // -------------------------------------------------------------------------
+  // 7. ANALISIS RINGKAS MONITOR EKSTERNAL (HOLISTIK)
+  // -------------------------------------------------------------------------
   let monitorEksternal =
     'Data Monitor Eksternal belum tersinkronisasi untuk dirangkum bersama performa kanal resmi BRIN.\n\nInsight: Sinkronkan data Monitor Eksternal untuk membaca keterkaitan antara konten resmi BRIN dan pembicaraan media luar.';
   if (externalDigest.hasData) {
@@ -852,11 +1214,30 @@ const buildFormalNarratives = (ctx: {
     const dominantInternalCat = [...categoryStats].sort(
       (a, b) => b.avgRespon - a.avgRespon
     )[0];
-    const holisticInsight = dominantInternalCat
-      ? `Insight: Tingginya sorotan media luar pada klaster ${topTopicA?.topic || 'riset'} beririsan langsung dengan tingginya daya respon audiens kanal resmi pada kategori ${dominantInternalCat.name}, sehingga penguatan narasi riset berdampak nyata menjadi jembatan paling efektif untuk menjaga keselarasan reputasi internal dan eksternal.`
-      : `Insight: Kesamaan arah antara topik dominan di media eksternal dan tingginya sentimen non-negatif menunjukkan ruang publik masih terbuka terhadap narasi riset serta inovasi BRIN.`;
 
-    monitorEksternal = `Pada pantauan Monitor Eksternal (${externalDigest.periodLabel}), terhimpun ${fmtInt(externalDigest.totalRelevant)} eksposur relevan (${fmtInt(externalDigest.beritaCount)} berita dan ${fmtInt(externalDigest.medsosCount)} konten medsos; ${externalDigest.externalSourcePct}% bersumber dari pihak eksternal BRIN). Pembicaraan paling banyak mengerucut pada ${topicText}, dengan distribusi sentimen Positif ${fmtDec(externalDigest.sentimentPct.Positif, 1)}%, Netral ${fmtDec(externalDigest.sentimentPct.Netral, 1)}%, dan Negatif ${fmtDec(externalDigest.sentimentPct.Negatif, 1)}%. ${mediaText}${platText ? ` ${platText}` : ''}.\n\n${holisticInsight}`;
+    let holisticInsight = '';
+    if (!externalDigest.isPeriodAligned) {
+      holisticInsight = `Insight: Karena rekaman Monitor Eksternal yang tersedia saat ini merujuk pada jendela pantauan ${externalDigest.periodLabel} (${fmtDec(externalDigest.sentimentPct.Positif, 1)}% positif, ${fmtDec(externalDigest.sentimentPct.Negatif, 1)}% negatif), pembacaan holistik berfungsi sebagai pembanding reputasi terkini—menunjukkan ruang media luar relatif stabil pada klaster ${topTopicA?.topic || 'riset'}, sementara dinamika kritik di kolom komentar kanal resmi pada ${periodText} lebih dipengaruhi isu spesifik internal konten.`;
+    } else if (
+      sentimentSummary.totalComments > 0 &&
+      sentimentSummary.negPct >= 25 &&
+      externalDigest.sentimentPct.Negatif < 15
+    ) {
+      holisticInsight = `Insight: Terdapat asimetri persepsi yang jelas antara ruang eksternal dan internal: di media luar, eksposur BRIN tetap kondusif (hanya ${fmtDec(externalDigest.sentimentPct.Negatif, 1)}% negatif dengan dominasi ${topTopicA?.topic || 'riset'}), sedangkan kritik keras (${fmtDec(sentimentSummary.negPct, 1)}% negatif) terkonsentrasi di kolom komentar media sosial resmi—menandakan persoalan utama berada pada strategi pengemasan dan dialog audiens digital, bukan krisis di media massa.`;
+    } else if (dominantInternalCat) {
+      holisticInsight = pickVariant(seed, 61, [
+        `Insight: Dominasi pemberitaan eksternal pada klaster ${topTopicA?.topic || 'riset'} (${fmtDec(topTopicA?.pct || 0, 0)}%) berjalan seiring dengan tingginya daya respon audiens internal pada kategori ${dominantInternalCat.name}, sehingga sinkronisasi rilis media massa dan konten visual medsos menjadi pengungkit reputasi paling efektif.`,
+        `Insight: Kuatnya porsi sumber eksternal (${externalDigest.externalSourcePct}%) dengan sentimen non-negatif ${fmtDec(externalDigest.sentimentPct.Positif + externalDigest.sentimentPct.Netral, 1)}% mengonfirmasi legitimasi BRIN di mata media luar; mengaitkan narasi ${dominantInternalCat.name} dengan klaster ${topTopicA?.topic || 'inovasi'} akan memperluas gaung kedua kanal sekaligus.`,
+      ]);
+    } else {
+      holisticInsight = `Insight: Kesamaan arah antara topik dominan di media eksternal dan tingginya sentimen non-negatif menunjukkan ruang publik masih terbuka terhadap narasi riset serta inovasi BRIN.`;
+    }
+
+    const scopeNote = externalDigest.isPeriodAligned
+      ? `Pada pantauan Monitor Eksternal (${externalDigest.periodLabel})`
+      : `Sebagai pembanding eksternal terkini (pantauan ${externalDigest.periodLabel})`;
+
+    monitorEksternal = `${scopeNote}, terhimpun ${fmtInt(externalDigest.totalRelevant)} eksposur relevan (${fmtInt(externalDigest.beritaCount)} berita dan ${fmtInt(externalDigest.medsosCount)} konten medsos; ${externalDigest.externalSourcePct}% bersumber dari pihak eksternal BRIN). Pembicaraan paling banyak mengerucut pada ${topicText}, dengan distribusi sentimen Positif ${fmtDec(externalDigest.sentimentPct.Positif, 1)}%, Netral ${fmtDec(externalDigest.sentimentPct.Netral, 1)}%, dan Negatif ${fmtDec(externalDigest.sentimentPct.Negatif, 1)}%. ${mediaText}${platText ? ` ${platText}` : ''}.\n\n${holisticInsight}`;
   }
 
   return {

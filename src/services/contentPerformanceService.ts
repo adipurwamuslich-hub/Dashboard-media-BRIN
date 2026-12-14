@@ -162,12 +162,20 @@ const pad2 = (n: number): string => String(n).padStart(2, '0');
 export const parseIndonesianDate = (
   raw: string
 ): { iso: string; monthKey: string; monthLabel: string; display: string } => {
-  const s = (raw || '').trim();
+  let s = (raw || '').trim();
   if (!s) {
     return { iso: '', monthKey: '', monthLabel: 'Tidak diketahui', display: '-' };
   }
 
-  // Match D-Mon-YYYY or D Mon YYYY (e.g. 1-Jan-2026, 29-Okt-2026)
+  // Strip optional leading Indonesian day-of-week prefix e.g. "Sen, 03 Agu 2026" or "Kamis, 6 Agu 2026"
+  s = s
+    .replace(
+      /^(?:sen(?:in)?|sel(?:asa)?|rab(?:u)?|kam(?:is)?|jum(?:at)?|sab(?:tu)?|min(?:ggu)?)\s*,?\s+/i,
+      ''
+    )
+    .trim();
+
+  // Match D-Mon-YYYY or D Mon YYYY (e.g. 1-Jan-2026, 29-Okt-2026, 03 Agu 2026)
   const dmyText = s.match(/^(\d{1,2})[-/\s]+([A-Za-z]+)[-/\s]+(\d{2,4})$/);
   if (dmyText) {
     const day = Number(dmyText[1]);
@@ -471,14 +479,14 @@ const classifyCommentDimension = (
   const lower = comment.toLowerCase();
 
   if (
-    /\b(anggaran|dana|biaya|korupsi|pajak|gaji|tunjangan|dpr|polit|mulyono|jokowi|pemerintah|rezim|jabat|pejabat|birokrasi|pns|asn|p3k|pppk)\b/.test(
+    /\b(anggaran|dana|biaya|korupsi|pajak|gaji|tunjangan|dpr|polit|mulyono|jokowi|pemerintah|rezim|jabat|pejabat|birokrasi|pns|asn|p3k|pppk|triliun|triliunan|apbn|ngabisin|mubazir|tupoksi|tata\s*kelola|sistem\s*komunikasi)\b/.test(
       lower
     )
   ) {
     return 'Tata Kelola, Kebijakan & Anggaran';
   }
   if (
-    /\b(hilirisasi|implementasi|manfaat|realisasi|nyata|aplikasi|lapangan|warga|masyarakat|petani|nelayan|umkm|industri|banjir|bencana|solusi)\b/.test(
+    /\b(hilirisasi|implementasi|manfaat|realisasi|nyata|aplikasi|lapangan|warga|masyarakat|petani|nelayan|umkm|industri|industrialisasi|produksi\s+mas+al|komersialisasi|terjangkau|mahal|murah|pajangan|museum|diakses|keripik|kripik|genteng|sepatu|bawang|porang|pangan|banjir|bencana|solusi)\b/.test(
       lower
     )
   ) {
@@ -492,14 +500,14 @@ const classifyCommentDimension = (
     return 'Apresiasi & Kebanggaan Publik';
   }
   if (
-    /\b(info|informasi|penjelasan|daftar|pendaftaran|syarat|jadwal|magang|beasiswa|link|akses|kurang jelas|hoax|hoaks|bohong|fakta|sumber)\b/.test(
+    /\b(info|informasi|penjelasan|daftar|pendaftaran|syarat|jadwal|magang|beasiswa|link|akses|kurang jelas|hoax|hoaks|bohong|fakta|sumber|diksi|peringatan\s*dini|alarm|kominfo)\b/.test(
       lower
     )
   ) {
     return 'Kejelasan Informasi & Layanan';
   }
   if (
-    /\b(riset|peneliti|penelitian|inovasi|teknologi|sains|ilmu|satelit|nuklir|lab|laboratorium|alat|temuan|spesies)\b/.test(
+    /\b(riset|peneliti|penelitian|inovasi|teknologi|sains|ilmu|satelit|nuklir|reaktor|lab|laboratorium|alat|temuan|spesies|rudal|roket|drone|robot|panel\s*surya|kapal|patroli|iradiasi|kuno|jadul|ketinggalan|stagnan|out\s*of\s*the\s*box|discontinue|lambang\s*negara)\b/.test(
       lower
     )
   ) {
@@ -527,6 +535,9 @@ export const cleanDimensiCommentText = (raw: string): string | null => {
       ''
     )
     .trim();
+
+  // Strip leading list numbering like "1. ", "2) "
+  text = text.replace(/^\d{1,2}[.)]\s+/, '').trim();
 
   // Strip trailing platform markers like "(IG)", "[FB]", "- X", "/ Tik", or standalone trailing marker
   text = text
