@@ -321,11 +321,11 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
       return (
         <div className="space-y-2.5">
           {mainBody && (
-            <p className="text-[14.5px] sm:text-[15px] leading-[1.7] text-slate-800 whitespace-pre-line">
+            <p className="text-[14.5px] sm:text-[15px] leading-[1.7] print:text-[12px] print:leading-[1.75] print:text-justify text-slate-800 whitespace-pre-line">
               {mainBody}
             </p>
           )}
-          <div className="pt-2.5 border-t border-slate-100 text-[14px] leading-[1.65] text-slate-700">
+          <div className="pt-2.5 border-t border-slate-100 print:border-t-0 print:pt-1 text-[14px] print:text-[11.5px] leading-[1.65] print:leading-[1.7] print:text-justify text-slate-700">
             <span className="font-semibold text-[#064CFA] mr-1.5">Insight:</span>
             <span>{insightBody}</span>
           </div>
@@ -334,7 +334,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
     }
 
     return (
-      <p className="text-[14.5px] sm:text-[15px] leading-[1.7] text-slate-800 whitespace-pre-line">
+      <p className="text-[14.5px] sm:text-[15px] leading-[1.7] print:text-[12px] print:leading-[1.75] print:text-justify text-slate-800 whitespace-pre-line">
         {fullText}
       </p>
     );
@@ -358,11 +358,66 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
   }, [bundle.erBenchmarks]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 print:space-y-0">
+      {/* PRINT-ONLY DEDICATED 1-PAGE COVER */}
+      <div className="hidden print:flex print:flex-col print:justify-between print:min-h-[240mm] print:py-6 print:px-2 print-break-after">
+        <div className="flex items-center gap-5">
+          <img
+            src="/logo-brin.svg"
+            alt="Logo Resmi Badan Riset dan Inovasi Nasional (BRIN)"
+            className="h-20 w-auto object-contain shrink-0"
+            referrerPolicy="no-referrer"
+          />
+          <div className="border-l border-slate-300 pl-5 space-y-0.5">
+            <div className="font-display text-base font-bold tracking-wide uppercase text-slate-900">
+              Badan Riset dan Inovasi Nasional
+            </div>
+            <div className="text-sm font-medium text-slate-500">
+              Tim Produksi Media Sosial BRIN
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-7 max-w-[92%]">
+          <div className="text-sm font-bold uppercase tracking-[0.22em] text-[#064CFA]">
+            Ringkasan Eksekutif Kinerja Digital
+          </div>
+
+          <h1 className="font-display text-[36px] leading-[1.16] font-extrabold tracking-tight text-slate-900">
+            Laporan Performa Konten &amp; Monitor Eksternal BRIN
+          </h1>
+
+          <div className="w-24 h-1 bg-[#064CFA]" />
+
+          <div className="space-y-1 pt-1">
+            <div className="font-display text-xl font-bold text-slate-800">
+              Dasbor Media Sosial BRIN
+            </div>
+            <div className="text-sm font-medium text-slate-500">
+              Dikembangkan oleh Tim Produksi Media Sosial BRIN
+            </div>
+          </div>
+
+          <div className="pt-6 space-y-1.5">
+            <div className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
+              Periode Analisis
+            </div>
+            <div className="font-display text-[26px] leading-tight font-bold text-slate-900">
+              {bundle.periodLabel}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between text-xs text-slate-500 pt-5">
+          <span>Badan Riset dan Inovasi Nasional (BRIN)</span>
+          <span>Disusun oleh Tim Produksi Media Sosial BRIN</span>
+        </div>
+      </div>
+
       {/* Executive Report Document Container */}
-      <article className="bg-white border border-slate-200 rounded-xl overflow-hidden print:border-slate-300">
-        {/* Document Header */}
-        <header className="px-6 py-5 sm:px-8 sm:py-6 border-b border-slate-200 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+      <article className="bg-white border border-slate-200 rounded-xl overflow-hidden print:border-0 print:rounded-none print:overflow-visible">
+        {/* Document Header (Screen only; replaced by full Cover Page on print) */}
+        <header className="no-print px-6 py-5 sm:px-8 sm:py-6 border-b border-slate-200 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div className="space-y-1">
             <div className="text-xs font-semibold uppercase tracking-wider text-[#064CFA]">
               Ringkasan Eksekutif Kinerja Digital
@@ -371,7 +426,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
               Laporan Performa Konten &amp; Monitor Eksternal BRIN
             </h2>
             <p className="text-xs text-slate-500">
-              Periode Observasi:{' '}
+              Periode Analisis:{' '}
               <span className="font-semibold text-slate-700">
                 {bundle.periodLabel}
               </span>
@@ -457,22 +512,22 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
         </header>
 
         {/* 7 Formal Narrative + Restrained Visual Sections */}
-        <div className="divide-y divide-slate-200">
+        <div className="divide-y divide-slate-200 print:divide-y-0 print:space-y-6">
           {/* 1. TREN PROPORSI POSTINGAN */}
-          <section className="px-6 py-6 sm:px-8 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
             {renderSectionHeader(SECTION_DEFS[0])}
             {renderNarrativeBlock(SECTION_DEFS[0])}
 
             {bundle.channelShare.totalPosts > 0 && (
               <div className="pt-2 space-y-3">
                 {/* 4-Channel Total Proportions */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3 text-xs">
                   {bundle.channelShare.items.map((ch) => {
                     const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
                     return (
                       <div
                         key={ch.key}
-                        className="border border-slate-200 rounded-md px-3 py-2 flex items-baseline justify-between gap-2"
+                        className="border border-slate-200 rounded-md px-3 py-2 print:border-0 print:px-0 print:py-1 flex items-baseline justify-between gap-2"
                       >
                         <span className="flex items-center gap-1.5 font-medium text-slate-700 truncate">
                           <span
@@ -550,13 +605,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 2. TREN PERTUMBUHAN FOLLOWERS (ANGKA AKTUAL) */}
-          <section className="px-6 py-6 sm:px-8 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
             {renderSectionHeader(SECTION_DEFS[1])}
             {renderNarrativeBlock(SECTION_DEFS[1])}
 
             {bundle.followerGrowth.some((f) => f.endVal !== null) && (
               <div className="overflow-x-auto pt-1">
-                <table className="w-full text-xs border-t border-b border-slate-200">
+                <table className="w-full text-xs border-t border-b border-slate-200 print:border-t-0">
                   <thead>
                     <tr className="text-left text-slate-500 border-b border-slate-200">
                       <th className="py-2 pr-3 font-medium">Kanal Resmi</th>
@@ -666,13 +721,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 3. FREKUENSI PRODUKSI VS RESPON AUDIENS PER KATEGORI */}
-          <section className="px-6 py-6 sm:px-8 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
             {renderSectionHeader(SECTION_DEFS[2])}
             {renderNarrativeBlock(SECTION_DEFS[2])}
 
             {bundle.categoryStats.length > 0 && (
               <div className="overflow-x-auto pt-1">
-                <table className="w-full text-xs border-t border-b border-slate-200">
+                <table className="w-full text-xs border-t border-b border-slate-200 print:border-t-0">
                   <thead>
                     <tr className="text-left text-slate-500 border-b border-slate-200">
                       <th className="py-2 pr-3 font-medium">Kategori Konten</th>
@@ -731,12 +786,12 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 4. TOP 3 KONTEN PEMICU RESPON AUDIENS */}
-          <section className="px-6 py-6 sm:px-8 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
             {renderSectionHeader(SECTION_DEFS[3])}
             {renderNarrativeBlock(SECTION_DEFS[3])}
 
             {bundle.top3Posts.length > 0 && (
-              <div className="border-t border-b border-slate-200 divide-y divide-slate-100">
+              <div className="border-t border-b border-slate-200 print:border-t-0 print:border-b-0 divide-y divide-slate-100">
                 {bundle.top3Posts.map((post) => (
                   <div
                     key={post.id}
@@ -781,7 +836,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 5. ENGAGEMENT RATE RATA-RATA PER KANAL */}
-          <section className="px-6 py-6 sm:px-8 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
             {renderSectionHeader(SECTION_DEFS[4])}
             {renderNarrativeBlock(SECTION_DEFS[4])}
 
@@ -866,7 +921,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 6. SENTIMEN PERSENTASE & ANALISIS ISI POSITIF / NEGATIF */}
-          <section className="px-6 py-6 sm:px-8 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
             {renderSectionHeader(SECTION_DEFS[5])}
             {renderNarrativeBlock(SECTION_DEFS[5])}
 
@@ -907,13 +962,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                 {/* Positive vs Negative Narrative Substance Pointers (No Comment Counts) */}
                 {(bundle.positiveSubstancePointers.length > 0 ||
                   bundle.negativeSubstancePointers.length > 0) && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                    <div className="border border-slate-200 rounded-md p-3.5 space-y-2">
+                  <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-6 text-xs">
+                    <div className="border border-slate-200 rounded-md p-3.5 print:border-0 print:p-0 space-y-2">
                       <div className="font-semibold text-emerald-800">
                         Substansi Apresiasi Audiens (Positif)
                       </div>
                       {bundle.positiveSubstancePointers.length > 0 ? (
-                        <ul className="space-y-1.5 text-slate-700 leading-relaxed list-disc pl-4">
+                        <ul className="space-y-1.5 text-slate-700 leading-relaxed list-disc pl-4 print:text-justify">
                           {bundle.positiveSubstancePointers.map((ptr, idx) => (
                             <li key={idx}>{ptr}</li>
                           ))}
@@ -925,12 +980,12 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                       )}
                     </div>
 
-                    <div className="border border-slate-200 rounded-md p-3.5 space-y-2">
+                    <div className="border border-slate-200 rounded-md p-3.5 print:border-0 print:p-0 space-y-2">
                       <div className="font-semibold text-red-800">
                         Substansi Kritik &amp; Sorotan (Negatif)
                       </div>
                       {bundle.negativeSubstancePointers.length > 0 ? (
-                        <ul className="space-y-1.5 text-slate-700 leading-relaxed list-disc pl-4">
+                        <ul className="space-y-1.5 text-slate-700 leading-relaxed list-disc pl-4 print:text-justify">
                           {bundle.negativeSubstancePointers.map((ptr, idx) => (
                             <li key={idx}>{ptr}</li>
                           ))}
@@ -948,13 +1003,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 7. ANALISIS RINGKAS MONITOR EKSTERNAL (HOLISTIK) */}
-          <section className="px-6 py-6 sm:px-8 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
             {renderSectionHeader(SECTION_DEFS[6])}
             {renderNarrativeBlock(SECTION_DEFS[6])}
 
             {bundle.externalDigest.hasData && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1 text-xs">
-                <div className="border border-slate-200 rounded-md p-3 space-y-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 print:gap-4 pt-1 text-xs">
+                <div className="border border-slate-200 rounded-md p-3 print:border-0 print:p-0 space-y-1">
                   <div className="text-slate-500">Volume Pantauan</div>
                   <div className="font-mono-tabular text-base font-bold text-slate-900">
                     {fmtInt(bundle.externalDigest.totalRelevant)} item
@@ -965,7 +1020,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                   </div>
                 </div>
 
-                <div className="border border-slate-200 rounded-md p-3 space-y-1">
+                <div className="border border-slate-200 rounded-md p-3 print:border-0 print:p-0 space-y-1">
                   <div className="text-slate-500">Topik Terbanyak</div>
                   {bundle.externalDigest.topTopics.slice(0, 2).map((t) => (
                     <div
@@ -980,7 +1035,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                   ))}
                 </div>
 
-                <div className="border border-slate-200 rounded-md p-3 space-y-1">
+                <div className="border border-slate-200 rounded-md p-3 print:border-0 print:p-0 space-y-1">
                   <div className="text-slate-500">Sentimen Eksternal</div>
                   <div className="font-mono-tabular font-semibold text-emerald-700">
                     Positif {fmtDec(bundle.externalDigest.sentimentPct.Positif, 1)}%
@@ -991,7 +1046,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                   </div>
                 </div>
 
-                <div className="border border-slate-200 rounded-md p-3 space-y-1">
+                <div className="border border-slate-200 rounded-md p-3 print:border-0 print:p-0 space-y-1">
                   <div className="text-slate-500">Media &amp; Kanal Teraktif</div>
                   {bundle.externalDigest.topMedia.slice(0, 2).map((m) => (
                     <div

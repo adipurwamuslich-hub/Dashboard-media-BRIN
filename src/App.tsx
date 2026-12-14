@@ -1624,7 +1624,11 @@ export default function App() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar Header: Menu Kiri — Logo & Judul Dashboard (Bold) + Pengembang — Menu Kanan */}
-        <header className="min-h-[74px] py-2.5 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0">
+        <header
+          className={`${
+            menuMode === 'performa' && performaSub === 'laporan' ? 'no-print ' : ''
+          }min-h-[74px] py-2.5 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 shrink-0`}
+        >
           {/* LEFT MENU: Performa Konten */}
           <button
             type="button"

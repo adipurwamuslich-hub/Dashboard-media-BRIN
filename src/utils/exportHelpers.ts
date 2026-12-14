@@ -357,7 +357,7 @@ export const formatPerformaLaporanCopyText = (params: {
 }): string => {
   const lines: string[] = [
     `LAPORAN PERFORMA KONTEN & MONITOR EKSTERNAL BRIN`,
-    `Periode: ${params.periodLabel}`,
+    `Periode Analisis: ${params.periodLabel}`,
     '',
   ];
 
