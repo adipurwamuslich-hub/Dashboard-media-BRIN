@@ -315,7 +315,7 @@ export const formatDailyAnalysisCopyText = (params: {
   if (params.recommendations && params.recommendations.length > 0) {
     lines.push('', 'Rekomendasi:');
     for (const rec of params.recommendations) {
-      lines.push(`- ${rec}`);
+      lines.push(rec);
     }
   }
 

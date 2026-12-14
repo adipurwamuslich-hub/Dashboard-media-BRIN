@@ -839,7 +839,7 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                     </span>
                     {isEditingNarrative && (
                       <span className="text-[11px] text-slate-500">
-                        Tulis satu poin rekomendasi per baris
+                        Tulis satu paragraf rekomendasi per baris
                       </span>
                     )}
                   </div>
@@ -852,17 +852,11 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                       className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
                     />
                   ) : (
-                    <ul className="space-y-1.5 text-xs text-slate-700 leading-relaxed">
+                    <div className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
                       {activeBrief.recommendations.map((rec, idx) => (
-                        <li key={idx} className="flex items-start gap-2">
-                          <span
-                            aria-hidden="true"
-                            className="w-1.5 h-1.5 rounded-full bg-[#B91C1C] shrink-0 mt-1.5"
-                          />
-                          <span>{rec}</span>
-                        </li>
+                        <p key={idx}>{rec}</p>
                       ))}
-                    </ul>
+                    </div>
                   )}
                 </div>
               </div>

@@ -822,58 +822,69 @@ export const detectBrinRelevance = (
 };
 
 const PROFESSOR_INAUGURATION_REGEX =
-  /\b(pengukuhan\s+(?:guru\s+besar|profesor|periset)|profesor\s+riset|guru\s+besar|orasi\s+ilmiah)\b/i;
+  /\b(pengukuhan\s+(?:guru\s+besar|profesor|periset)|profesor\s+riset|guru\s+besar|orasi\s+ilmiah|profil\s+periset|sepak\s+terjang\s+periset)\b/i;
 
 const SPECIES_DISCOVERY_REGEX =
-  /\b(spesies(?:\s+[a-zA-Z0-9-]+){0,4}\s+baru|spesies\s+baru|temu(?:an|kan)\s+spesies|menemukan\s+spesies|penemuan\s+spesies|new\s+species|takson\s+baru|fauna\s+baru|flora\s+baru|(?:kepiting|katak|kodok|ikan|burung|anggrek|tumbuhan|serangga|kupu|kumbang|kadal|ular|cicak|tokek|laba|siput|keong|udang|karang|jamur|lumut|bakteri|mikroba)\s+(?:jenis|spesies)\s+baru)\b/i;
-
-const COLLAB_PROGRAM_PUBLIC_REGEX =
-  /\b(kolaborasi|kerja\s*sama|kerjasama|kemitraan|sinergi|mou|moa|nota\s+kesepakatan|konsorsium|gandeng\s+brin|bersama\s+brin|pendanaan|dana\s+riset|skema\s+pendanaan|hibah|beasiswa|manajemen\s+talenta|program\s+riset|skema\s+riset|skema\s+dbr|degree\s+by\s+research|\bdbr\b|research\s+assistant|jalur\s+s2|kuliah\s+s2|program\s+(?:kuliah|s2|pendidikan)|riim|insentif|fasilitasi\s+riset|umkm|magang|\bpkl\b|cpns|casn|pppk|rekrutmen|informasi\s+publik|layanan\s+publik|keterbukaan\s+informasi|ppid|bakohumas|siaran\s+pers|edukasi\s+publik|sosialisasi|diseminasi|seminar|webinar|fgd|konferensi|simposium|lokakarya|workshop|pameran|pamerkan|dipamerkan|\biise\b|\biporice\b|brida\s+award|nurtanio\s+award|ina-?ri|inari|expo|ajak\s+masyarakat|kuliah\s+umum|kunjungan|audiensi|dialog\s+publik|forum|bimbingan\s+teknis|bimtek|pelatihan|universitas|kampus|perguruan\s+tinggi|pemda|pemkab|pemkot|pemprov|bappeda|bapenda|bapperida|dialog\s+inovasi|goes\s+to\s+industry)\b/i;
+  /\b(\d+\s+)?(spesies(?:\s+[a-zA-Z0-9-]+){0,4}\s+baru|spesies\s+baru|temu(?:an|kan)\s+spesies|menemukan\s+spesies|penemuan\s+spesies|new\s+species|takson\s+baru|fauna\s+baru|flora\s+baru|(?:kepiting|katak|kodok|ikan|burung|anggrek|tumbuhan|serangga|kupu|kumbang|kadal|ular|cicak|tokek|laba|siput|keong|udang|karang|jamur|lumut|bakteri|mikroba)\s+(?:jenis|spesies)\s+baru)\b/i;
 
 const TECH_INNOVATION_REGEX =
-  /\b(paten|invensi|purwarupa|prototipe|alat\s+deteksi|perangkat\s+inovatif|teknologi\s+tepat\s+guna|produk\s+inovasi|inovasi\s+teknologi|inovasi\s+material|inovasi\s+teknik|teknik\s+fluidisasi|spark\s+plasma\s+sintering|synthetic\s+pheromone|model\s+(?:3d|tumor|miniatur)|asisten\s+guru|studio\s+guru|mesin\s+sangrai|kukis\s+cokuker|platform\s+asisten|varietas\s+unggul|hak\s+kekayaan\s+intelektual|hki|kembangkan\s+(?:inovasi|alat|teknologi|aplikasi|sistem|kapal|implan|vaksin|varietas|model|mesin|platform|material|kukis|karbon\s+aktif|pelapis|feromon)|ciptakan\s+(?:inovasi|alat|teknologi|sistem|material)|inovasi\s+baru|teknologi\s+baru)\b/i;
+  /\b(paten|invensi|purwarupa|prototipe|alat\s+deteksi|perangkat\s+inovatif|teknologi\s+tepat\s+guna|produk\s+inovasi|inovasi\s+teknologi|inovasi\s+material|inovasi\s+teknik|teknik\s+fluidisasi|spark\s+plasma\s+sintering|synthetic\s+pheromone|model\s+(?:3d|tumor|miniatur)|asisten\s+guru|studio\s+guru|mesin\s+sangrai|kukis\s+cokuker|platform\s+asisten|varietas\s+unggul|hak\s+kekayaan\s+intelektual|hki|kembangkan\s+(?:inovasi|alat|teknologi|aplikasi|sistem|kapal|implan|vaksin|varietas|model|mesin|platform|material|kukis|karbon\s+aktif|pelapis|feromon|baterai)|ciptakan\s+(?:inovasi|alat|teknologi|sistem|material)|inovasi\s+baru|teknologi\s+baru)\b/i;
 
 const INSTITUTION_LEADERSHIP_REGEX =
-  /\b(kepala\s+brin|pimpinan\s+brin|dewan\s+pengarah|ketua\s+dewan\s+pengarah|deputi\s+brin|sekretaris\s+utama|pejabat\s+brin|laksana\s+tri\s+handoko|arif\s+satria|megawati|citra\s+(?:brin|lembaga)|reputasi\s+brin|kredibilitas\s+brin|tata\s+kelola\s+brin|restrukturisasi|peleburan|birokrasi|integritas|kode\s+etik|pelanggaran\s+etik|sivitas\s+brin|civitas\s+brin|asn\s+brin|pegawai\s+brin|oknum\s+brin|oknum\s+peneliti|oknum\s+pegawai|anggaran\s+brin|dana\s+apbn|audit\s+bpk|kpk|dpr|komisi\s+vii|komisi\s+x|bea\s+masuk|pajak\s+impor|tukin|kritik|mengkritik|tuding|tudingan|tuduh|tuduhan|kecam|mengecam|skandal|korupsi|penyalahgunaan|penyelewengan|copot|pecat|mundur|evaluasi\s+brin|kebijakan\s+brin|polemik|capaian\s+lembaga|prestasi\s+(?:lembaga|brin)|peringkat\s+brin|brin\s+(?:raih|terima|dapat)\s+(?:penghargaan|apresiasi)|penghargaan\s+(?:kepada|untuk)\s+brin|apresiasi\s+(?:kepada|untuk)\s+brin|pengakuan\s+(?:kepada|untuk)\s+brin)\b/i;
+  /\b(kepala\s+brin|pimpinan\s+brin|dewan\s+pengarah|ketua\s+dewan\s+pengarah|deputi\s+brin|sekretaris\s+utama|pejabat\s+brin|laksana\s+tri\s+handoko|arie?f\s+satria|megawati|citra\s+(?:brin|lembaga)|reputasi\s+brin|kredibilitas\s+brin|tata\s+kelola\s+brin|restrukturisasi|peleburan|birokrasi|integritas|kode\s+etik|pelanggaran\s+etik|sivitas\s+brin|civitas\s+brin|asn\s+brin|pegawai\s+brin|oknum\s+brin|oknum\s+peneliti|oknum\s+pegawai|anggaran\s+brin|dana\s+apbn|audit\s+bpk|kpk|dpr|komisi\s+vii|komisi\s+x|bea\s+masuk|pajak\s+impor|tukin|kritik|mengkritik|tuding|tudingan|tuduh|tuduhan|kecam|mengecam|skandal|korupsi|penyalahgunaan|penyelewengan|copot|pecat|mundur|evaluasi\s+brin|kebijakan\s+brin|polemik|capaian\s+lembaga|prestasi\s+(?:lembaga|brin)|peringkat\s+brin|brin\s+(?:raih|terima|dapat)\s+(?:penghargaan|apresiasi)|penghargaan\s+(?:kepada|untuk)\s+brin|apresiasi\s+(?:kepada|untuk)\s+brin|pengakuan\s+(?:kepada|untuk)\s+brin)\b/i;
 
 const STATE_ENDORSEMENT_REGEX =
   /\b(?:presiden|prabowo|wapres|wantimpres|menteri|wakil\s+menteri|mendikdasmen)\b.*\b(?:brin|periset\s+brin|peneliti\s+brin)\b|\bbrin\b.*\b(?:presiden|prabowo|hormat|apresiasi\s+tinggi)\b/i;
 
+const KOLABORASI_RISET_REGEX =
+  /\b(kolaborasi|kerja\s*sama|kerjasama|kemitraan|sinergi|\bmou\b|\bmoa\b|\bpks\b|perjanjian\s+kerja\s+sama|nota\s+kesepakatan|konsorsium|lisensi\s+teknologi|gandeng\s+brin|brin\s+gandeng|bersama\s+brin|tangkas\s+dan\s+brin|brin\s+(?:dan|[-–—])\s+(?:koneksi|gppi|unair|pal|pt\s+pal|unpatti|ub|nus|wtjj|ugm|ui|itb|ipb|undip|australia|nasc|oceanx)|brin-australia|pendanaan|dana\s+riset|skema\s+pendanaan|hibah|\briim\b|lelang\s+hijau|\bbrida\b|brida\s+award|bapperida|bappeda|nasc)\b/i;
+
+const PROGRAM_RISET_REGEX =
+  /\b(fasilitasi\s+riset|\bumkm\b|bakti\s+teknologi|arsinum|beasiswa|degree\s+by\s+research|\bdbr\b|manajemen\s+talenta|jalur\s+s2|kuliah\s+s2|research\s+assistant|open\s+call|call\s+for|penerimaan\s+proposal|skema\s+riset|program\s+riset|program\s+penelitian|insentif\s+riset|mahasiswa|dosen|sosialisasi.*industri|goes\s+to\s+industry|dialog\s+inovasi|fgd.*industri|pertemukan\s+periset.*investor|tawarkan.*investor|ditawarkan\s+ke\s+investor|katalog\s+inovasi)\b/i;
+
+const INFORMASI_PUBLIK_REGEX =
+  /\b(magang|\bpkl\b|\bcpns\b|\bcasn\b|\bpppk\b|rekrutmen|lowongan|informasi\s+publik|layanan\s+publik|keterbukaan\s+informasi|\bppid\b|bakohumas|layanan\s+laboratorium|kunjungi\s+brin|siap\s+kunjungi\s+brin|kunjungan|siaran\s+pers|pameran|pamerkan|dipamerkan|\biise\b|indonesia\s+innovation\s+summit|ina-?ri|inari|\bexpo\b|ajak\s+masyarakat|tiket\s+gratis|gratis!|masyarakat\s+langsung|e-voting\s+pilkades)\b/i;
+
 export const classifyTopic = (title: string): string => {
-  // 1. Pengukuhan guru besar / profesor riset masuk ke Berita Riset Umum kecuali menyangkut isu pimpinan/kritik
+  // 1. Citra Lembaga dan Kepemimpinan (kepala BRIN, pujian/penghargaan kepada BRIN, capaian lembaga, tata kelola)
   if (
-    PROFESSOR_INAUGURATION_REGEX.test(title) &&
-    !/\b(kepala\s+brin|kritik|tuding|polemik|skandal|korupsi)\b/i.test(title)
+    !PROFESSOR_INAUGURATION_REGEX.test(title) &&
+    (INSTITUTION_LEADERSHIP_REGEX.test(title) || STATE_ENDORSEMENT_REGEX.test(title))
   ) {
-    return 'Berita Riset Umum';
-  }
-
-  // 2. Penemuan spesies baru selalu masuk Inovasi dan Penemuan Spesies Baru
-  if (SPECIES_DISCOVERY_REGEX.test(title)) {
-    return 'Inovasi dan Penemuan Spesies Baru';
-  }
-
-  // 3. Citra Lembaga dan Kepemimpinan (kepala BRIN, pujian/penghargaan ke BRIN, capaian lembaga, tata kelola)
-  if (INSTITUTION_LEADERSHIP_REGEX.test(title) || STATE_ENDORSEMENT_REGEX.test(title)) {
     return 'Citra Lembaga dan Kepemimpinan';
   }
 
-  // 4. Kolaborasi Riset, Program, Pendanaan, dan Informasi Publik (kerja sama, MoU, program publik/IISE/BRIDA, pendanaan, beasiswa, layanan publik)
-  if (COLLAB_PROGRAM_PUBLIC_REGEX.test(title)) {
-    return 'Kolaborasi Riset, Program, Pendanaan, dan Informasi Publik';
+  // 2. Penemuan spesies baru selalu masuk Inovasi dan Penemuan (kecuali murni berita pendanaan Lelang Hijau tanpa fokus spesies baru)
+  if (SPECIES_DISCOVERY_REGEX.test(title) && !/\bbuka\s+pendanaan\b/i.test(title)) {
+    return 'Inovasi dan Penemuan';
   }
 
-  // 5. Inovasi teknologi baru karya BRIN (prototipe, paten, invensi, pengembangan alat/material/produk baru)
+  // 3. Kolaborasi Riset (MoU/PKS, kerja sama mitra/industri, pendanaan riset, kegiatan bersama BRIDA)
+  if (KOLABORASI_RISET_REGEX.test(title)) {
+    return 'Kolaborasi Riset';
+  }
+
+  // 4. Program Riset (fasilitasi UMKM/industri, beasiswa, open call, skema mahasiswa/dosen/peneliti, sosialisasi industri bukan MoU)
+  if (PROGRAM_RISET_REGEX.test(title)) {
+    return 'Program Riset';
+  }
+
+  // 5. Informasi Publik (magang/CPNS, layanan publik, pameran/expo BRIN, program/kebijakan untuk masyarakat langsung)
+  if (INFORMASI_PUBLIK_REGEX.test(title)) {
+    return 'Informasi Publik';
+  }
+
+  // 6. Inovasi dan Penemuan (inovasi teknologi baru / prototipe / paten / produk invensi baru karya BRIN)
   if (TECH_INNOVATION_REGEX.test(title)) {
-    return 'Inovasi dan Penemuan Spesies Baru';
+    return 'Inovasi dan Penemuan';
   }
 
-  // 6. Default: Berita Riset Umum (hasil riset, teknologi BRIN secara umum, edukasi & proses riset)
-  return 'Berita Riset Umum';
+  // 7. Default: Edukasi Publik (riset terkini, sosialisasi hasil riset, teknologi BRIN, profil & sepak terjang periset)
+  return 'Edukasi Publik';
 };
 
 const POSITIVE_CUES =
-  /\b(perkuat|terima|buka peluang|kolaborasi|potensi(?!\s+(?:bahaya|berbahaya|gas\s+berbahaya|gas\s+beracun|bencana|gempa|tsunami|racun|konflik|krisis|dampak\s+buruk|kerusakan))|inovatif|penghargaan|kerja sama|kerjasama|meningkat|prestasi|luncurkan|dukung|apresiasi|hormat|targetkan|efektif|sukses|unggulan|solusi|kembangkan|raih|meraih|dana\s+riset|spesies(?:\s+[a-zA-Z0-9-]+){0,2}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies)\b/i;
+  /\b(perkuat|terima|buka peluang|kolaborasi|potensi(?!\s+(?:bahaya|berbahaya|gas(?:\s+(?:berbahaya|beracun|alam))?|semburan|sumur|bencana|gempa|tsunami|racun|konflik|krisis|dampak\s+buruk|kerusakan))|inovatif|penghargaan|kerja sama|kerjasama|meningkat(?!.*(?:kerugian|bencana|korban|kasus|risiko|pengangguran|kemiskinan|pencemaran|polusi|emisi|sampah|penyakit|vape))|prestasi|luncurkan|dukung|apresiasi|hormat|targetkan|efektif|sukses|unggulan|solusi|kembangkan|raih|meraih|dana\s+riset|spesies(?:\s+[a-zA-Z0-9-]+){0,2}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies)\b/i;
 const ATTENTION_CUES =
   /\b(tagihan|pajak|bea masuk|keluhkan|kritik|mengkritik|evaluasi|belum adanya|masalah|kendala|terkendala|kontroversi|dugaan|gagal|menurun|protes|polemik|penurunan|tuding|tudingan|tuduh|tuduhan|kecam|korupsi|penyalahgunaan|penyelewengan|copot|pecat|mundur|skandal|sara|rasis|intoleran|diskriminasi)\b/i;
 const ACADEMIC_DISCUSSION_CUES =
@@ -883,19 +894,52 @@ const DIRECT_CRISIS_OR_ACCUSATION_CUES =
 const TRIUMPH_OVERRIDE_CUES =
   /\b(\d+\s+kali\s+gagal|pernah\s+gagal|sempat\s+gagal|tak\s+patah\s+semangat)\b.*\b(raih|meraih|menang|lolos|berhasil|sukses|juara|dana\s+riset|penghargaan|prestasi)\b|\bakhirnya\s+(?:raih|meraih|menang|lolos|berhasil|sukses)\b/i;
 const SOLUTION_OVERRIDE_CUES =
-  /\b(jadi\s+solusi|sebagai\s+solusi|solusi\s+(?:untuk|bagi|mengatasi|atasi)|atasi\s+ketimpangan|mengatasi\s+(?:masalah|kendala))\b/i;
+  /\b(jadi\s+solusi|sebagai\s+solusi|solusi\s+(?:untuk|bagi|mengatasi|atasi)|atasi\s+ketimpangan|mengatasi\s+(?:masalah|kendala)|mengurangi\s+risiko)\b/i;
 const SCIENTIFIC_HYPOTHESIS_CUES =
   /\bdugaan\s+(?:gas|fenomena|asal|penyebab|sumber|mineral|fosil|spesies|termogenik|biogenik|geologi|tektonik|vulkanik|metana|hidrokarbon|mikroba|bakteri|anomali|radiasi)\b/i;
 const SCANDAL_OR_CRIMINAL_CUES =
   /\b(korupsi|suap|gratifikasi|penyalahgunaan|penyelewengan|skandal|pelanggaran|etik|kriminal|pidana|pencurian|penipuan|pemalsuan|plagiarisme|intoleran|radikalisme|sara|oknum|tersangka|ditangkap|polisi|kpk)\b/i;
 
+// Sentimen harus berfokus pada bobot citra BRIN; apresiasi/penghargaan kepada pihak lain (mis. BRIDA daerah/mitra) diklasifikasikan Netral
+const NON_BRIN_RECIPIENT_AWARD_REGEX =
+  /\b(brida\s+award|nurtanio\s+award|(?:pemkot|pemkab|pemprov|pemerintah\s+(?:kabupaten|kota|provinsi)|kota|kabupaten|provinsi|bupati|walikota|wali\s+kota|daerah|brida)\b.*\b(?:raih|terima|dapat|boyong|sabet)\b.*\b(?:penghargaan|award|apresiasi|prestasi)|(?:raih|terima)\s+penghargaan\s+(?:dari\s+)?brin|(?:brin|arif\s+satria|kepala\s+brin)\b.*\b(?:beri|anugerahkan|serahkan|menyerahkan)\s+penghargaan|penghargaan\s+(?:dari\s+brin|brin)\b)/i;
+const NON_BRIN_LEAD_SUBJECT_REGEX =
+  /^(?:pemkot|pemkab|pemprov|pemerintah\s+(?:kabupaten|kota|provinsi)|kota|kabupaten|provinsi|brida\s+[a-z]+|bupati|wali\s*kota|pmi|bps|dahana|unand|koopsudnas|bapenda|bpdp|prodi|universitas)\b/i;
+const BRIN_DIRECT_POSITIVE_ACTION_REGEX =
+  /\b(teken\s+kerja\s+sama|tandatangani\s+(?:perjanjian|mou|nota)|kolaborasi\s+(?:brin|penelitian)|brin\s+(?:kembangkan|temukan|ciptakan|luncurkan|raih|terima)|raih\s+dana\s+riset|penghargaan\s+(?:kepada|untuk)\s+brin|presiden|prabowo)\b/i;
+const NEGATIVE_NATURAL_OR_SOCIAL_METRIC_REGEX =
+  /\b(kerugian\s+ekonomi|akibat\s+bencana|risiko\s+banjir|kasus\s+dbd|pengangguran|kemiskinan|pengguna\s+vape)\b/i;
+
 export const classifyLightweightTone = (title: string): LightweightTone => {
   let toneText = title;
+
+  // Penghargaan/apresiasi untuk pihak lain (mis. Pemda penerima BRIDA Award atau periset penerima Nurtanio Award) -> Netral bagi citra BRIN
+  if (
+    NON_BRIN_RECIPIENT_AWARD_REGEX.test(toneText) &&
+    !/\b(brin\s+(?:raih|terima)\s+(?:penghargaan|apresiasi)|penghargaan\s+(?:kepada|untuk)\s+brin)\b/i.test(
+      toneText
+    )
+  ) {
+    return 'Netral';
+  }
+
+  // Berita yang subyek utamanya pihak ketiga tanpa kerja sama/capaian langsung ke BRIN -> Netral
+  if (
+    NON_BRIN_LEAD_SUBJECT_REGEX.test(toneText.trim()) &&
+    !BRIN_DIRECT_POSITIVE_ACTION_REGEX.test(toneText) &&
+    !DIRECT_CRISIS_OR_ACCUSATION_CUES.test(toneText)
+  ) {
+    return 'Netral';
+  }
+
   if (TRIUMPH_OVERRIDE_CUES.test(toneText)) {
     toneText = toneText.replace(/\bgagal\b/gi, 'perjuangan');
   }
   if (SOLUTION_OVERRIDE_CUES.test(toneText)) {
-    toneText = toneText.replace(/\b(masalah|kendala)\b/gi, 'tantangan');
+    toneText = toneText.replace(/\b(masalah|kendala|risiko)\b/gi, 'tantangan');
+  }
+  if (NEGATIVE_NATURAL_OR_SOCIAL_METRIC_REGEX.test(toneText)) {
+    toneText = toneText.replace(/\bmeningkat\b/gi, 'bertambah');
   }
   if (SCIENTIFIC_HYPOTHESIS_CUES.test(toneText) && !SCANDAL_OR_CRIMINAL_CUES.test(toneText)) {
     toneText = toneText.replace(
@@ -1568,68 +1612,76 @@ const CLUSTER_ANGLE_SUBRULES: Record<
   string,
   Array<{ label: string; regex: RegExp }>
 > = {
-  'Berita Riset Umum': [
+  'Kolaborasi Riset': [
     {
-      label: 'kajian mitigasi kebencanaan, kesehatan lingkungan, dan potensi risiko di masyarakat',
-      regex: /\b(bahaya|beracun|racun|gas|h2s|co2|bangkalan|sumur|gempa|tsunami|mitigasi|radiasi|vape|toksik|limbah|pencemaran|longsor|banjir)\b/i,
+      label: 'penandatanganan kerja sama serta lisensi teknologi bersama industri dan perguruan tinggi',
+      regex: /\b(lisensi|pt\s+pal|unair|mou|moa|pks|perjanjian|kerja\s*sama|kerjasama|tangkas|wtjj|gppi)\b/i,
     },
     {
-      label: 'riset pemanfaatan sumber daya alam, energi bersih, dan lingkungan berkelanjutan',
-      regex: /\b(sawit|pltn|nuklir|ketenaganukliran|karbon|ranting\s+teh|energi|iklim|laut|aladin|kelautan|ekonomi\s+sirkular|lumpur|beton)\b/i,
+      label: 'kolaborasi riset internasional dan konsorsium pendanaan riset strategis',
+      regex: /\b(australia|koneksi|nasc|lelang\s+hijau|pendanaan|hibah|riim|dana\s+riset|unpatti|ub)\b/i,
     },
     {
-      label: 'penerapan hasil riset dan kesiapan teknologi terapan BRIN bagi sektor publik',
-      regex: /\b(teknologi|e-voting|satelit|thin\s+film|material|3d-printed|feromon|rasv|alat|sistem)\b/i,
-    },
-    {
-      label: 'edukasi riset, pengukuhan profesor riset, dan kajian sosial-budaya serta pangan',
-      regex: /\b(pengukuhan|guru\s+besar|profesor|orasi\s+ilmiah|edukasi|buku|kota|ketimpangan|sekolah\s+rakyat|pangan|arkeologi|fosil|sejarah|bahasa|sastra)\b/i,
+      label: 'penguatan ekosistem riset daerah bersama BRIDA',
+      regex: /\b(brida|bapperida|bappeda|pemkab|pemkot|pemprov)\b/i,
     },
   ],
-  'Kolaborasi Riset, Program, Pendanaan, dan Informasi Publik': [
+  'Program Riset': [
     {
-      label: 'penyelenggaraan pameran dan temu industri berbasis riset seperti IISE 2026',
-      regex: /\b(iise|expo|pameran|pamerkan|dipamerkan|hilirisasi|investor|industri|goes\s+to\s+industry)\b/i,
+      label: 'fasilitasi riset dan skema pendampingan teknologi untuk UMKM, industri, serta masyarakat',
+      regex: /\b(fasilitasi|umkm|bakti\s+teknologi|arsinum|industri|investor|goes\s+to\s+industry|dialog\s+inovasi)\b/i,
     },
     {
-      label: 'penganugerahan apresiasi inovasi daerah (BRIDA Award)',
-      regex: /\b(brida\s+award|brida|nurtanio\s+award|inovasi\s+daerah|pemkab|pemkot|pemprov)\b/i,
+      label: 'program beasiswa, riset talenta muda, dan open call bagi mahasiswa maupun dosen',
+      regex: /\b(beasiswa|dbr|degree\s+by\s+research|mahasiswa|dosen|open\s+call|manajemen\s+talenta|research\s+assistant)\b/i,
+    },
+  ],
+  'Informasi Publik': [
+    {
+      label: 'penyelenggaraan pameran teknologi dan temu publik seperti IISE 2026',
+      regex: /\b(iise|expo|pameran|pamerkan|dipamerkan|inari|gratis|ajak\s+masyarakat)\b/i,
     },
     {
-      label: 'kerja sama riset bersama mitra industri, perguruan tinggi, dan pemerintah daerah',
-      regex: /\b(kolaborasi|kerja\s*sama|kerjasama|kemitraan|mou|moa|nota\s+kesepakatan|gandeng|universitas|kampus|nasc|unpatti|ub|wtjj|tangkas|bapenda|mesuji)\b/i,
+      label: 'informasi layanan publik, magang, rekrutmen ASN, dan keterbukaan akses lembaga',
+      regex: /\b(magang|pkl|cpns|casn|pppk|rekrutmen|layanan\s+publik|ppid|kunjungan|e-voting)\b/i,
+    },
+  ],
+  'Edukasi Publik': [
+    {
+      label: 'eksplorasi fenomena alam, kelautan, antariksa, dan mitigasi kebencanaan bagi masyarakat',
+      regex: /\b(arus\s+laut|antartika|bulan|banjir|bangkalan|sumur|gas|bahaya|gempa|tsunami|mitigasi|radiasi)\b/i,
     },
     {
-      label: 'skema pendanaan riset, beasiswa, dan keterbukaan informasi publik bagi masyarakat',
-      regex: /\b(pendanaan|dana\s+riset|hibah|beasiswa|dbr|fwis|riim|magang|cpns|pppk|informasi\s+publik|layanan\s+publik|gratis|ajak\s+masyarakat)\b/i,
+      label: 'riset terapan kesehatan, pangan, sawit, energi bersih, dan teknologi BRIN',
+      regex: /\b(anggur\s+laut|diabetes|vape|sawit|pltn|nuklir|karbon|ranting\s+teh|teknologi|bioekonomi)\b/i,
+    },
+    {
+      label: 'edukasi sains, pengukuhan guru besar/profesor riset, serta profil periset',
+      regex: /\b(pengukuhan|guru\s+besar|profesor|orasi\s+ilmiah|edukasi|buku|kota|sekolah\s+rakyat|nurtanio)\b/i,
     },
   ],
   'Citra Lembaga dan Kepemimpinan': [
     {
-      label: 'arahan strategis Kepala BRIN mengenai transformasi digital, pendidikan, dan riset berdampak',
-      regex: /\b(kepala\s+brin|arif\s+satria|transformasi\s+digital|kuadran\s+tiga|sekolah\s+rakyat|petasol|bakat)\b/i,
+      label: 'arahan strategis Kepala BRIN mengenai transformasi digital, teknologi masa depan, dan riset berdampak',
+      regex: /\b(kepala\s+brin|arie?f\s+satria|transformasi\s+digital|empat\s+pilar|kuadran\s+tiga|sekolah\s+rakyat|petasol)\b/i,
     },
     {
-      label: 'dukungan Presiden dan jajaran kementerian terhadap agenda riset nasional',
-      regex: /\b(presiden|prabowo|wantimpres|mendikdasmen|menteri|hormat)\b/i,
+      label: 'dukungan Presiden, kementerian, serta pengakuan eksternal atas peran lembaga',
+      regex: /\b(presiden|prabowo|wantimpres|mendikdasmen|menteri|penghargaan|apresiasi|prestasi)\b/i,
     },
     {
-      label: 'apresiasi serta penghargaan kinerja kelembagaan BRIN',
-      regex: /\b(penghargaan|apresiasi|prestasi|capaian|pengakuan)\b/i,
-    },
-    {
-      label: 'sorotan kebijakan, anggaran, serta tata kelola sivitas dan lembaga',
-      regex: /\b(kritik|tuding|kecam|polemik|anggaran|bea\s+masuk|pajak|tata\s+kelola|oknum|evaluasi|kebijakan)\b/i,
+      label: 'sorotan kebijakan, anggaran, dan tata kelola kelembagaan',
+      regex: /\b(kritik|tuding|kecam|polemik|anggaran|bea\s+masuk|pajak|tata\s+kelola|oknum|evaluasi)\b/i,
     },
   ],
-  'Inovasi dan Penemuan Spesies Baru': [
+  'Inovasi dan Penemuan': [
     {
       label: 'peluncuran inovasi teknologi dan material terapan baru karya periset BRIN',
       regex: /\b(inovasi|kembangkan|ciptakan|purwarupa|prototipe|paten|mesin\s+sangrai|material\s+beton|kukis\s+cokuker|spark\s+plasma|model\s+3d|asisten\s+guru|feromon)\b/i,
     },
     {
-      label: 'penemuan spesies baru keanekaragaman hayati Nusantara',
-      regex: /\b(spesies(?:\s+[a-zA-Z0-9-]+){0,4}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies|new\s+species|takson\s+baru)\b/i,
+      label: 'penemuan spesies baru keanekaragaman hayati Indonesia',
+      regex: /\b(\d+\s+)?(spesies(?:\s+[a-zA-Z0-9-]+){0,4}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies|new\s+species|takson\s+baru)\b/i,
     },
   ],
 };
@@ -1662,7 +1714,7 @@ const buildClusterAlignedAngleSummary = (
 ): string[] => {
   const explicitPool = mainTopicItems.filter((i) => hasExplicitBrinOrIptekHeadline(i));
   const pool = explicitPool.length > 0 ? explicitPool : mainTopicItems;
-  const subRules = CLUSTER_ANGLE_SUBRULES[mainTopic] || CLUSTER_ANGLE_SUBRULES['Berita Riset Umum'];
+  const subRules = CLUSTER_ANGLE_SUBRULES[mainTopic] || CLUSTER_ANGLE_SUBRULES['Edukasi Publik'];
   const matched = detectDominantAngles(pool, subRules, maxAngles);
   if (matched.length > 0) return matched;
   return [`perkembangan isu utama dalam klaster ${mainTopic}`];
@@ -2117,13 +2169,43 @@ const STORY_EVENT_ANCHORS: Array<{
   },
   {
     key: 'ekspedisi-antartika-nasc',
-    regex: /\b(nasc|antartika|antarctic)\b/i,
+    regex: /\b(nasc|ukraina|antarctic)\b/i,
     label: () => 'kolaborasi riset Antartika bersama National Antarctic Scientific Center (NASC) Ukraina',
+  },
+  {
+    key: 'arus-laut-antartika',
+    regex: /\b(arus\s+laut.*antartika|arus\s+lintas.*antartika|kutub\s+selatan.*arus\s+laut)\b/i,
+    label: () => 'riset keterhubungan arus laut Indonesia dengan dinamika iklim Antartika',
+  },
+  {
+    key: 'pt-pal-propeller',
+    regex: /\b(pt\s+pal|propeller\s+kapal)\b/i,
+    label: () => 'kerja sama lisensi teknologi propeller kapal antara PT PAL dan BRIN',
+  },
+  {
+    key: 'lelang-hijau-spesies',
+    regex: /\b(lelang\s+hijau|26\s+spesies\s+baru|pendanaan\s+alternatif\s+riset\s+biodiversitas)\b/i,
+    label: () => 'program Lelang Hijau untuk pendanaan riset biodiversitas dan 26 spesies baru Indonesia',
+  },
+  {
+    key: 'koneksi-bioekonomi',
+    regex: /\b(koneksi|bioekonomi|anggur\s+laut.*diabetes|11\s+(?:riset|proyek))\b/i,
+    label: () => 'kolaborasi riset bioekonomi BRIN-Australia/KONEKSI termasuk pengembangan riset anggur laut untuk diabetes',
+  },
+  {
+    key: 'fkh-unair-kesehatan',
+    regex: /\b(fkh\s+unair|unair.*brin)\b/i,
+    label: () => 'penandatanganan perjanjian kerja sama riset kesehatan antara FKH UNAIR dan BRIN',
   },
   {
     key: 'model-tumor-3d',
     regex: /\bmodel\s+(?:tumor\s+)?3d|model\s+3d\s+tumor\b/i,
     label: () => 'pengembangan model tumor 3D oleh peneliti BRIN untuk pengujian obat kanker',
+  },
+  {
+    key: 'arahan-arif-satria-solusi',
+    regex: /\barif\s+satria\b.*\b(?:hasil\s+(?:riset|penelitian)|solusi\s+nyata)\b/i,
+    label: () => 'arahan Kepala BRIN Arif Satria agar hasil riset dikembangkan menjadi solusi nyata bagi publik',
   },
 ];
 
@@ -2193,10 +2275,25 @@ const humanizeHeadlineToTopicPhrase = (headline: string): string => {
   }
   text = text
     .replace(/^["“]?(?:Jakarta|Tangerang|Surabaya|Semarang|Bandung),\s+/i, '')
+    .replace(/^(?:Dalam\s+sambutannya|Sementara\s+itu|Pada\s+kesempatan\s+tersebut),\s+/i, '')
     .replace(/^Badan Riset dan Inovasi Nasional \(BRIN\)\s+(?:membuka\s+)?/i, '')
     .replace(/[,:;–-]+$/g, '')
-    .replace(/\s+(?:untuk|yang|dengan|melalui|dalam|serta|dan|di|ke|dari|atas|agar)$/i, '')
     .trim();
+
+  // Strip trailing incomplete connector/filler words caused by social truncation
+  while (
+    /\s+(?:untuk|yang|dengan|melalui|dalam|serta|dan|di|ke|dari|atas|agar|bahwa|hasil|sebagai|pada|bagi|oleh|hingga|tentang|mengenai|perlu|harus|dapat|bisa|akan)$/i.test(
+      text
+    )
+  ) {
+    text = text
+      .replace(
+        /\s+(?:untuk|yang|dengan|melalui|dalam|serta|dan|di|ke|dari|atas|agar|bahwa|hasil|sebagai|pada|bagi|oleh|hingga|tentang|mengenai|perlu|harus|dapat|bisa|akan)$/i,
+        ''
+      )
+      .replace(/[,:;–-]+$/g, '')
+      .trim();
+  }
 
   const words = text.split(/\s+/).filter(Boolean);
   const formatted = words
@@ -2494,6 +2591,7 @@ const buildDailyRecommendations = (params: {
     dateISO,
     beritaList,
     medsosList,
+    mainTopic,
     externalSharePct,
     toneCounts,
     signal,
@@ -2502,7 +2600,6 @@ const buildDailyRecommendations = (params: {
     topMedia,
     topSocialPlatforms,
   } = params;
-  const recs: string[] = [];
 
   const allItems = [...beritaList, ...medsosList];
   const negItems = allItems.filter((i) => i.tone === 'Negatif');
@@ -2510,46 +2607,73 @@ const buildDailyRecommendations = (params: {
   const posMedsos = medsosList.filter((i) => i.tone === 'Positif');
 
   const negClusters = clusterItemsForNarrative(negItems);
-  const posBeritaClusters = clusterItemsForNarrative(posBerita);
-  const posMedsosClusters = clusterItemsForNarrative(posMedsos);
+  const posClusters = clusterItemsForNarrative([...posBerita, ...posMedsos]);
   const allClusters = clusterItemsForNarrative(allItems);
 
-  const topNegCluster = negClusters[0];
-  const topPosBerita = posBeritaClusters[0];
-  const topPosMedsos = posMedsosClusters[0];
+  const topNeg = negClusters[0];
+  const topPos = posClusters[0];
+  const secondPos = posClusters[1];
   const topOverall = allClusters[0];
+  const secondOverall = allClusters[1];
+
   const activePlatforms = topSocialPlatforms.slice(0, 2).map((p) => p.name);
   const platformLabel =
-    activePlatforms.length > 0 ? formatListId(activePlatforms) : 'Instagram dan Facebook resmi BRIN';
-  const topMediaName = topMedia[0]?.name || 'media nasional utama';
+    activePlatforms.length > 0 ? formatListId(activePlatforms) : 'kanal media sosial resmi BRIN';
+  const topMediaName = topMedia[0]?.name || 'media massa utama';
+  const secondMediaName = topMedia[1]?.name || 'jaringan media nasional';
+
+  const collabStory = allClusters.find((c) =>
+    c.items.some((i) => i.topic === 'Kolaborasi Riset')
+  );
+  const innovationStory = allClusters.find((c) =>
+    c.items.some((i) => i.topic === 'Inovasi dan Penemuan')
+  );
+  const infoOrProgramStory = allClusters.find((c) =>
+    c.items.some((i) => i.topic === 'Informasi Publik' || i.topic === 'Program Riset')
+  );
+  const eduStory = allClusters.find((c) =>
+    c.items.some((i) => i.topic === 'Edukasi Publik')
+  );
 
   const isSignificantNegativeVolume =
     toneCounts.Negatif >= 4 ||
     (allItems.length > 0 && (toneCounts.Negatif / allItems.length) * 100 >= 10);
 
-  // 1. Concrete risk / clarity / perception mitigation action
-  let rec1UsedIise = false;
+  const paragraphs: string[] = [];
+  const isoMatch = dateISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const dayIndex = isoMatch
+    ? Math.floor(
+        Date.UTC(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])) / 86400000
+      )
+    : hashDateSeed(dateISO, 41);
+  const styleMode = Math.abs(dayIndex) % 6;
+
+  // Paragraph 1: Strategic Core Direction (Risk/Clarity OR Framing/Positioning tailored to today's actual dynamics)
   if (signal.level === 'Peringatan' || triggeredRmTitles.length > 0 || isSignificantNegativeVolume) {
-    const issuePhrase = topNegCluster
-      ? topNegCluster.phrase
+    const issuePhrase = topNeg
+      ? topNeg.phrase
       : riskSignals.topNegativeItemTitle
         ? humanizeHeadlineToTopicPhrase(riskSignals.topNegativeItemTitle)
         : topOverall?.phrase || 'isu prioritas hari ini';
-    const isPublicInfoOrPolicyBias =
-      topNegCluster?.items.some((i) =>
+    const isPublicInfoAmbiguity =
+      topNeg?.items.some((i) =>
         /\b(informasi|magang|cpns|pppk|beasiswa|pajak|bea\s+masuk|tagihan|aturan|kebijakan|kuadran|syarat|jadwal|layanan|belum\s+adanya|pltn)\b/i.test(
           i.title
         )
       ) ?? false;
 
-    if (isPublicInfoOrPolicyBias) {
-      recs.push(
-        `Perbaiki kejelasan informasi publik dan terbitkan panduan tanya-jawab (FAQ) resmi terkait ${issuePhrase} (${toneCounts.Negatif} item negatif) dengan mencantumkan syarat, alur layanan, atau konteks kebijakan secara gamblang agar tidak menimbulkan bias tafsir di masyarakat.`
-      );
+    if (isPublicInfoAmbiguity) {
+      const clarityAngles = [
+        `Prioritas komunikasi hari ini adalah menutup celah tafsir publik atas ${issuePhrase} (${toneCounts.Negatif} item bernada kritis). Tim komunikasi perlu segera meninjau ulang teks panduan layanan, alur persyaratan, serta dasar kebijakannya dalam format tanya-jawab resmi agar informasi tidak lagi memicu bias di ruang publik.`,
+        `Tekanan kritik seputar ${issuePhrase} mengindikasikan adanya informasi publik yang belum terbaca utuh oleh audiens. Segera perbaiki redaksi pengumuman resmi dengan menyertakan kejelasan prosedur dan ruang konsultasi aktif supaya diskursus kembali terarah.`,
+      ];
+      paragraphs.push(clarityAngles[Math.abs(dayIndex) % clarityAngles.length]);
     } else {
-      recs.push(
-        `Terbitkan pernyataan klarifikasi resmi berbasis data lapangan dari unit teknis/juru bicara BRIN mengenai ${issuePhrase} (${toneCounts.Negatif} item bernada negatif), lalu kirimkan langsung ke redaksi media yang memberitakan (termasuk ${topMediaName}) agar narasi publik tetap berimbang.`
-      );
+      const crisisAngles = [
+        `Menghadapi ${toneCounts.Negatif} sorotan kritis terkait ${issuePhrase}, juru bicara BRIN bersama unit teknis sebaiknya langsung menyiapkan narasi penyeimbang berbasis fakta lapangan dan menyalurkannya ke meja redaksi ${topMediaName} sebelum persepsi negatif meluas.`,
+        `Arus sentimen kritis pada ${issuePhrase} perlu ditangani dengan komunikasi proaktif yang terbuka namun tenang; hadirkan data verifikasi dari pimpinan unit terkait sekaligus buka ruang konfirmasi langsung bagi wartawan yang mengangkat isu tersebut.`,
+      ];
+      paragraphs.push(crisisAngles[Math.abs(dayIndex) % crisisAngles.length]);
     }
   } else if (riskSignals.repeatedRiskHeadline) {
     const rep = riskSignals.repeatedRiskHeadline;
@@ -2557,83 +2681,120 @@ const buildDailyRecommendations = (params: {
     const repTopic = repAnchor
       ? repAnchor.label(allItems)
       : humanizeHeadlineToTopicPhrase(rep.headline);
-    recs.push(
-      `Terbitkan lembar fakta mitigasi risiko dan kutipan penjelas peneliti bersama pemerintah daerah setempat terkait ${repTopic} (${rep.count} pemberitaan) yang memuat radius aman serta langkah pencegahan praktis agar informasi ilmiah tidak memicu kepanikan warga.`
-    );
-  } else if (negItems.length > 0 && topNegCluster) {
-    recs.push(
-      `Lakukan pengecekan silang bersama unit humas teknis atas ${negItems.length} pemberitaan minor mengenai ${topNegCluster.phrase} untuk memastikan tidak ada informasi publik yang ambigu, tanpa perlu melakukan respons reaktif di kanal publik.`
-    );
-  } else if (allItems.some((i) => /\biise\b/i.test(i.title))) {
-    rec1UsedIise = true;
-    recs.push(
-      'Pastikan informasi praktis pengunjung Pameran IISE 2026—mulai dari jam buka, lokasi Hall 7–8 ICE BSD, akses tiket gratis, hingga peta zona inovasi—tersedia dalam satu tautan ringkas yang mudah dibagikan untuk mencegah pertanyaan berulang atau misinformasi publik.'
-    );
-  } else if (topOverall) {
-    recs.push(
-      `Bekali narasumber dan humas unit terkait lembar poin pesan (key messages) yang ringkas dan bebas istilah teknis berlebihan untuk merespons pertanyaan lanjutan media seputar ${topOverall.phrase}.`
-    );
+    const hazardAngles = [
+      `Tingginya pengulangan pemberitaan mengenai ${repTopic} (${rep.count} kali dalam 24 jam) menuntut strategi pre-bunking yang menenangkan: gandeng pemerintah daerah setempat untuk merilis penjelasan ringkas mengenai zona aman dan langkah mitigasi warga agar temuan ilmiah tidak dibaca sebagai ancaman langsung.`,
+      `Sebagai langkah antisipasi psikologi publik atas ${repTopic} yang teramplifikasi ${rep.count} kali, siapkan paket kutipan penjelas peneliti dengan bahasa awam yang menekankan batas aman serta prosedur penanganan di lapangan daripada sekadar mengulang istilah bahaya.`,
+    ];
+    paragraphs.push(hazardAngles[Math.abs(dayIndex) % hazardAngles.length]);
+  } else {
+    // Normal / constructive days: rotate cleanly across 6 consecutive-day distinct consultant lenses
+    const anchorA = (topPos || topOverall)?.phrase || `topik ${mainTopic}`;
+    const anchorB = (secondPos || secondOverall || collabStory || eduStory)?.phrase;
+    const bridgePhrase = anchorB ? ` maupun ${anchorB}` : '';
+
+    const strategicOpeningPool = [
+      `Sorotan media hari ini sangat kuat mengarah pada ${anchorA}. Dari kacamata konsultan komunikasi publik, momentum ini paling efektif dijaga bila narasi tidak berhenti pada laporan kegiatan semata, melainkan diterjemahkan ke dalam dampak ekonomi atau manfaat langsung yang dirasakan warga dan pelaku industri.`,
+      `Dominasi klaster ${mainTopic} lewat isu ${anchorA}${bridgePhrase} memberi ruang strategis untuk memperkuat posisi BRIN sebagai motor solusi nasional. Arahkan pesan lanjutan pada pembuktian hasil di lapangan—siapa penerimanya, apa masalah yang terpecahkan, dan bagaimana kelanjutan penerapannya.`,
+      `Peta pemberitaan menunjukkan publik dan redaksi sedang menaruh perhatian pada ${anchorA}. Untuk memperpanjang umur isu secara organik, hubungkan topik tersebut dengan kisah kolaborasi atau kesiapan infrastruktur riset sehingga audiens menangkap gambaran ekosistem inovasi BRIN secara utuh.`,
+      `Secara keseluruhan iklim komunikasi bergerak kondusif dengan pijakan kuat pada ${anchorA}. Tantangan komunikasinya sekarang adalah mengubah liputan informatif yang mayoritas masih netral menjadi cerita berdampak yang dekat dengan kebutuhan keseharian masyarakat.`,
+      `Melihat komposisi pemberitaan yang didominasi ${mainTopic} khususnya seputar ${anchorA}, strategi komunikasi sebaiknya bergeser dari sekadar publikasi seremonial menuju pengemasan data capaian dan profil kepakaran periset agar kredibilitas lembaga menguat secara alami.`,
+      `Arus eksposur pada ${anchorA}${bridgePhrase} menunjukkan tingkat keterbukaan media eksternal yang tinggi. Manfaatkan fase tenang ini untuk membangun narasi jangka panjang yang konsisten mengenai kontribusi nyata riset BRIN terhadap kemandirian teknologi dan keberlanjutan lingkungan.`,
+    ];
+    paragraphs.push(strategicOpeningPool[styleMode]);
   }
 
-  // 2. Concrete social media execution grounded in today's active platforms & stories
-  const iiseCluster = allClusters.find((c) => c.key === 'iise-2026');
-  const bridaCluster = allClusters.find((c) => c.key === 'brida-award-2026');
+  // Paragraph 2: Imaginative Cross-Channel / Creative Storytelling Execution (guaranteed distinct across consecutive days & different angle from P1)
+  const primaryAnchorCluster = topPos || topOverall;
+  const pickDistinct = (candidates: Array<StoryClusterSummary | undefined>) =>
+    candidates.find((c) => c && c.key !== primaryAnchorCluster?.key) ||
+    candidates.find(Boolean);
 
-  if (iiseCluster && !rec1UsedIise) {
-    recs.push(
-      `Dorong partisipasi publik ke Pameran IISE 2026 dengan menyematkan video singkat sorotan inovasi unggulan, jadwal talkshow harian, dan tautan pendaftaran gratis di ${platformLabel}.`
-    );
-  } else if (topPosMedsos) {
-    recs.push(
-      `Sematkan (pin) dan balas aktif komentar publik pada unggahan positif mengenai ${topPosMedsos.phrase} di ${platformLabel}, serta sertakan tautan informasi resmi program agar interaksi organik berlanjut menjadi pemahaman publik.`
-    );
-  } else if (topPosBerita) {
-    recs.push(
-      `Ubah pemberitaan positif mengenai ${topPosBerita.phrase} menjadi unggahan kolaborasi (collab post) atau carousel visual 4–5 slide di ${platformLabel} dengan menandai akun mitra/daerah terkait agar menjangkau audiens baru.`
-    );
-  } else if (topOverall) {
-    recs.push(
-      `Buka sesi tanya-jawab singkat (QnA) di ${platformLabel} bersama periset yang menangani isu ${topOverall.phrase} untuk menjawab keingintahuan audiens secara langsung.`
-    );
+  const creativeSubject = pickDistinct([
+    eduStory && styleMode % 2 === 1 ? eduStory : undefined,
+    innovationStory,
+    secondOverall,
+    topPos,
+    topOverall,
+  ]);
+  const creativeTopic = creativeSubject?.phrase || `capaian klaster ${mainTopic}`;
+
+  const altCollabStory =
+    allClusters.find(
+      (c) =>
+        c.key !== primaryAnchorCluster?.key &&
+        c.items.some((i) => i.topic === 'Kolaborasi Riset')
+    ) || collabStory;
+
+  const secondarySubject = pickDistinct([
+    altCollabStory && altCollabStory.key !== creativeSubject?.key ? altCollabStory : undefined,
+    infoOrProgramStory && infoOrProgramStory.key !== creativeSubject?.key
+      ? infoOrProgramStory
+      : undefined,
+    secondPos,
+    secondOverall,
+    creativeSubject,
+  ]);
+  const secondaryTopic = secondarySubject?.phrase || creativeTopic;
+
+  const executionAngles = [
+    `Di ranah digital, ubah pemberitaan mengenai ${creativeTopic} menjadi video pendek langsung dari laboratorium atau lokasi riset untuk ${platformLabel}. Perspektif di balik layar semacam ini memantik rasa ingin tahu publik jauh lebih kuat daripada unggahan kutipan rilis pers yang kaku.`,
+    `Untuk mengimbangi dominasi media arus utama seperti ${topMediaName}, tim produksi dapat merancang konten seri "Mengapa Riset Ini Berdampak" di ${platformLabel} yang membedah ${creativeTopic} dalam format visual ringkas beserta tautan tindak lanjut yang mudah diakses audiens.`,
+    `Dari sisi aktivasi pemangku kepentingan, dorong co-publishing bersama mitra yang terlibat dalam ${secondaryTopic}—baik melalui unggahan kolaborasi di ${platformLabel} maupun siaran bersama—sehingga jangkauan pesan menembus komunitas mitra di luar pengikut organik BRIN.`,
+    `Kesenjangan antara ramainya liputan media berita dan rendahnya percakapan media sosial dapat dijembatani lewat sesi tanya-jawab singkat atau infografis interaktif mengenai ${creativeTopic} di ${platformLabel}, memberi ruang bagi periset menjelaskan sisi praktis temuannya dengan bahasa awam.`,
+    `Pertimbangkan untuk menawarkan sudut liputan human-interest atau lembar latar berbasis data (backgrounder) kepada redaksi ${topMediaName} dan ${secondMediaName} terkait ${secondaryTopic}. Konteks lapangan yang kaya mendorong pemberitaan lanjutan lebih mendalam dan bernilai positif bagi reputasi lembaga.`,
+    `Agar publik tidak hanya mengingat seremoninya, susun peta alur tindak lanjut dari ${secondaryTopic}—mulai dari kesiapan uji coba, skema kemitraan, hingga peluang pemanfaatan oleh pelaku usaha—lalu sematkan di ${platformLabel} sebagai rujukan utama pembaca.`,
+    `Optimalkan momentum ${creativeTopic} dengan menyiapkan wawancara singkat bergaya dokumenter bersama peneliti utama dan mitra pengguna hasilnya; testimoni pengguna nyata sering kali lebih meyakinkan publik dibanding klaim keberhasilan sepihak dari lembaga.`,
+    `Padukan pemberitaan ${secondaryTopic} dengan format cerita perbandingan "sebelum dan sesudah" di ${platformLabel} agar publik cepat menangkap nilai tambah konkret yang dihasilkan kolaborasi maupun program riset BRIN tersebut.`,
+  ];
+  const p2Idx = Math.abs(dayIndex * 5 + 2) % executionAngles.length;
+  paragraphs.push(executionAngles[p2Idx]);
+
+  // Paragraph 3: Varied 3rd Strategic / Operational Consultant Note
+  const needsExternalPush = externalSharePct < 55;
+  const hasMinorNegNote = negItems.length > 0 && !isSignificantNegativeVolume && signal.level === 'Aman';
+  const hasPublicInfoTopic = Boolean(infoOrProgramStory);
+  const addThirdParagraph =
+    needsExternalPush ||
+    hasMinorNegNote ||
+    hasPublicInfoTopic ||
+    Math.abs(dayIndex) % 4 !== 0;
+
+  const p3CollabStory =
+    allClusters.find(
+      (c) =>
+        c.key !== primaryAnchorCluster?.key &&
+        c.key !== secondarySubject?.key &&
+        c.items.some((i) => i.topic === 'Kolaborasi Riset')
+    ) ||
+    altCollabStory;
+
+  if (addThirdParagraph) {
+    if (needsExternalPush && topOverall) {
+      paragraphs.push(
+        `Karena porsi eksposur masih cukup bertumpu pada kanal internal (${externalSharePct}% eksternal), perlu langkah jemput bola ke desk iptek dan ekonomi media eksternal lewat pengiriman materi foto berkualitas tinggi serta kutipan ringkas narasumber mengenai ${topOverall.phrase}.`
+      );
+    } else if (hasMinorNegNote && topNeg) {
+      paragraphs.push(
+        `Sementara itu, adanya ${negItems.length} pemberitaan bernada kritis terkait ${topNeg.phrase} cukup ditangani melalui koordinasi senyap dengan unit humas teknis guna memastikan kejelasan data apabila sewaktu-waktu ditanyakan media, tanpa perlu memancing perhatian baru lewat klarifikasi berlebihan.`
+      );
+    } else {
+      const thirdPool = [
+        infoOrProgramStory
+          ? `Khusus untuk agenda layanan maupun kegiatan terbuka seperti ${infoOrProgramStory.phrase}, audit berkala kejelasan syarat, jadwal, dan tautan pendaftaran publik di seluruh kanal resmi tetap krusial supaya tidak muncul kebingungan atau keluhan peserta di kemudian hari.`
+          : `Audit berkala atas kejelasan informasi layanan publik dan program terbuka BRIN di seluruh kanal resmi tetap perlu dijaga agar akses masyarakat berlangsung mulus tanpa multi-tafsir.`,
+        p3CollabStory
+          ? `Untuk menjaga akuntabilitas narasi pada ${p3CollabStory.phrase}, dokumentasikan perkembangan pasca-kesepakatan secara berkala dalam bentuk pembaruan singkat agar publik melihat konsistensi realisasi kerja sama riset BRIN.`
+          : `Untuk menjaga kepercayaan mitra, biasakan merilis pembaruan progres riset secara berkala agar publik melihat kesinambungan dampak setelah kegiatan peluncuran usai.`,
+        `Sebagai langkah penguatan jangka menengah, selaraskan bank kutipan pimpinan dan peneliti lapangan agar pesan sains tetap presisi secara ilmiah sekaligus mudah dicerna oleh audiens non-akademik.`,
+        `Lakukan juga pemantauan komentar audiens pada unggahan bertema ${creativeTopic} selama 48 jam ke depan guna menangkap pertanyaan berulang yang bisa segera dijawab lewat materi lanjutan atau FAQ singkat.`,
+        `Menjelang siklus peliputan berikutnya, persiapkan ringkasan data capaian terbaru dari klaster ${mainTopic} dalam format siap kutip (media fact sheet) agar jurnalis memiliki rujukan angka yang seragam dan akurat.`,
+      ];
+      const p3Idx = Math.abs(dayIndex * 3 + 1) % thirdPool.length;
+      paragraphs.push(thirdPool[p3Idx]);
+    }
   }
 
-  // 3. Concrete earned-media / stakeholder follow-up action
-  const collabOrIndustryStory = allClusters.find(
-    (c) =>
-      c.key === 'material-beton-wtjj' ||
-      c.key === 'tangkas-x7' ||
-      c.key === 'kolaborasi-unpatti' ||
-      /\b(kolaborasi|gandeng|kerja\s*sama|kerjasama|mou|wtjj|tangkas|mitra|industri|pemkab|pemkot)\b/i.test(
-        c.repTitle
-      )
-  );
-  const innovationOrSpeciesStory = allClusters.find((c) =>
-    c.items.some((i) => i.topic === 'Inovasi dan Penemuan Spesies Baru')
-  );
-
-  if (externalSharePct < 55 && topOverall) {
-    recs.push(
-      `Distribusikan siaran pers siap kutip beserta materi foto/infografis beresolusi tinggi mengenai ${topOverall.phrase} ke meja redaksi media nasional dan daerah guna mengurangi ketergantungan eksposur pada kanal internal BRIN.`
-    );
-  } else if (bridaCluster && dateISO) {
-    recs.push(
-      `Manfaatkan momentum liputan ${bridaCluster.phrase} untuk mempublikasikan profil singkat proyek inovasi daerah pemenang agar publik dan pemda lain melihat dampak konkret pendampingan BRIN, bukan sekadar seremoni penghargaan.`
-    );
-  } else if (collabOrIndustryStory) {
-    recs.push(
-      `Tindak lanjuti pemberitaan ${collabOrIndustryStory.phrase} dengan merilis ringkasan target uji coba atau peta jalan penerapan di lapangan bersama mitra agar publik melihat wujud manfaat nyata kerja sama tersebut.`
-    );
-  } else if (innovationOrSpeciesStory) {
-    recs.push(
-      `Siapkan paket bahan media (media kit) berisi penjelasan cara kerja, nilai manfaat ekonomi/ekologis, dan kontak wawancara peneliti untuk ${innovationOrSpeciesStory.phrase} agar liputan media berikutnya lebih mendalam.`
-    );
-  } else if (topOverall) {
-    recs.push(
-      `Tawarkan wawancara eksklusif atau bahan liputan lanjutan berbasis data kepada ${topMediaName} mengenai ${topOverall.phrase} untuk menjaga kedalaman narasi riset di ruang publik.`
-    );
-  }
-
-  return recs;
+  return paragraphs;
 };
 
 export const generateDailyBriefs = (
@@ -2786,7 +2947,7 @@ export const generateDailyBriefs = (
     const medsosRiskSignals = detectDayRiskSignals(medsosList, signal);
 
     const dominantTopicObj = topTopics[0];
-    const mainTopic = dominantTopicObj?.topic || 'Berita Riset Umum';
+    const mainTopic = dominantTopicObj?.topic || 'Edukasi Publik';
     const mainTopicItems = relevantItems.filter((i) => i.topic === mainTopic);
     const shortDate = formatShortDateNoYear(dateISO);
     const windowRange = formatPrevWindowRange(dateISO);
@@ -2878,7 +3039,7 @@ export const generateDailyBriefs = (
         paragraph1 = calmP1Variants[hashDateSeed(dateISO, 1) % calmP1Variants.length];
       }
 
-      // Paragraph 2: Volume-aware & Public-POV risk/repetition analysis (kondisi sosial, kebutuhan publik, SARA)
+      // Paragraph 2: Volume-aware & Public-POV risk/repetition analysis
       let paragraph2 = '';
       const repRisk = riskSignals.repeatedRiskHeadline;
 
@@ -2910,16 +3071,16 @@ export const generateDailyBriefs = (
         const sampleNeg = riskSignals.topNegativeItemTitle
           ? ` antara lain melalui tajuk "${riskSignals.topNegativeItemTitle}"`
           : '';
-        paragraph2 = `Akan tetapi, perlu diperhatikan sejak awal adanya ${negCount} item bernada negatif pada pantauan 24 jam terakhir${sampleNeg} yang berpotensi berkembang apabila menyentuh sensitivitas sosial, kebutuhan publik, atau isu SARA. ${angleSentence}`;
+        paragraph2 = `Akan tetapi, perlu diperhatikan sejak awal adanya ${negCount} item bernada negatif pada pantauan 24 jam terakhir${sampleNeg} yang berpotensi menekan persepsi publik. ${angleSentence}`;
       } else if (riskSignals.partialRmHints.length > 0) {
         const hint = riskSignals.partialRmHints[0];
-        paragraph2 = `Meskipun kondisi masih aman, perlu pencermatan dini terhadap ${hint.count} item terkait "${hint.title}" (misalnya tajuk "${hint.sampleTitle}") agar potensi kontroversi dari sudut pandang publik dapat diantisipasi lebih awal. ${angleSentence}`;
+        paragraph2 = `Meskipun kondisi masih aman, perlu pencermatan dini terhadap ${hint.count} item terkait "${hint.title}" (misalnya tajuk "${hint.sampleTitle}") agar potensi kontroversi dapat diantisipasi lebih awal. ${angleSentence}`;
       } else if (hasMinorNegOnly) {
-        paragraph2 = `${angleSentence} Meski terdapat ${negCount} item bernada negatif, jumlahnya masih segelintir dan belum membentuk arus kontroversi terkait kondisi sosial, kebutuhan publik, maupun SARA sehingga belum memerlukan kewaspadaan khusus.`;
+        paragraph2 = `${angleSentence} Meski terdapat ${negCount} item bernada negatif, jumlahnya masih terbatas sehingga belum membentuk arus isu yang berisiko.`;
       } else {
         const cleanCheckVariants = [
-          `${angleSentence} Tidak ditemukan pengulangan tajuk bernada negatif dalam jumlah signifikan maupun isu yang berpotensi memancing kontroversi publik (terkait kondisi sosial, kebutuhan publik, atau SARA).`,
-          `${angleSentence} Sejauh ini belum ada akumulasi pemberitaan bermuatan emosi negatif dalam volume besar yang berisiko memicu keresahan publik dari sisi kondisi sosial, kebutuhan masyarakat, maupun SARA.`,
+          `${angleSentence} Tidak ditemukan pengulangan tajuk bernada negatif dalam jumlah signifikan maupun isu yang berisiko.`,
+          `${angleSentence} Sejauh ini belum ada akumulasi pemberitaan bermuatan emosi negatif dalam volume besar yang berisiko.`,
         ];
         paragraph2 = cleanCheckVariants[hashDateSeed(dateISO, 2) % cleanCheckVariants.length];
       }
