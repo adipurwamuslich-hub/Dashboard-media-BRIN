@@ -213,13 +213,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
     const isEditingThis = editingAll || editingSection === def.id;
 
     return (
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-0.5">
+      <div className="flex flex-wrap items-start justify-between gap-3 print:break-after-avoid">
+        <div className="space-y-0.5 print:space-y-1">
           <div className="flex flex-wrap items-baseline gap-2.5">
-            <span className="font-mono-tabular text-xs font-semibold text-[#064CFA]">
+            <span className="font-mono-tabular text-xs print:text-[14px] font-semibold text-[#064CFA]">
               0{def.number}
             </span>
-            <h3 className="font-display text-base font-bold text-slate-900 tracking-tight">
+            <h3 className="font-display text-base print:text-[18px] print:leading-snug font-bold text-slate-900 tracking-tight">
               {def.title}
             </h3>
             {isCustom && (
@@ -229,7 +229,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
             )}
           </div>
           {def.metaNote && (
-            <p className="text-xs font-medium text-slate-500 pl-7">
+            <p className="text-xs print:text-[13px] font-medium text-slate-500 pl-7 print:pl-8">
               {def.metaNote}
             </p>
           )}
@@ -319,13 +319,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
       const mainBody = fullText.slice(0, insightMatch.index).trim();
       const insightBody = insightMatch[1].trim();
       return (
-        <div className="space-y-2.5">
+        <div className="space-y-2.5 print:space-y-3">
           {mainBody && (
-            <p className="text-[14.5px] sm:text-[15px] leading-[1.7] print:text-[12px] print:leading-[1.75] print:text-justify text-slate-800 whitespace-pre-line">
+            <p className="text-[14.5px] sm:text-[15px] leading-[1.7] print:text-[14.5px] print:leading-[1.78] print:text-justify text-slate-800 whitespace-pre-line">
               {mainBody}
             </p>
           )}
-          <div className="pt-2.5 border-t border-slate-100 print:border-t-0 print:pt-1 text-[14px] print:text-[11.5px] leading-[1.65] print:leading-[1.7] print:text-justify text-slate-700">
+          <div className="pt-2.5 border-t border-slate-100 print:border-t-0 print:pt-1 text-[14px] print:text-[14px] leading-[1.65] print:leading-[1.75] print:text-justify text-slate-700">
             <span className="font-semibold text-[#064CFA] mr-1.5">Insight:</span>
             <span>{insightBody}</span>
           </div>
@@ -334,7 +334,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
     }
 
     return (
-      <p className="text-[14.5px] sm:text-[15px] leading-[1.7] print:text-[12px] print:leading-[1.75] print:text-justify text-slate-800 whitespace-pre-line">
+      <p className="text-[14.5px] sm:text-[15px] leading-[1.7] print:text-[14.5px] print:leading-[1.78] print:text-justify text-slate-800 whitespace-pre-line">
         {fullText}
       </p>
     );
@@ -512,16 +512,16 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
         </header>
 
         {/* 7 Formal Narrative + Restrained Visual Sections */}
-        <div className="divide-y divide-slate-200 print:divide-y-0 print:space-y-6">
+        <div className="divide-y divide-slate-200 print:divide-y-0 print:space-y-8">
           {/* 1. TREN PROPORSI POSTINGAN */}
-          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[0])}
             {renderNarrativeBlock(SECTION_DEFS[0])}
 
             {bundle.channelShare.totalPosts > 0 && (
-              <div className="pt-2 space-y-3">
+              <div className="pt-2 space-y-3 print-avoid-break">
                 {/* 4-Channel Total Proportions */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3 print:gap-4 text-xs print:text-[13px]">
                   {bundle.channelShare.items.map((ch) => {
                     const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
                     return (
@@ -549,20 +549,20 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
 
                 {/* Monthly Stacked Proportion Bar Visual */}
                 {bundle.monthlyPostShare.length >= 2 && (
-                  <div className="space-y-1.5">
-                    <div className="text-[11px] font-medium text-slate-500">
+                  <div className="space-y-1.5 print:space-y-2">
+                    <div className="text-[11px] print:text-[12.5px] font-medium text-slate-500">
                       Komposisi Bulanan (%) — Instagram, TikTok, X, Facebook BRIN
                     </div>
-                    <div className="grid gap-1.5">
+                    <div className="grid gap-1.5 print:gap-2">
                       {bundle.monthlyPostShare.map((m) => (
                         <div
                           key={m.monthKey}
-                          className="flex items-center gap-2.5 text-[11px]"
+                          className="flex items-center gap-2.5 text-[11px] print:text-[12px]"
                         >
-                          <span className="w-9 font-mono-tabular font-medium text-slate-600 shrink-0">
+                          <span className="w-9 print:w-12 font-mono-tabular font-medium text-slate-600 shrink-0">
                             {m.label}
                           </span>
-                          <div className="flex-1 h-3 rounded-xs overflow-hidden flex bg-slate-100">
+                          <div className="flex-1 h-3 print:h-3.5 rounded-xs overflow-hidden flex bg-slate-100">
                             <div
                               style={{
                                 width: `${m.igPct}%`,
@@ -592,7 +592,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                               title={`Facebook BRIN: ${fmtDec(m.fbPct, 1)}% (${m.fb})`}
                             />
                           </div>
-                          <span className="w-16 text-right font-mono-tabular text-slate-500 shrink-0">
+                          <span className="w-16 print:w-20 text-right font-mono-tabular text-slate-500 shrink-0">
                             {fmtInt(m.total)} post
                           </span>
                         </div>
@@ -605,13 +605,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 2. TREN PERTUMBUHAN FOLLOWERS (ANGKA AKTUAL) */}
-          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[1])}
             {renderNarrativeBlock(SECTION_DEFS[1])}
 
             {bundle.followerGrowth.some((f) => f.endVal !== null) && (
-              <div className="overflow-x-auto pt-1">
-                <table className="w-full text-xs border-t border-b border-slate-200 print:border-t-0">
+              <div className="overflow-x-auto pt-1 print-avoid-break">
+                <table className="w-full text-xs print:text-[13px] border-t border-b border-slate-200 print:border-t-0">
                   <thead>
                     <tr className="text-left text-slate-500 border-b border-slate-200">
                       <th className="py-2 pr-3 font-medium">Kanal Resmi</th>
@@ -721,13 +721,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 3. FREKUENSI PRODUKSI VS RESPON AUDIENS PER KATEGORI */}
-          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[2])}
             {renderNarrativeBlock(SECTION_DEFS[2])}
 
             {bundle.categoryStats.length > 0 && (
-              <div className="overflow-x-auto pt-1">
-                <table className="w-full text-xs border-t border-b border-slate-200 print:border-t-0">
+              <div className="overflow-x-auto pt-1 print-avoid-break">
+                <table className="w-full text-xs print:text-[13px] border-t border-b border-slate-200 print:border-t-0">
                   <thead>
                     <tr className="text-left text-slate-500 border-b border-slate-200">
                       <th className="py-2 pr-3 font-medium">Kategori Konten</th>
@@ -753,22 +753,22 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                       );
                       return (
                         <tr key={cat.name}>
-                          <td className="py-2 pr-3 font-medium text-slate-900">
+                          <td className="py-2 print:py-2.5 pr-3 font-medium text-slate-900">
                             {cat.name}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono-tabular text-slate-700">
+                          <td className="py-2 print:py-2.5 px-3 text-right font-mono-tabular text-slate-700">
                             {fmtInt(cat.count)}{' '}
                             <span className="text-slate-400">
                               ({fmtDec(cat.sharePct, 1)}%)
                             </span>
                           </td>
-                          <td className="py-2 px-3 text-right font-mono-tabular text-slate-700">
+                          <td className="py-2 print:py-2.5 px-3 text-right font-mono-tabular text-slate-700">
                             {fmtDec(cat.responSharePct, 1)}%
                           </td>
-                          <td className="py-2 px-3 text-right font-mono-tabular font-semibold text-slate-900">
+                          <td className="py-2 print:py-2.5 px-3 text-right font-mono-tabular font-semibold text-slate-900">
                             {fmtInt(cat.avgRespon)}
                           </td>
-                          <td className="py-2 pl-3">
+                          <td className="py-2 print:py-2.5 pl-3">
                             <div className="w-full h-2 bg-slate-100 rounded-xs overflow-hidden">
                               <div
                                 className="h-full bg-[#0D9488]"
@@ -786,7 +786,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 4. TOP 3 KONTEN PEMICU RESPON AUDIENS */}
-          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[3])}
             {renderNarrativeBlock(SECTION_DEFS[3])}
 
@@ -795,17 +795,17 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                 {bundle.top3Posts.map((post) => (
                   <div
                     key={post.id}
-                    className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    className="py-3 print:py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 print-avoid-break"
                   >
                     <div className="flex items-start gap-3 min-w-0">
-                      <span className="font-mono-tabular text-xs font-bold text-slate-900 w-6 shrink-0 pt-0.5">
+                      <span className="font-mono-tabular text-xs print:text-[14px] font-bold text-slate-900 w-6 shrink-0 pt-0.5">
                         #{post.rank}
                       </span>
                       <div className="min-w-0 space-y-0.5">
-                        <div className="text-sm font-semibold text-slate-900 leading-snug">
+                        <div className="text-sm print:text-[14.5px] font-semibold text-slate-900 leading-snug">
                           {post.topic}
                         </div>
-                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2">
+                        <div className="text-xs print:text-[13px] text-slate-500 flex flex-wrap items-center gap-x-2">
                           <span>{post.category}</span>
                           <span>·</span>
                           <span className="font-mono-tabular">{post.dateRaw}</span>
@@ -820,11 +820,11 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                     </div>
 
                     <div className="pl-9 sm:pl-0 flex items-baseline sm:flex-col sm:items-end gap-3 sm:gap-0.5 shrink-0">
-                      <span className="font-mono-tabular text-sm font-bold text-[#0D9488]">
+                      <span className="font-mono-tabular text-sm print:text-[14.5px] font-bold text-[#0D9488]">
                         {fmtInt(post.totalRespon)} respon
                       </span>
                       {post.totalViews > 0 && (
-                        <span className="font-mono-tabular text-[11px] text-slate-500">
+                        <span className="font-mono-tabular text-[11px] print:text-[12.5px] text-slate-500">
                           {fmtInt(post.totalViews)} penayangan
                         </span>
                       )}
@@ -836,11 +836,11 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 5. ENGAGEMENT RATE RATA-RATA PER KANAL */}
-          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[4])}
             {renderNarrativeBlock(SECTION_DEFS[4])}
 
-            <div className="space-y-3 pt-1">
+            <div className="space-y-3 print:space-y-3.5 pt-1 print-avoid-break">
               {bundle.erBenchmarks.map((b) => {
                 const actualPct =
                   b.avgEr !== null
@@ -869,7 +869,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                 return (
                   <div
                     key={b.key}
-                    className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 text-xs"
+                    className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2 sm:gap-4 text-xs print:text-[13px]"
                   >
                     <div className="sm:col-span-3 font-medium text-slate-900 flex items-center gap-2">
                       <span
@@ -880,7 +880,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                     </div>
 
                     <div className="sm:col-span-5">
-                      <div className="relative h-3 bg-slate-100 rounded-xs overflow-hidden">
+                      <div className="relative h-3 print:h-3.5 bg-slate-100 rounded-xs overflow-hidden">
                         {/* Ideal band highlight */}
                         <div
                           className="absolute top-0 bottom-0 bg-emerald-200/70"
@@ -921,15 +921,15 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 6. SENTIMEN PERSENTASE & ANALISIS ISI POSITIF / NEGATIF */}
-          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[5])}
             {renderNarrativeBlock(SECTION_DEFS[5])}
 
             {bundle.sentimentSummary.totalComments > 0 && (
               <div className="space-y-4 pt-1">
                 {/* Tri-color bar */}
-                <div className="space-y-1.5">
-                  <div className="w-full h-3 rounded-xs overflow-hidden flex bg-slate-100">
+                <div className="space-y-1.5 print-avoid-break">
+                  <div className="w-full h-3 print:h-3.5 rounded-xs overflow-hidden flex bg-slate-100">
                     <div
                       style={{ width: `${bundle.sentimentSummary.posPct}%` }}
                       className="bg-emerald-600 h-full"
@@ -943,7 +943,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                       className="bg-red-600 h-full"
                     />
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tabular">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs print:text-[13px] font-mono-tabular">
                     <span className="text-emerald-700 font-semibold">
                       Positif {fmtDec(bundle.sentimentSummary.posPct, 1)}% (
                       {fmtInt(bundle.sentimentSummary.totalPos)})
@@ -962,13 +962,13 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                 {/* Positive vs Negative Narrative Substance Pointers (No Comment Counts) */}
                 {(bundle.positiveSubstancePointers.length > 0 ||
                   bundle.negativeSubstancePointers.length > 0) && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-6 text-xs">
+                  <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-7 text-xs print:text-[13.5px] print-avoid-break">
                     <div className="border border-slate-200 rounded-md p-3.5 print:border-0 print:p-0 space-y-2">
-                      <div className="font-semibold text-emerald-800">
+                      <div className="font-semibold text-emerald-800 print:text-[14px]">
                         Substansi Apresiasi Audiens (Positif)
                       </div>
                       {bundle.positiveSubstancePointers.length > 0 ? (
-                        <ul className="space-y-1.5 text-slate-700 leading-relaxed list-disc pl-4 print:text-justify">
+                        <ul className="space-y-1.5 print:space-y-2 text-slate-700 leading-relaxed print:leading-[1.7] list-disc pl-4 print:text-justify">
                           {bundle.positiveSubstancePointers.map((ptr, idx) => (
                             <li key={idx}>{ptr}</li>
                           ))}
@@ -981,11 +981,11 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                     </div>
 
                     <div className="border border-slate-200 rounded-md p-3.5 print:border-0 print:p-0 space-y-2">
-                      <div className="font-semibold text-red-800">
+                      <div className="font-semibold text-red-800 print:text-[14px]">
                         Substansi Kritik &amp; Sorotan (Negatif)
                       </div>
                       {bundle.negativeSubstancePointers.length > 0 ? (
-                        <ul className="space-y-1.5 text-slate-700 leading-relaxed list-disc pl-4 print:text-justify">
+                        <ul className="space-y-1.5 print:space-y-2 text-slate-700 leading-relaxed print:leading-[1.7] list-disc pl-4 print:text-justify">
                           {bundle.negativeSubstancePointers.map((ptr, idx) => (
                             <li key={idx}>{ptr}</li>
                           ))}
@@ -1003,15 +1003,15 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </section>
 
           {/* 7. ANALISIS RINGKAS MONITOR EKSTERNAL (HOLISTIK) */}
-          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-2 space-y-4 print-avoid-break">
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[6])}
             {renderNarrativeBlock(SECTION_DEFS[6])}
 
             {bundle.externalDigest.hasData && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 print:gap-4 pt-1 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 print:gap-5 pt-1 text-xs print:text-[13px] print-avoid-break">
                 <div className="border border-slate-200 rounded-md p-3 print:border-0 print:p-0 space-y-1">
                   <div className="text-slate-500">Volume Pantauan</div>
-                  <div className="font-mono-tabular text-base font-bold text-slate-900">
+                  <div className="font-mono-tabular text-base print:text-[17px] font-bold text-slate-900">
                     {fmtInt(bundle.externalDigest.totalRelevant)} item
                   </div>
                   <div className="text-slate-600">

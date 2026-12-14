@@ -193,4 +193,10 @@
     break-after: page !important;
     page-break-after: always !important;
   }
+
+  p,
+  li {
+    orphans: 3;
+    widows: 3;
+  }
 }
