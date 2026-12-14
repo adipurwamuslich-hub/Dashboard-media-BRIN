@@ -1405,6 +1405,11 @@ export default function App() {
       icon: <Gauge className="w-4 h-4" />,
     },
     {
+      id: 'laporan',
+      label: 'Laporan',
+      icon: <FileText className="w-4 h-4" />,
+    },
+    {
       id: 'sumber-performa',
       label: 'Sumber Data Performa',
       icon: <Database className="w-4 h-4" />,
@@ -1862,6 +1867,10 @@ export default function App() {
               rawRows={rawContentRows}
               sentimenRows={sentimenPostRows}
               dimensiEntries={dimensiEntries}
+              eksternalItems={allCombinedRaw}
+              narrativeOverrides={narrativeOverrides}
+              onSaveNarrativeOverride={handleSaveNarrativeOverride}
+              onResetNarrativeOverride={handleResetNarrativeOverride}
               sourceConfig={performaSourceConfig}
               isSyncing={isPerformaSyncing}
               onConnectBahanSheet={handleConnectBahanSheet}

@@ -39,6 +39,8 @@ import {
   FollowerTrendPoint,
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
+  buildAvailablePeriodOptions,
+  matchesPeriodFilter,
 } from '../services/contentPerformanceService';
 import { copyChartSvgToClipboardOrDownload } from '../utils/exportHelpers';
 
@@ -2127,6 +2129,10 @@ export const SentimentMonthlyPanel: React.FC<{
   onSelectMonth: (monthKey: string) => void;
 }> = ({ summary, availableMonths, selectedMonth, onSelectMonth }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const { years, quarters } = useMemo(
+    () => buildAvailablePeriodOptions(availableMonths),
+    [availableMonths]
+  );
 
   return (
     <div className="space-y-5">
@@ -2145,7 +2151,7 @@ export const SentimentMonthlyPanel: React.FC<{
             htmlFor="sentimen-month-select"
             className="text-xs text-slate-600 whitespace-nowrap"
           >
-            Pilih Bulan:
+            Pilih Periode:
           </label>
           <select
             id="sentimen-month-select"
@@ -2153,12 +2159,34 @@ export const SentimentMonthlyPanel: React.FC<{
             onChange={(e) => onSelectMonth(e.target.value)}
             className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
           >
-            <option value="all">Semua Bulan (2026)</option>
-            {availableMonths.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-              </option>
-            ))}
+            <option value="all">Semua Periode</option>
+            {years.length > 0 && (
+              <optgroup label="Tahunan">
+                {years.map((y) => (
+                  <option key={y.key} value={y.key}>
+                    {y.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {quarters.length > 0 && (
+              <optgroup label="Triwulan">
+                {quarters.map((q) => (
+                  <option key={q.key} value={q.key}>
+                    {q.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {availableMonths.length > 0 && (
+              <optgroup label="Bulanan">
+                {availableMonths.map((m) => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
       </div>
@@ -2350,7 +2378,9 @@ export const SentimentMonthlyPanel: React.FC<{
                 const posH = (m.posPct / 100) * chartH;
                 const netH = (m.netPct / 100) * chartH;
                 const negH = (m.negPct / 100) * chartH;
-                const isSelected = selectedMonth === m.monthKey;
+                const isSelected =
+                  selectedMonth !== 'all' &&
+                  matchesPeriodFilter(m.monthKey, selectedMonth);
 
                 return (
                   <g

@@ -1113,6 +1113,76 @@ export interface SentimentSummaryResult {
   }>;
 }
 
+export const matchesPeriodFilter = (
+  monthKey: string,
+  periodKey: string
+): boolean => {
+  if (!periodKey || periodKey === 'all') return true;
+  if (!monthKey) return false;
+  if (periodKey.startsWith('year:')) {
+    const year = periodKey.slice(5);
+    return monthKey.startsWith(`${year}-`);
+  }
+  if (periodKey.startsWith('quarter:')) {
+    const qSpec = periodKey.slice(8); // YYYY-Qn
+    const [year, qPart] = qSpec.split('-Q');
+    if (!year || !qPart || !monthKey.startsWith(`${year}-`)) return false;
+    const m = Number(monthKey.slice(5, 7));
+    const q = Number(qPart);
+    if (!m || !q) return false;
+    return Math.ceil(m / 3) === q;
+  }
+  return monthKey === periodKey;
+};
+
+const QUARTER_ROMAN = ['I', 'II', 'III', 'IV'] as const;
+const QUARTER_RANGE_LABELS = [
+  'Jan–Mar',
+  'Apr–Jun',
+  'Jul–Sep',
+  'Okt–Des',
+] as const;
+
+export const buildAvailablePeriodOptions = (
+  availableMonths: Array<{ key: string; label: string }>
+): {
+  years: Array<{ key: string; label: string }>;
+  quarters: Array<{ key: string; label: string }>;
+} => {
+  const yearSet = new Set<string>();
+  const quarterSet = new Set<string>();
+
+  for (const m of availableMonths) {
+    if (!/^\d{4}-\d{2}$/.test(m.key)) continue;
+    const year = m.key.slice(0, 4);
+    const monthNum = Number(m.key.slice(5, 7));
+    yearSet.add(year);
+    if (monthNum >= 1 && monthNum <= 12) {
+      const q = Math.ceil(monthNum / 3);
+      quarterSet.add(`${year}-Q${q}`);
+    }
+  }
+
+  const years = Array.from(yearSet)
+    .sort()
+    .map((y) => ({ key: `year:${y}`, label: `Tahun ${y}` }));
+
+  const quarters = Array.from(quarterSet)
+    .sort()
+    .map((qk) => {
+      const [y, qStr] = qk.split('-Q');
+      const qIdx = Number(qStr) - 1;
+      const roman = QUARTER_ROMAN[qIdx] || qStr;
+      const span = QUARTER_RANGE_LABELS[qIdx] || '';
+      return {
+        key: `quarter:${qk}`,
+        label: `Triwulan ${roman} ${y}${span ? ` (${span})` : ''}`,
+      };
+    });
+
+  return { years, quarters };
+};
+
 export const computeSentimentSummary = (
   allRows: SentimenPostRow[],
   selectedMonthKey: string
@@ -1120,7 +1190,7 @@ export const computeSentimentSummary = (
   const filtered =
     selectedMonthKey === 'all'
       ? allRows
-      : allRows.filter((r) => r.monthKey === selectedMonthKey);
+      : allRows.filter((r) => matchesPeriodFilter(r.monthKey, selectedMonthKey));
 
   let totalPos = 0;
   let totalNet = 0;

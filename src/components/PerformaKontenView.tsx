@@ -13,9 +13,11 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  DailyNarrativeOverrideRecord,
   DimensiCommentEntry,
   FollowerGranularity,
   LightweightTone,
+  MediaItem,
   PerformaSourceConfig,
   PerformaSubSection,
   RawContentRow,
@@ -24,6 +26,7 @@ import {
 import {
   SOCIAL_CHANNEL_BRANDS,
   analyzeDimensiEntries,
+  buildAvailablePeriodOptions,
   cleanDimensiCommentText,
   computeBreakdownStats,
   computeChannelPostShare,
@@ -31,7 +34,9 @@ import {
   computeFollowerSeries,
   computeLatestFollowersSnapshot,
   computeSentimentSummary,
+  matchesPeriodFilter,
 } from '../services/contentPerformanceService';
+import { buildPerformaLaporanBundle } from '../services/performaReportService';
 import {
   AudienceResponsePanel,
   BreakdownPieCard,
@@ -41,6 +46,7 @@ import {
   SentimentMonthlyPanel,
   SocialPlatformBadge,
 } from './PerformaCharts';
+import { PerformaLaporanView } from './PerformaLaporanView';
 
 interface PerformaKontenViewProps {
   activeSubSection: PerformaSubSection;
@@ -48,6 +54,13 @@ interface PerformaKontenViewProps {
   rawRows: RawContentRow[];
   sentimenRows: SentimenPostRow[];
   dimensiEntries: DimensiCommentEntry[];
+  eksternalItems: MediaItem[];
+  narrativeOverrides: Record<string, DailyNarrativeOverrideRecord>;
+  onSaveNarrativeOverride: (
+    key: string,
+    patch: Omit<DailyNarrativeOverrideRecord, 'dateISO' | 'updatedAt'>
+  ) => void;
+  onResetNarrativeOverride: (key: string) => void;
   sourceConfig: PerformaSourceConfig;
   isSyncing: boolean;
   onConnectBahanSheet: (url: string) => Promise<void>;
@@ -68,6 +81,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   rawRows,
   sentimenRows,
   dimensiEntries,
+  eksternalItems,
+  narrativeOverrides,
+  onSaveNarrativeOverride,
+  onResetNarrativeOverride,
   sourceConfig,
   isSyncing,
   onConnectBahanSheet,
@@ -111,19 +128,43 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       .map(([key, label]) => ({ key, label }));
   }, [rawRows, sentimenRows]);
 
+  const { years: availableYears, quarters: availableQuarters } = useMemo(
+    () => buildAvailablePeriodOptions(availableMonths),
+    [availableMonths]
+  );
+
+  const periodMode: 'all' | 'bulanan' | 'triwulan' | 'tahunan' = useMemo(() => {
+    if (selectedMonth === 'all') return 'all';
+    if (selectedMonth.startsWith('year:')) return 'tahunan';
+    if (selectedMonth.startsWith('quarter:')) return 'triwulan';
+    return 'bulanan';
+  }, [selectedMonth]);
+
   const selectedPeriodLabel = useMemo(() => {
-    if (selectedMonth === 'all') return 'Semua Bulan 2026';
+    if (selectedMonth === 'all') return 'Semua Periode 2026';
+    if (selectedMonth.startsWith('year:')) {
+      return (
+        availableYears.find((y) => y.key === selectedMonth)?.label ||
+        `Tahun ${selectedMonth.slice(5)}`
+      );
+    }
+    if (selectedMonth.startsWith('quarter:')) {
+      return (
+        availableQuarters.find((q) => q.key === selectedMonth)?.label ||
+        selectedMonth.slice(8)
+      );
+    }
     return (
       availableMonths.find((m) => m.key === selectedMonth)?.label ||
       selectedMonth
     );
-  }, [selectedMonth, availableMonths]);
+  }, [selectedMonth, availableMonths, availableYears, availableQuarters]);
 
   const filteredRawRows = useMemo(
     () =>
       selectedMonth === 'all'
         ? rawRows
-        : rawRows.filter((r) => r.monthKey === selectedMonth),
+        : rawRows.filter((r) => matchesPeriodFilter(r.monthKey, selectedMonth)),
     [rawRows, selectedMonth]
   );
 
@@ -197,12 +238,34 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const laporanBundle = useMemo(
+    () =>
+      buildPerformaLaporanBundle({
+        rawRows,
+        sentimenRows,
+        dimensiEntries,
+        eksternalItems,
+        selectedMonth,
+        periodLabel: selectedPeriodLabel,
+      }),
+    [
+      rawRows,
+      sentimenRows,
+      dimensiEntries,
+      eksternalItems,
+      selectedMonth,
+      selectedPeriodLabel,
+    ]
+  );
+
   // Dimensi analysis (respects selectedMonth filter & strips platform marker lines like IG/Tik/FB/X)
   const monthFilteredDimensiEntries = useMemo(() => {
     const scoped =
       selectedMonth === 'all'
         ? dimensiEntries
-        : dimensiEntries.filter((e) => e.monthKey === selectedMonth);
+        : dimensiEntries.filter((e) =>
+            matchesPeriodFilter(e.monthKey, selectedMonth)
+          );
     return scoped
       .map((e) => {
         const cleaned = cleanDimensiCommentText(e.comment);
@@ -784,28 +847,127 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Top Month Filter & Source Context Strip */}
+      {/* Top Period Filter (Bulanan / Triwulan / Tahunan) & Source Context Strip */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-lg px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <label
-            htmlFor="performa-month-filter"
-            className="text-xs font-medium text-slate-700 whitespace-nowrap"
-          >
+          <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
             Filter Periode:
-          </label>
-          <select
-            id="performa-month-filter"
-            value={selectedMonth}
-            onChange={(e) => setSelectedMonth(e.target.value)}
-            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+          </span>
+
+          <div
+            className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md"
+            role="group"
+            aria-label="Jenis Periode Laporan"
           >
-            <option value="all">Semua Bulan 2026</option>
-            {availableMonths.map((m) => (
-              <option key={m.key} value={m.key}>
-                {m.label}
-              </option>
-            ))}
-          </select>
+            <button
+              type="button"
+              onClick={() => setSelectedMonth('all')}
+              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                periodMode === 'all'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Semua
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (periodMode !== 'bulanan' && availableMonths.length > 0) {
+                  setSelectedMonth(availableMonths[availableMonths.length - 1].key);
+                }
+              }}
+              disabled={availableMonths.length === 0}
+              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap disabled:opacity-40 ${
+                periodMode === 'bulanan'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Bulanan
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (periodMode !== 'triwulan' && availableQuarters.length > 0) {
+                  setSelectedMonth(availableQuarters[availableQuarters.length - 1].key);
+                }
+              }}
+              disabled={availableQuarters.length === 0}
+              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap disabled:opacity-40 ${
+                periodMode === 'triwulan'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Triwulan
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (periodMode !== 'tahunan' && availableYears.length > 0) {
+                  setSelectedMonth(availableYears[availableYears.length - 1].key);
+                }
+              }}
+              disabled={availableYears.length === 0}
+              className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap disabled:opacity-40 ${
+                periodMode === 'tahunan'
+                  ? 'bg-white text-slate-900 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tahunan
+            </button>
+          </div>
+
+          {periodMode === 'bulanan' && (
+            <select
+              id="performa-month-filter"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+              aria-label="Pilih Bulan"
+            >
+              {availableMonths.map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {periodMode === 'triwulan' && (
+            <select
+              id="performa-quarter-filter"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+              aria-label="Pilih Triwulan"
+            >
+              {availableQuarters.map((q) => (
+                <option key={q.key} value={q.key}>
+                  {q.label}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {periodMode === 'tahunan' && (
+            <select
+              id="performa-year-filter"
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+              aria-label="Pilih Tahun"
+            >
+              {availableYears.map((y) => (
+                <option key={y.key} value={y.key}>
+                  {y.label}
+                </option>
+              ))}
+            </select>
+          )}
+
           <span className="text-xs text-slate-500 font-mono-tabular">
             · {fmtInt(filteredRawRows.length)} baris Raw · {selectedPeriodLabel}
           </span>
@@ -1236,6 +1398,17 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
           {renderDimensiSection()}
         </>
+      )}
+
+      {/* SECTION D: Laporan Formal & Holistik */}
+      {activeSubSection === 'laporan' && (
+        <PerformaLaporanView
+          bundle={laporanBundle}
+          overrideRecord={narrativeOverrides[laporanBundle.overrideKey]}
+          onSaveOverride={onSaveNarrativeOverride}
+          onResetOverride={onResetNarrativeOverride}
+          readOnly={readOnly}
+        />
       )}
     </div>
   );

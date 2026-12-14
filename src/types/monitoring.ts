@@ -54,6 +54,7 @@ export interface DailyNarrativeOverrideRecord {
   negativeBerita?: string;
   negativeMedsos?: string;
   recommendations?: string[];
+  reportSections?: Record<string, string>;
 }
 
 export interface ColumnMapping {
@@ -173,6 +174,7 @@ export type PerformaSubSection =
   | 'proporsi-followers'
   | 'kategori-respon'
   | 'er-sentimen'
+  | 'laporan'
   | 'sumber-performa';
 
 export type SocialChannelKey = 'ig' | 'tiktok' | 'x' | 'fb';

@@ -219,6 +219,19 @@ export const normalizeNarrativeOverridesMap = (
         (x): x is string => typeof x === 'string'
       );
     }
+    if (rec.reportSections && typeof rec.reportSections === 'object') {
+      const safeSections: Record<string, string> = {};
+      for (const [secKey, secVal] of Object.entries(
+        rec.reportSections as Record<string, unknown>
+      )) {
+        if (isSafeMapKey(secKey) && typeof secVal === 'string') {
+          safeSections[secKey] = secVal;
+        }
+      }
+      if (Object.keys(safeSections).length > 0) {
+        normalized.reportSections = safeSections;
+      }
+    }
     out[key] = normalized;
   }
   return out;

@@ -341,3 +341,55 @@ export const formatDailyAnalysisCopyText = (params: {
   );
   return lines.join('\n');
 };
+
+export const formatPerformaLaporanCopyText = (params: {
+  periodLabel: string;
+  sections: Array<{ number: string; title: string; narrative: string; metaNote?: string }>;
+  top3Posts: Array<{
+    rank: number;
+    topic: string;
+    category: string;
+    dateRaw: string;
+    totalRespon: number;
+  }>;
+  positivePointers?: string[];
+  negativePointers?: string[];
+}): string => {
+  const lines: string[] = [
+    `LAPORAN PERFORMA KONTEN & MONITOR EKSTERNAL BRIN`,
+    `Periode: ${params.periodLabel}`,
+    '',
+  ];
+
+  for (const sec of params.sections) {
+    lines.push(`${sec.number}. ${sec.title}`);
+    if (sec.metaNote) lines.push(`(${sec.metaNote})`);
+    lines.push(sec.narrative);
+    if (sec.number === '4' && params.top3Posts.length > 0) {
+      lines.push('Rincian Top 3 (Berdasarkan akumulasi seluruh metrik):');
+      for (const p of params.top3Posts) {
+        lines.push(
+          `${p.rank}. ${p.topic} [${p.category} · ${p.dateRaw}] — ${Math.round(p.totalRespon).toLocaleString('id-ID')} respon`
+        );
+      }
+    }
+    if (sec.number === '6') {
+      if (params.positivePointers && params.positivePointers.length > 0) {
+        lines.push('Substansi Apresiasi Audiens (Positif):');
+        for (const ptr of params.positivePointers) {
+          lines.push(`- ${ptr}`);
+        }
+      }
+      if (params.negativePointers && params.negativePointers.length > 0) {
+        lines.push('Substansi Kritik & Sorotan (Negatif):');
+        for (const ptr of params.negativePointers) {
+          lines.push(`- ${ptr}`);
+        }
+      }
+    }
+    lines.push('');
+  }
+
+  lines.push('Disusun melalui Dasbor Media Sosial BRIN · Tim Produksi Media Sosial BRIN');
+  return lines.join('\n');
+};
