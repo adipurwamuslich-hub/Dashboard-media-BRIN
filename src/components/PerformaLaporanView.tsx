@@ -333,7 +333,11 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
               {mainBody}
             </p>
           )}
-          <div className="pt-2.5 border-t border-slate-100 print:border-t-0 print:pt-1 text-[14px] print:text-[14px] leading-[1.65] print:leading-[1.75] print:text-justify text-slate-700">
+          <div
+            className={`${
+              mainBody ? 'pt-2.5 border-t border-slate-100 print:pt-1' : 'pt-0.5'
+            } print:border-t-0 text-[14px] print:text-[14px] leading-[1.65] print:leading-[1.75] print:text-justify text-slate-700`}
+          >
             <span className="font-semibold text-[#064CFA] mr-1.5">Insight:</span>
             <span>{insightBody}</span>
           </div>

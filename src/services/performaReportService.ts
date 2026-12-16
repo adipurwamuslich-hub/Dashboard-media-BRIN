@@ -538,13 +538,13 @@ const buildSubstancePointers = (
     return Array.from(counts.entries())
       .sort((a, b) => b[1] - a[1])
       .slice(0, 2)
-      .map(([t]) => `«${t}»`);
+      .map(([t]) => t);
   };
 
   const formatPositivePointer = (dim: string): string => {
     const titles = collectSampleTitles(dim, 'Positif');
     const titleClause =
-      titles.length > 0 ? `, terutama pada unggahan ${titles.join(' dan ')}` : '';
+      titles.length > 0 ? `, terutama pada konten ${titles.join(' dan ')}` : '';
     switch (dim) {
       case 'Dukungan & Respons Positif Umum':
         return `Antusiasme dan dukungan publik terhadap konten edukasi sains yang dikemas komunikatif serta dekat dengan keseharian audiens${titleClause}.`;
@@ -564,7 +564,7 @@ const buildSubstancePointers = (
   const formatNegativePointer = (dim: string): string => {
     const titles = collectSampleTitles(dim, 'Negatif');
     const titleClause =
-      titles.length > 0 ? `, sebagaimana mencuat pada ${titles.join(' dan ')}` : '';
+      titles.length > 0 ? `, sebagaimana mencuat pada konten ${titles.join(' dan ')}` : '';
     switch (dim) {
       case 'Kritik & Skeptisisme Umum':
         return `Skeptisisme dan nada kritis warganet yang muncul terhadap pengemasan konten, sensitivitas momentum publikasi, maupun anggapan kurang relevannya topik${titleClause}.`;
@@ -600,8 +600,8 @@ const buildSubstancePointers = (
     .slice(0, 2);
   if (positiveSubstancePointers.length === 0 && topPosSentPosts.length > 0) {
     positiveSubstancePointers = [
-      `Apresiasi audiens terkonsentrasi pada konten riset aplikatif dan berdampak langsung seperti ${topPosSentPosts
-        .map((s) => `«${cleanTitle(s.title)}»`)
+      `Apresiasi audiens terkonsentrasi pada publikasi riset aplikatif dan berdampak langsung seperti konten ${topPosSentPosts
+        .map((s) => cleanTitle(s.title))
         .join(' serta ')}.`,
     ];
   } else if (topPosSentPosts.length > 0) {
@@ -611,8 +611,8 @@ const buildSubstancePointers = (
     );
     if (missingTopPos.length > 0 && positiveSubstancePointers.length < 3) {
       positiveSubstancePointers.push(
-        `Lonjakan dukungan terbesar pada tabulasi sentimen juga terekam pada topik ${missingTopPos
-          .map((s) => `«${cleanTitle(s.title)}»`)
+        `Lonjakan dukungan terbesar pada tabulasi sentimen juga terekam pada konten ${missingTopPos
+          .map((s) => cleanTitle(s.title))
           .join(' dan ')}.`
       );
     }
@@ -624,8 +624,8 @@ const buildSubstancePointers = (
     .slice(0, 2);
   if (negativeSubstancePointers.length === 0 && topNegSentPosts.length > 0) {
     negativeSubstancePointers = [
-      `Komentar negatif paling banyak terkumpul pada unggahan yang memicu sorotan tinggi, antara lain ${topNegSentPosts
-        .map((s) => `«${cleanTitle(s.title)}»`)
+      `Komentar negatif paling banyak terkumpul pada publikasi yang memicu sorotan tinggi, antara lain konten ${topNegSentPosts
+        .map((s) => cleanTitle(s.title))
         .join(' dan ')}.`,
     ];
   } else if (topNegSentPosts.length > 0) {
@@ -635,8 +635,8 @@ const buildSubstancePointers = (
     );
     if (missingTopNeg.length > 0 && negativeSubstancePointers.length < 3) {
       negativeSubstancePointers.push(
-        `Dari sisi volume komentar terbanyak, gelombang kritik tertinggi terpusat pada unggahan ${missingTopNeg
-          .map((s) => `«${cleanTitle(s.title)}»`)
+        `Dari sisi volume komentar terbanyak, gelombang kritik tertinggi terpusat pada konten ${missingTopNeg
+          .map((s) => cleanTitle(s.title))
           .join(' serta ')}.`
       );
     }
@@ -924,7 +924,7 @@ const buildFormalNarratives = (ctx: {
     const third = top3Posts[2];
     const others = [second, third]
       .filter(Boolean)
-      .map((p) => `«${p.topic}» (${p.category}, ${fmtInt(p.totalRespon)} respon)`)
+      .map((p) => `konten ${p.topic} (${p.category}, ${fmtInt(p.totalRespon)} respon)`)
       .join(' serta ');
     const ratio12 = second && second.totalRespon > 0 ? first.totalRespon / second.totalRespon : 1;
     const themeKind = classifyTop3Theme(top3Posts);
@@ -940,25 +940,25 @@ const buildFormalNarratives = (ctx: {
       top3Insight = `Insight: Masuknya konten bertema riset harian dan pengumuman jeda meteor ke jajaran tiga teratas menandai tingginya keterlibatan audiens yang sekaligus membawa perdebatan ekspektasi publik mengenai arah serta relevansi riset BRIN.`;
     } else if (themeKind === 'public_service') {
       top3Insight = pickVariant(seed, 31, [
-        `Insight: Dominasi konten layanan publik seperti «${serviceTopicRef}» di jajaran puncak menunjukkan bahwa akses langsung terhadap program pengembangan talenta dan informasi terbuka BRIN menjadi magnet interaksi serta simpan-bagikan paling kuat pada ${periodText}.`,
+        `Insight: Dominasi layanan publik seperti konten ${serviceTopicRef} di jajaran puncak menunjukkan bahwa akses langsung terhadap program pengembangan talenta dan informasi terbuka BRIN menjadi magnet interaksi serta simpan-bagikan paling kuat pada ${periodText}.`,
         `Insight: Tingginya respons terhadap unggahan informasi program dan peluang magang memperlihatkan pola perilaku audiens yang memanfaatkan kanal resmi BRIN sebagai rujukan utama kesempatan karier riset dan keterlibatan publik.`,
       ]);
     } else if (themeKind === 'disaster_sky') {
       top3Insight = ratio12 >= 2.2
-        ? `Insight: Keunggulan mencolok «${first.topic}» (${fmtDec(ratio12, 1)}x lipat di atas posisi kedua) menegaskan bahwa isu fenomena alam, cuaca ekstrem, dan mitigasi risiko langsung memicu lonjakan penyebaran organik jauh melampaui konten rutin.`
+        ? `Insight: Keunggulan mencolok konten ${first.topic} (${fmtDec(ratio12, 1)}x lipat di atas posisi kedua) menegaskan bahwa isu fenomena alam, cuaca ekstrem, dan mitigasi risiko langsung memicu lonjakan penyebaran organik jauh melampaui konten rutin.`
         : `Insight: Konsentrasi respon pada topik kebencanaan, iklim, dan fenomena astronomi membuktikan kepekaan audiens terhadap sains yang menjawab kekhawatiran aktual maupun momentum alam yang dapat diamati langsung.`;
     } else if (themeKind === 'biodiversity') {
       top3Insight = pickVariant(seed, 32, [
-        `Insight: Menguatnya daya tarik konten kekayaan hayati dan penemuan lokal seperti «${first.topic}» menunjukkan bahwa narasi kebanggaan ilmiah Nusantara sangat efektif memperluas jangkauan non-pengikut secara organik.`,
+        `Insight: Menguatnya daya tarik bahasan kekayaan hayati dan penemuan lokal seperti konten ${first.topic} menunjukkan bahwa narasi kebanggaan ilmiah Nusantara sangat efektif memperluas jangkauan non-pengikut secara organik.`,
         `Insight: Tingginya interaksi pada topik flora-fauna dan jejak budaya lokal menandai kuatnya emosi positif audiens ketika riset BRIN mengangkat kekhasan biodiversitas Indonesia.`,
       ]);
     } else {
       top3Insight = ratio12 >= 2
-        ? `Insight: Konten «${first.topic}» mendominasi interaksi secara tunggal (${fmtInt(first.totalRespon)} respon), menunjukkan bahwa topik dengan pengemasan relevan terhadap kebutuhan publik mampu menciptakan efek bola salju di luar rata-rata unggahan harian.`
+        ? `Insight: Konten ${first.topic} mendominasi interaksi secara tunggal (${fmtInt(first.totalRespon)} respon), menunjukkan bahwa topik dengan pengemasan relevan terhadap kebutuhan publik mampu menciptakan efek bola salju di luar rata-rata unggahan harian.`
         : `Insight: Berimbangnya perolehan respon di antara tiga konten teratas memperlihatkan ketertarikan audiens yang merata antara inovasi terapan dan informasi publik berbasis manfaat nyata.`;
     }
 
-    top3Konten = `Berdasarkan akumulasi seluruh metrik interaksi, posisi teratas ditempati konten «${first.topic}» (${first.category}, ${first.dateRaw}) dengan ${fmtInt(first.totalRespon)} respon${first.totalViews > 0 ? ` dan ${fmtInt(first.totalViews)} penayangan` : ''}${others ? `, diikuti ${others}` : ''}.\n\n${top3Insight}`;
+    top3Konten = `Berdasarkan akumulasi seluruh metrik interaksi, posisi teratas ditempati konten ${first.topic} (${first.category}, ${first.dateRaw}) dengan ${fmtInt(first.totalRespon)} respon${first.totalViews > 0 ? ` dan ${fmtInt(first.totalViews)} penayangan` : ''}${others ? `, diikuti ${others}` : ''}.\n\n${top3Insight}`;
   }
 
   // -------------------------------------------------------------------------
@@ -977,13 +977,6 @@ const buildFormalNarratives = (ctx: {
     const leadViewCh = byTotalViews[0];
     const leadViewShare =
       grandTotalViews > 0 ? (leadViewCh.totalChannelViews / grandTotalViews) * 100 : 0;
-
-    const channelLines = activeViewChannels.map((g) => {
-      const rankList = g.items
-        .map((it) => `(${it.rank}) «${it.topic}» (${fmtInt(it.views)} views)`)
-        .join(', ');
-      return `${g.label}: ${rankList}`;
-    });
 
     // Dynamic analytical Insight for Top Views
     const top1Titles = activeViewChannels
@@ -1017,17 +1010,17 @@ const buildFormalNarratives = (ctx: {
 
     let viewsInsight = '';
     if (xTop1IsCrisis && xGroup?.items[0]) {
-      viewsInsight = `Insight: Tingginya penayangan puncak di ${xGroup.label} melalui «${xGroup.items[0].topic}» (${fmtInt(xGroup.items[0].views)} views) menunjukkan bahwa unggahan klarifikasi atau isu sensitif menyedot perhatian impresi masif pada lini masa teks, kontras dengan ${igGroup?.label || 'Instagram'} dan ${fbGroup?.label || 'Facebook BRIN'} yang perolehan views tertingginya tetap ditopang konten layanan publik serta sains populer.`;
+      viewsInsight = `Insight: Tingginya penayangan puncak di ${xGroup.label} melalui konten ${xGroup.items[0].topic} (${fmtInt(xGroup.items[0].views)} views) menunjukkan bahwa unggahan klarifikasi atau isu sensitif menyedot perhatian impresi masif pada lini masa teks, kontras dengan ${igGroup?.label || 'Instagram'} dan ${fbGroup?.label || 'Facebook BRIN'} yang perolehan views tertingginya tetap ditopang konten layanan publik serta sains populer.`;
     } else if (sharedTop1 && sharedTop1.channels.length >= 2) {
       const otherLeader = top1Titles.find(
         (t) => t.item.topic.toLowerCase() !== sharedTop1.raw.toLowerCase()
       );
       const contrastClause = otherLeader
-        ? ` Sementara itu, ${otherLeader.label} menempatkan «${otherLeader.item.topic}» (${fmtInt(otherLeader.item.views)} views) di posisi puncak karena karakteristik audiensnya lebih responsif terhadap informasi spesifik kanal.`
+        ? ` Sementara itu, ${otherLeader.label} menempatkan konten ${otherLeader.item.topic} (${fmtInt(otherLeader.item.views)} views) di posisi puncak karena karakteristik audiensnya lebih responsif terhadap informasi spesifik kanal.`
         : '';
-      viewsInsight = `Insight: Konten «${sharedTop1.raw}» menembus peringkat pertama penayangan secara bersamaan di ${joinIdList(sharedTop1.channels)}, menandakan topik dengan daya tarik universal dan urgensi publik mampu menembus algoritma lintas platform sekaligus.${contrastClause}`;
+      viewsInsight = `Insight: Konten ${sharedTop1.raw} menembus peringkat pertama penayangan secara bersamaan di ${joinIdList(sharedTop1.channels)}, menandakan topik dengan daya tarik universal dan urgensi publik mampu menembus algoritma lintas platform sekaligus.${contrastClause}`;
     } else if (tikTopHasDebate && tikGroup?.items[0]) {
-      viewsInsight = `Insight: Sebaran Top Views memperlihatkan perbedaan karakter algoritma per platform: ${tikGroup.label} mencatat jangkauan tinggi pada konten naratif yang juga memantik diskusi publik seperti «${tikGroup.items[0].topic}» (${fmtInt(tikGroup.items[0].views)} views), sedangkan ${fbGroup?.label || 'Facebook BRIN'} dan ${igGroup?.label || 'Instagram'} lebih stabil mengonversi unggahan layanan serta riset visual menjadi penayangan tinggi.`;
+      viewsInsight = `Insight: Sebaran Top Views memperlihatkan perbedaan karakter algoritma per platform: ${tikGroup.label} mencatat jangkauan tinggi pada publikasi naratif yang juga memantik diskusi publik seperti konten ${tikGroup.items[0].topic} (${fmtInt(tikGroup.items[0].views)} views), sedangkan ${fbGroup?.label || 'Facebook BRIN'} dan ${igGroup?.label || 'Instagram'} lebih stabil mengonversi unggahan layanan serta riset visual menjadi penayangan tinggi.`;
     } else if (metaServiceLead) {
       viewsInsight = pickVariant(seed, 41, [
         `Insight: Dominasi informasi magang dan beasiswa pada Top 3 views di Instagram dan Facebook BRIN membuktikan konten berorientasi kebutuhan langsung masyarakat memiliki daya distribusi organik yang konsisten, sementara ${leadViewCh.label} menyumbang ${fmtDec(leadViewShare, 1)}% dari total penayangan periode ini.`,
@@ -1040,7 +1033,7 @@ const buildFormalNarratives = (ctx: {
       ]);
     }
 
-    topViewsKanal = `Pada ${periodText}, peringkat Top 1, 2, dan 3 konten dengan jumlah penayangan (views) tertinggi di masing-masing kanal tercatat sebagai berikut — ${channelLines.join('; ')}.\n\n${viewsInsight}`;
+    topViewsKanal = viewsInsight;
   }
 
   // -------------------------------------------------------------------------
@@ -1138,12 +1131,12 @@ const buildFormalNarratives = (ctx: {
       .filter((s) => s.totalPos > 0)
       .sort((a, b) => b.totalPos - a.totalPos)
       .slice(0, 2)
-      .map((s) => `«${cleanTitle(s.title)}»`);
+      .map((s) => `konten ${cleanTitle(s.title)}`);
     const negTopPosts = [...sentimenRows]
       .filter((s) => s.totalNeg > 0)
       .sort((a, b) => b.totalNeg - a.totalNeg)
       .slice(0, 2)
-      .map((s) => `«${cleanTitle(s.title)}»`);
+      .map((s) => `konten ${cleanTitle(s.title)}`);
 
     // Channels inside active period with highest negative & positive rates
     const activeChSent = sentimentSummary.byChannel.filter((c) => c.total >= 15);
@@ -1174,7 +1167,7 @@ const buildFormalNarratives = (ctx: {
               const topForM = [...sentimenRows]
                 .filter((s) => s.monthKey === m.monthKey && s.totalNeg > 0)
                 .sort((a, b) => b.totalNeg - a.totalNeg)[0];
-              return topForM ? `«${cleanTitle(topForM.title)}» (${m.label})` : null;
+              return topForM ? `konten ${cleanTitle(topForM.title)} (${m.label})` : null;
             })
             .filter((x): x is string => Boolean(x))
         : negTopPosts;
@@ -1193,7 +1186,7 @@ const buildFormalNarratives = (ctx: {
 
     const posSubstance =
       posTopPosts.length > 0
-        ? `Sentimen positif terutama didorong oleh unggahan ${posTopPosts.join(' dan ')}${dimPosTop.length > 0 ? `, dengan fokus dukungan pada ${dimPosTop.join(' serta ')}` : ''}.`
+        ? `Sentimen positif terutama didorong oleh ${posTopPosts.join(' dan ')}${dimPosTop.length > 0 ? `, dengan fokus dukungan pada ${dimPosTop.join(' serta ')}` : ''}.`
         : 'Sentimen positif berpusat pada apresiasi terhadap konten edukasi dan capaian riset BRIN.';
 
     let negSubstance = '';
