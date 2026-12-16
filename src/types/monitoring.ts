@@ -193,15 +193,19 @@ export interface RawContentRow {
   heuristic: string; // Col D
   igPost: number; // Col E
   igFollower: number | null; // Col F
+  igViews: number; // Col K
   igEr: number | null; // Col L
   tikPost: number; // Col O
   tikFollower: number | null; // Col P
+  tikViews: number; // Col U
   tikEr: number | null; // Col V
   xPost: number; // Col Y
   xFollower: number | null; // Col Z
+  xViews: number; // Col AE
   xEr: number | null; // Col AF
   fbPost: number; // Col AI
   fbFollower: number | null; // Col AJ
+  fbViews: number; // Col AO
   fbEr: number | null; // Col AP
   totalFollowers: number | null;
   totalPost: number;

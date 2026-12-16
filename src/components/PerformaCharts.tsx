@@ -35,6 +35,7 @@ import {
 } from '../types/monitoring';
 import {
   CategoryBreakdownItem,
+  ChannelTopViewsGroup,
   ChannelUploadShare,
   FollowerTrendPoint,
   SOCIAL_CHANNEL_BRANDS,
@@ -2476,6 +2477,233 @@ export const SentimentMonthlyPanel: React.FC<{
           )}
         </div>
       </div>
+    </div>
+  );
+};
+
+const fmtCompactViews = (n: number): string => {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2).replace('.', ',')} jt`;
+  if (n >= 10_000) return `${(n / 1_000).toFixed(1).replace('.', ',')} rb`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1).replace('.', ',')} rb`;
+  return fmtInt(n);
+};
+
+// ---------------------------------------------------------------------------
+// 5B. Top Views Konten per Kanal (Podium 1, 2, 3 dalam 1 Baris Horizontal)
+// ---------------------------------------------------------------------------
+
+export const TopViewsByChannelPanel: React.FC<{
+  groups: ChannelTopViewsGroup[];
+  periodLabel?: string;
+  variant?: 'dashboard' | 'report';
+}> = ({ groups, periodLabel, variant = 'dashboard' }) => {
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+
+  const hasAnyViews = useMemo(
+    () => groups.some((g) => g.items.length > 0),
+    [groups]
+  );
+
+  const isReport = variant === 'report';
+
+  return (
+    <div className="space-y-4">
+      {!isReport && (
+        <div>
+          <h3 className="text-base font-semibold text-slate-900">
+            Top Views Konten per Kanal (Podium 1, 2, dan 3)
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Peringkat Top 1, 2, dan 3 konten berdasarkan metrik penayangan (views) pada setiap kanal ·{' '}
+            {periodLabel || 'periode aktif'}
+          </p>
+        </div>
+      )}
+
+      {!hasAnyViews ? (
+        <p className="text-sm text-slate-500 py-6 text-center">
+          Belum tersedia data penayangan (views) konten per kanal pada periode terpilih.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3.5 print:gap-3 items-stretch">
+          {groups.map((g) => {
+            const brand = SOCIAL_CHANNEL_BRANDS[g.key];
+            const item1 = g.items[0];
+            const item2 = g.items[1];
+            const item3 = g.items[2];
+
+            // Compute stepped podium heights: rank #1 tallest, #2 medium, #3 lowest
+            const h1 = 80;
+            const rawH2 = item2 && item1 ? Math.round((item2.views / item1.views) * 72) : 0;
+            const h2 = item2 ? Math.max(40, Math.min(62, rawH2)) : 0;
+            const rawH3 = item3 && item1 ? Math.round((item3.views / item1.views) * 68) : 0;
+            const h3 = item3 ? Math.max(24, Math.min(h2 ? h2 - 10 : 44, rawH3)) : 0;
+
+            const podiumOrder = [
+              { item: item2, rank: 2, heightPx: h2 },
+              { item: item1, rank: 1, heightPx: h1 },
+              { item: item3, rank: 3, heightPx: h3 },
+            ];
+
+            return (
+              <div
+                key={g.key}
+                className={`relative overflow-hidden bg-white border border-slate-200 rounded-xl flex flex-col print-avoid-break ${
+                  isReport
+                    ? 'print:border print:border-slate-200 print:rounded-lg'
+                    : ''
+                }`}
+              >
+                <div
+                  className="h-[3px] w-full shrink-0"
+                  style={{ background: brand.cssGradientOrPattern }}
+                />
+
+                {/* Channel Title Bar */}
+                <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center gap-2">
+                  <SocialPlatformBadge
+                    channel={g.key}
+                    color={g.color}
+                    size="sm"
+                  />
+                  <span
+                    className="text-sm print:text-[13.5px] font-bold truncate"
+                    style={{ color: brand.textColor }}
+                  >
+                    {g.label}
+                  </span>
+                </div>
+
+                {g.items.length === 0 ? (
+                  <div className="flex-1 flex items-center justify-center p-5 text-xs text-slate-400 text-center">
+                    Belum ada data penayangan pada kanal ini.
+                  </div>
+                ) : (
+                  <>
+                    {/* Visual Podium Stage (2 - 1 - 3) */}
+                    <div className="px-3 pt-4 pb-0 bg-slate-50/75 border-b border-slate-200/80">
+                      <div className="grid grid-cols-3 gap-1.5 items-end h-[112px]">
+                        {podiumOrder.map((slot) => {
+                          if (!slot.item) {
+                            return <div key={slot.rank} className="h-full" />;
+                          }
+                          const isFirst = slot.rank === 1;
+                          const isSecond = slot.rank === 2;
+                          const slotHoverId = `${g.key}-${slot.rank}`;
+                          const isHovered = hoveredKey === slotHoverId;
+
+                          return (
+                            <div
+                              key={slot.rank}
+                              onMouseEnter={() => setHoveredKey(slotHoverId)}
+                              onMouseLeave={() => setHoveredKey(null)}
+                              title={`Top ${slot.rank}: ${slot.item.topic} (${fmtInt(slot.item.views)} views)`}
+                              className="flex flex-col items-center justify-end h-full cursor-default select-none"
+                            >
+                              <span
+                                className={`font-mono-tabular text-[10.5px] print:text-[10px] leading-none mb-1.5 whitespace-nowrap ${
+                                  isFirst
+                                    ? 'font-bold'
+                                    : isSecond
+                                      ? 'font-semibold text-slate-700'
+                                      : 'font-medium text-slate-500'
+                                }`}
+                                style={isFirst ? { color: brand.textColor } : undefined}
+                              >
+                                {fmtCompactViews(slot.item.views)}
+                              </span>
+
+                              <div
+                                className={`w-full rounded-t-md flex flex-col items-center justify-start pt-2 transition-transform duration-150 ${
+                                  isHovered ? '-translate-y-0.5' : ''
+                                }`}
+                                style={{
+                                  height: `${slot.heightPx}px`,
+                                  background: isFirst
+                                    ? brand.cssGradientOrPattern
+                                    : isSecond
+                                      ? '#CBD5E1'
+                                      : '#E2E8F0',
+                                }}
+                              >
+                                <span
+                                  className={`font-display font-extrabold leading-none font-mono-tabular ${
+                                    isFirst
+                                      ? 'text-lg text-white'
+                                      : isSecond
+                                        ? 'text-sm text-slate-800'
+                                        : 'text-xs text-slate-600'
+                                  }`}
+                                >
+                                  {slot.rank}
+                                </span>
+                                {isFirst && (
+                                  <span className="mt-1 text-[8.5px] font-semibold uppercase tracking-wider text-white/85">
+                                    Top 1
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Top 1, 2, 3 Content Names & Views */}
+                    <div className="p-3 divide-y divide-slate-100 flex-1 flex flex-col justify-start">
+                      {g.items.map((item) => {
+                        const isFirst = item.rank === 1;
+                        const rowHoverId = `${g.key}-${item.rank}`;
+                        const isHovered = hoveredKey === rowHoverId;
+
+                        return (
+                          <div
+                            key={item.id}
+                            onMouseEnter={() => setHoveredKey(rowHoverId)}
+                            onMouseLeave={() => setHoveredKey(null)}
+                            className={`py-2 first:pt-0 last:pb-0 rounded transition-colors px-1 -mx-1 ${
+                              isHovered ? 'bg-slate-50' : ''
+                            }`}
+                          >
+                            <div className="flex items-start gap-2">
+                              <span
+                                className={`font-mono-tabular text-[11px] print:text-[11.5px] font-bold shrink-0 w-4 pt-0.5 ${
+                                  isFirst ? '' : 'text-slate-400'
+                                }`}
+                                style={isFirst ? { color: brand.textColor } : undefined}
+                              >
+                                {item.rank}.
+                              </span>
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div
+                                  className={`text-[12px] print:text-[12px] leading-snug ${
+                                    isFirst
+                                      ? 'font-semibold text-slate-900'
+                                      : 'font-medium text-slate-800'
+                                  }`}
+                                >
+                                  {item.topic}
+                                </div>
+                                <div className="text-[10.5px] print:text-[11px] text-slate-500 font-mono-tabular flex flex-wrap items-center gap-x-1.5">
+                                  <span className="font-semibold text-slate-700">
+                                    {fmtInt(item.views)} views
+                                  </span>
+                                  <span aria-hidden="true">·</span>
+                                  <span>{item.dateRaw}</span>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

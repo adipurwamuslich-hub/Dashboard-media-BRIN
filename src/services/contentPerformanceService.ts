@@ -281,6 +281,7 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
 
   const colIgPost = findHeaderIndex(headers, ['IG Post'], 4); // E
   const colIgFol = findHeaderIndex(headers, ['IG Follower', 'IG Followers'], 5); // F
+  const colIgView = findHeaderIndex(headers, ['IG View', 'IG Views'], 10); // K
   const colIgEr = findHeaderIndex(headers, ['IG ER'], 11); // L
 
   const colTikPost = findHeaderIndex(headers, ['Tik Post', 'TikTok Post'], 14); // O
@@ -289,14 +290,21 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
     ['Tik Follower', 'TikTok Follower', 'Tik Followers'],
     15
   ); // P
+  const colTikView = findHeaderIndex(
+    headers,
+    ['Tik View', 'Tik Views', 'TikTok View', 'TikTok Views'],
+    20
+  ); // U
   const colTikEr = findHeaderIndex(headers, ['Tik ER', 'TikTok ER'], 21); // V
 
   const colXPost = findHeaderIndex(headers, ['X Post'], 24); // Y
   const colXFol = findHeaderIndex(headers, ['X Follower', 'X Followers'], 25); // Z
+  const colXView = findHeaderIndex(headers, ['X View', 'X Views'], 30); // AE
   const colXEr = findHeaderIndex(headers, ['X ER'], 31); // AF
 
   const colFbPost = findHeaderIndex(headers, ['FB Post'], 34); // AI
   const colFbFol = findHeaderIndex(headers, ['FB Follower', 'FB Followers'], 35); // AJ
+  const colFbView = findHeaderIndex(headers, ['FB View', 'FB Views'], 40); // AO
   const colFbEr = findHeaderIndex(headers, ['FB ER'], 41); // AP
 
   const colTotalFol = findHeaderIndex(headers, ['Total Followers'], 44);
@@ -330,6 +338,11 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
     const xFollower = parseIdNumber(getCell(row, colXFol));
     const fbFollower = parseIdNumber(getCell(row, colFbFol));
 
+    const igViews = parseIdNumber(getCell(row, colIgView)) ?? 0;
+    const tikViews = parseIdNumber(getCell(row, colTikView)) ?? 0;
+    const xViews = parseIdNumber(getCell(row, colXView)) ?? 0;
+    const fbViews = parseIdNumber(getCell(row, colFbView)) ?? 0;
+
     const igEr = parseIdNumber(getCell(row, colIgEr));
     const tikEr = parseIdNumber(getCell(row, colTikEr));
     const xEr = parseIdNumber(getCell(row, colXEr));
@@ -352,15 +365,19 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
       heuristic,
       igPost,
       igFollower,
+      igViews,
       igEr,
       tikPost,
       tikFollower,
+      tikViews,
       tikEr,
       xPost,
       xFollower,
+      xViews,
       xEr,
       fbPost,
       fbFollower,
+      fbViews,
       fbEr,
       totalFollowers: parseIdNumber(getCell(row, colTotalFol)),
       totalPost,
@@ -966,6 +983,86 @@ export const computeBreakdownStats = (
         grandTotalRespon > 0 ? (val.totalRespon / grandTotalRespon) * 100 : 0,
     }))
     .sort((a, b) => b.count - a.count);
+};
+
+export interface TopViewEntry {
+  rank: number;
+  id: string;
+  dateRaw: string;
+  topic: string;
+  category: string;
+  heuristic: string;
+  views: number;
+  shareOfMaxPct: number;
+  totalRespon: number;
+}
+
+export interface ChannelTopViewsGroup {
+  key: SocialChannelKey;
+  label: string;
+  color: string;
+  textColor: string;
+  totalChannelViews: number;
+  rankedPostCount: number;
+  items: TopViewEntry[];
+}
+
+export const computeTopViewsByChannel = (
+  rows: RawContentRow[],
+  topN = 3
+): ChannelTopViewsGroup[] => {
+  const channelExtractors: Array<{
+    key: SocialChannelKey;
+    getViews: (r: RawContentRow) => number;
+  }> = [
+    { key: 'ig', getViews: (r) => r.igViews },
+    { key: 'tiktok', getViews: (r) => r.tikViews },
+    { key: 'x', getViews: (r) => r.xViews },
+    { key: 'fb', getViews: (r) => r.fbViews },
+  ];
+
+  return channelExtractors.map(({ key, getViews }) => {
+    const brand = SOCIAL_CHANNEL_BRANDS[key];
+    let totalChannelViews = 0;
+    const candidates: Array<{ row: RawContentRow; views: number }> = [];
+
+    for (const r of rows) {
+      const v = getViews(r);
+      if (v > 0) {
+        totalChannelViews += v;
+        candidates.push({ row: r, views: v });
+      }
+    }
+
+    candidates.sort((a, b) =>
+      b.views !== a.views
+        ? b.views - a.views
+        : b.row.totalRespon - a.row.totalRespon
+    );
+
+    const topSlice = candidates.slice(0, topN);
+    const maxViews = topSlice[0]?.views || 0;
+
+    return {
+      key,
+      label: brand.label,
+      color: brand.color,
+      textColor: brand.textColor,
+      totalChannelViews,
+      rankedPostCount: candidates.length,
+      items: topSlice.map((entry, idx) => ({
+        rank: idx + 1,
+        id: `${key}-${entry.row.id}`,
+        dateRaw: entry.row.dateRaw || parseIndonesianDate(entry.row.dateISO).display,
+        topic: entry.row.topic.replace(/\s+/g, ' ').trim(),
+        category: entry.row.category,
+        heuristic: entry.row.heuristic,
+        views: entry.views,
+        shareOfMaxPct: maxViews > 0 ? (entry.views / maxViews) * 100 : 0,
+        totalRespon: entry.row.totalRespon,
+      })),
+    };
+  });
 };
 
 export const computeErBenchmarks = (

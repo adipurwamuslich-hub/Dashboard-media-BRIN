@@ -34,6 +34,7 @@ import {
   computeFollowerSeries,
   computeLatestFollowersSnapshot,
   computeSentimentSummary,
+  computeTopViewsByChannel,
   matchesPeriodFilter,
 } from '../services/contentPerformanceService';
 import { buildPerformaLaporanBundle } from '../services/performaReportService';
@@ -45,6 +46,7 @@ import {
   FollowerMultiLineChart,
   SentimentMonthlyPanel,
   SocialPlatformBadge,
+  TopViewsByChannelPanel,
 } from './PerformaCharts';
 import { PerformaLaporanView } from './PerformaLaporanView';
 
@@ -193,6 +195,11 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       [...filteredRawRows]
         .sort((a, b) => b.totalRespon - a.totalRespon)
         .slice(0, 8),
+    [filteredRawRows]
+  );
+
+  const topViewsByChannel = useMemo(
+    () => computeTopViewsByChannel(filteredRawRows, 3),
     [filteredRawRows]
   );
 
@@ -1371,6 +1378,17 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               byCategory={categoryStats}
               byHeuristic={heuristicStats}
               topPosts={topResponPosts}
+            />
+          </div>
+
+          <div
+            id="sec-top-views"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible scroll-mt-4"
+          >
+            <TopViewsByChannelPanel
+              groups={topViewsByChannel}
+              periodLabel={selectedPeriodLabel}
+              variant="dashboard"
             />
           </div>
         </>

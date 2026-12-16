@@ -13,6 +13,7 @@ import {
   ReportSectionId,
 } from '../services/performaReportService';
 import { SOCIAL_CHANNEL_BRANDS } from '../services/contentPerformanceService';
+import { TopViewsByChannelPanel } from './PerformaCharts';
 import {
   copyTextToClipboard,
   formatPerformaLaporanCopyText,
@@ -63,18 +64,24 @@ const SECTION_DEFS: SectionMeta[] = [
     metaNote: 'Berdasarkan akumulasi seluruh metrik',
   },
   {
-    id: 'engagementRate',
+    id: 'topViewsKanal',
     number: '5',
+    title: 'Top Views Konten per Kanal (Top 1, 2, 3)',
+    metaNote: 'Berdasarkan metrik penayangan (views) pada empat kanal resmi',
+  },
+  {
+    id: 'engagementRate',
+    number: '6',
     title: 'Engagement Rate Rata-Rata per Kanal',
   },
   {
     id: 'sentimenIsi',
-    number: '6',
+    number: '7',
     title: 'Persentase & Analisis Isi Sentimen (Positif & Negatif)',
   },
   {
     id: 'monitorEksternal',
-    number: '7',
+    number: '8',
     title: 'Analisis Ringkas Monitor Eksternal (Laporan Holistik)',
   },
 ];
@@ -195,6 +202,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
         dateRaw: p.dateRaw,
         totalRespon: p.totalRespon,
       })),
+      topViewsByChannel: bundle.topViewsByChannel,
       positivePointers: bundle.positiveSubstancePointers,
       negativePointers: bundle.negativeSubstancePointers,
     });
@@ -835,10 +843,24 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
             )}
           </section>
 
-          {/* 5. ENGAGEMENT RATE RATA-RATA PER KANAL */}
+          {/* 5. TOP VIEWS KONTEN PER KANAL (TOP 1, 2, 3) */}
           <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[4])}
             {renderNarrativeBlock(SECTION_DEFS[4])}
+
+            <div className="pt-1">
+              <TopViewsByChannelPanel
+                groups={bundle.topViewsByChannel}
+                periodLabel={bundle.periodLabel}
+                variant="report"
+              />
+            </div>
+          </section>
+
+          {/* 6. ENGAGEMENT RATE RATA-RATA PER KANAL */}
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
+            {renderSectionHeader(SECTION_DEFS[5])}
+            {renderNarrativeBlock(SECTION_DEFS[5])}
 
             <div className="space-y-3 print:space-y-3.5 pt-1 print-avoid-break">
               {bundle.erBenchmarks.map((b) => {
@@ -920,10 +942,10 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
             </div>
           </section>
 
-          {/* 6. SENTIMEN PERSENTASE & ANALISIS ISI POSITIF / NEGATIF */}
+          {/* 7. SENTIMEN PERSENTASE & ANALISIS ISI POSITIF / NEGATIF */}
           <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
-            {renderSectionHeader(SECTION_DEFS[5])}
-            {renderNarrativeBlock(SECTION_DEFS[5])}
+            {renderSectionHeader(SECTION_DEFS[6])}
+            {renderNarrativeBlock(SECTION_DEFS[6])}
 
             {bundle.sentimentSummary.totalComments > 0 && (
               <div className="space-y-4 pt-1">
@@ -1002,10 +1024,10 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
             )}
           </section>
 
-          {/* 7. ANALISIS RINGKAS MONITOR EKSTERNAL (HOLISTIK) */}
+          {/* 8. ANALISIS RINGKAS MONITOR EKSTERNAL (HOLISTIK) */}
           <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
-            {renderSectionHeader(SECTION_DEFS[6])}
-            {renderNarrativeBlock(SECTION_DEFS[6])}
+            {renderSectionHeader(SECTION_DEFS[7])}
+            {renderNarrativeBlock(SECTION_DEFS[7])}
 
             {bundle.externalDigest.hasData && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 print:gap-5 pt-1 text-xs print:text-[13px] print-avoid-break">

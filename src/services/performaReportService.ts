@@ -8,6 +8,7 @@ import {
 } from '../types/monitoring';
 import {
   CategoryBreakdownItem,
+  ChannelTopViewsGroup,
   ChannelUploadShare,
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
@@ -19,6 +20,7 @@ import {
   computeFollowerSeries,
   computeLatestFollowersSnapshot,
   computeSentimentSummary,
+  computeTopViewsByChannel,
   matchesPeriodFilter,
   parseIndonesianDate,
 } from './contentPerformanceService';
@@ -29,6 +31,7 @@ export type ReportSectionId =
   | 'pertumbuhanFollowers'
   | 'kategoriVsRespon'
   | 'top3Konten'
+  | 'topViewsKanal'
   | 'engagementRate'
   | 'sentimenIsi'
   | 'monitorEksternal';
@@ -96,6 +99,7 @@ export interface PerformaLaporanBundle {
   latestFollowersDateLabel: string;
   categoryStats: CategoryBreakdownItem[];
   top3Posts: TopResponPostEntry[];
+  topViewsByChannel: ChannelTopViewsGroup[];
   erBenchmarks: ChannelErBenchmark[];
   sentimentSummary: SentimentSummaryResult;
   dimensiSummary: ReturnType<typeof analyzeDimensiEntries>;
@@ -418,6 +422,7 @@ export const buildPerformaLaporanBundle = (params: {
       };
     });
 
+  const topViewsByChannel = computeTopViewsByChannel(filteredRaw, 3);
   const erBenchmarks = computeErBenchmarks(filteredRaw);
   const sentimentSummary = computeSentimentSummary(sentimenRows, selectedMonth);
 
@@ -470,7 +475,7 @@ export const buildPerformaLaporanBundle = (params: {
 
   const externalDigest = extractExternalDigest(eksternalItems, selectedMonth);
 
-  // Build formal, concise, dynamic, non-templated narratives + Insights for all 7 sections
+  // Build formal, concise, dynamic, non-templated narratives + Insights for all 8 sections
   const narratives = buildFormalNarratives({
     periodLabel,
     selectedMonth,
@@ -481,6 +486,7 @@ export const buildPerformaLaporanBundle = (params: {
     latestFollowersDateLabel: latestFollowers.latestDateLabel,
     categoryStats,
     top3Posts,
+    topViewsByChannel,
     erBenchmarks,
     sentimentSummary,
     sentimenRows: scopedSentimen,
@@ -499,6 +505,7 @@ export const buildPerformaLaporanBundle = (params: {
     latestFollowersDateLabel: latestFollowers.latestDateLabel,
     categoryStats,
     top3Posts,
+    topViewsByChannel,
     erBenchmarks,
     sentimentSummary,
     dimensiSummary,
@@ -679,6 +686,7 @@ const buildFormalNarratives = (ctx: {
   latestFollowersDateLabel: string;
   categoryStats: CategoryBreakdownItem[];
   top3Posts: TopResponPostEntry[];
+  topViewsByChannel: ChannelTopViewsGroup[];
   erBenchmarks: ChannelErBenchmark[];
   sentimentSummary: SentimentSummaryResult;
   sentimenRows: SentimenPostRow[];
@@ -695,6 +703,7 @@ const buildFormalNarratives = (ctx: {
     latestFollowersDateLabel,
     categoryStats,
     top3Posts,
+    topViewsByChannel,
     erBenchmarks,
     sentimentSummary,
     sentimenRows,
@@ -950,6 +959,88 @@ const buildFormalNarratives = (ctx: {
     }
 
     top3Konten = `Berdasarkan akumulasi seluruh metrik interaksi, posisi teratas ditempati konten «${first.topic}» (${first.category}, ${first.dateRaw}) dengan ${fmtInt(first.totalRespon)} respon${first.totalViews > 0 ? ` dan ${fmtInt(first.totalViews)} penayangan` : ''}${others ? `, diikuti ${others}` : ''}.\n\n${top3Insight}`;
+  }
+
+  // -------------------------------------------------------------------------
+  // 5. TOP VIEWS KONTEN PER KANAL (TOP 1, 2, 3)
+  // -------------------------------------------------------------------------
+  let topViewsKanal = `Belum tersedia data penayangan (views) per kanal pada periode ${periodText}.\n\nInsight: Data penayangan per kanal pada periode ini belum memadai untuk membandingkan daya jangkau konten teratas antarkanal.`;
+  const activeViewChannels = topViewsByChannel.filter((g) => g.items.length > 0);
+  if (activeViewChannels.length > 0) {
+    const grandTotalViews = activeViewChannels.reduce(
+      (acc, g) => acc + g.totalChannelViews,
+      0
+    );
+    const byTotalViews = [...activeViewChannels].sort(
+      (a, b) => b.totalChannelViews - a.totalChannelViews
+    );
+    const leadViewCh = byTotalViews[0];
+    const leadViewShare =
+      grandTotalViews > 0 ? (leadViewCh.totalChannelViews / grandTotalViews) * 100 : 0;
+
+    const channelLines = activeViewChannels.map((g) => {
+      const rankList = g.items
+        .map((it) => `(${it.rank}) «${it.topic}» (${fmtInt(it.views)} views)`)
+        .join(', ');
+      return `${g.label}: ${rankList}`;
+    });
+
+    // Dynamic analytical Insight for Top Views
+    const top1Titles = activeViewChannels
+      .map((g) => ({ key: g.key, label: g.label, item: g.items[0] }))
+      .filter((x) => Boolean(x.item));
+    const titleFreq = new Map<string, { raw: string; channels: string[] }>();
+    for (const x of top1Titles) {
+      const norm = x.item.topic.toLowerCase();
+      const cur = titleFreq.get(norm) || { raw: x.item.topic, channels: [] };
+      cur.channels.push(x.label);
+      titleFreq.set(norm, cur);
+    }
+    const sharedTop1 = Array.from(titleFreq.values()).sort(
+      (a, b) => b.channels.length - a.channels.length
+    )[0];
+
+    const xGroup = activeViewChannels.find((g) => g.key === 'x');
+    const igGroup = activeViewChannels.find((g) => g.key === 'ig');
+    const fbGroup = activeViewChannels.find((g) => g.key === 'fb');
+    const tikGroup = activeViewChannels.find((g) => g.key === 'tiktok');
+
+    const xTop1IsCrisis =
+      xGroup?.items[0] &&
+      /(permohonan maaf|pancasila)/i.test(xGroup.items[0].topic);
+    const tikTopHasDebate = tikGroup?.items.some((i) =>
+      /(cerita periset|rehat|kepo)/i.test(i.topic)
+    );
+    const metaServiceLead =
+      igGroup?.items.some((i) => /(magang|beasiswa|kemnaker|irifair)/i.test(i.topic)) &&
+      fbGroup?.items.some((i) => /(magang|beasiswa|kemnaker|irifair)/i.test(i.topic));
+
+    let viewsInsight = '';
+    if (xTop1IsCrisis && xGroup?.items[0]) {
+      viewsInsight = `Insight: Tingginya penayangan puncak di ${xGroup.label} melalui «${xGroup.items[0].topic}» (${fmtInt(xGroup.items[0].views)} views) menunjukkan bahwa unggahan klarifikasi atau isu sensitif menyedot perhatian impresi masif pada lini masa teks, kontras dengan ${igGroup?.label || 'Instagram'} dan ${fbGroup?.label || 'Facebook BRIN'} yang perolehan views tertingginya tetap ditopang konten layanan publik serta sains populer.`;
+    } else if (sharedTop1 && sharedTop1.channels.length >= 2) {
+      const otherLeader = top1Titles.find(
+        (t) => t.item.topic.toLowerCase() !== sharedTop1.raw.toLowerCase()
+      );
+      const contrastClause = otherLeader
+        ? ` Sementara itu, ${otherLeader.label} menempatkan «${otherLeader.item.topic}» (${fmtInt(otherLeader.item.views)} views) di posisi puncak karena karakteristik audiensnya lebih responsif terhadap informasi spesifik kanal.`
+        : '';
+      viewsInsight = `Insight: Konten «${sharedTop1.raw}» menembus peringkat pertama penayangan secara bersamaan di ${joinIdList(sharedTop1.channels)}, menandakan topik dengan daya tarik universal dan urgensi publik mampu menembus algoritma lintas platform sekaligus.${contrastClause}`;
+    } else if (tikTopHasDebate && tikGroup?.items[0]) {
+      viewsInsight = `Insight: Sebaran Top Views memperlihatkan perbedaan karakter algoritma per platform: ${tikGroup.label} mencatat jangkauan tinggi pada konten naratif yang juga memantik diskusi publik seperti «${tikGroup.items[0].topic}» (${fmtInt(tikGroup.items[0].views)} views), sedangkan ${fbGroup?.label || 'Facebook BRIN'} dan ${igGroup?.label || 'Instagram'} lebih stabil mengonversi unggahan layanan serta riset visual menjadi penayangan tinggi.`;
+    } else if (metaServiceLead) {
+      viewsInsight = pickVariant(seed, 41, [
+        `Insight: Dominasi informasi magang dan beasiswa pada Top 3 views di Instagram dan Facebook BRIN membuktikan konten berorientasi kebutuhan langsung masyarakat memiliki daya distribusi organik yang konsisten, sementara ${leadViewCh.label} menyumbang ${fmtDec(leadViewShare, 1)}% dari total penayangan periode ini.`,
+        `Insight: Konsentrasi ${fmtDec(leadViewShare, 1)}% total penayangan pada ${leadViewCh.label} memperlihatkan kekuatan jangkauan algoritma pada kanal tersebut; menyelaraskan pengemasan konten layanan publik dan sains populer menjadi peluang untuk mengangkat trafik pada kanal berimpresi lebih rendah.`,
+      ]);
+    } else {
+      viewsInsight = pickVariant(seed, 42, [
+        `Insight: Perolehan views tertinggi pada ${periodText} bertumpu pada ${leadViewCh.label} (${fmtDec(leadViewShare, 1)}% pangsa penayangan), dengan perbedaan judul puncak antarkanal yang menegaskan perlunya penyesuaian kemasan topik agar sesuai preferensi konsumsi audiens di masing-masing platform.`,
+        `Insight: Variasi peringkat Top 1–3 di keempat kanal membuktikan tidak ada satu format tunggal yang selalu unggul di seluruh platform—topik visual dan layanan informasi bekerja kuat di kanal Meta, sementara unggahan faktual ringkas mendongkrak jangkauan di kanal berbasis umpan cepat.`,
+      ]);
+    }
+
+    topViewsKanal = `Pada ${periodText}, peringkat Top 1, 2, dan 3 konten dengan jumlah penayangan (views) tertinggi di masing-masing kanal tercatat sebagai berikut — ${channelLines.join('; ')}.\n\n${viewsInsight}`;
   }
 
   // -------------------------------------------------------------------------
@@ -1245,6 +1336,7 @@ const buildFormalNarratives = (ctx: {
     pertumbuhanFollowers,
     kategoriVsRespon,
     top3Konten,
+    topViewsKanal,
     engagementRate,
     sentimenIsi,
     monitorEksternal,

@@ -352,6 +352,17 @@ export const formatPerformaLaporanCopyText = (params: {
     dateRaw: string;
     totalRespon: number;
   }>;
+  topViewsByChannel?: Array<{
+    label: string;
+    totalChannelViews: number;
+    items: Array<{
+      rank: number;
+      topic: string;
+      category: string;
+      dateRaw: string;
+      views: number;
+    }>;
+  }>;
   positivePointers?: string[];
   negativePointers?: string[];
 }): string => {
@@ -373,7 +384,19 @@ export const formatPerformaLaporanCopyText = (params: {
         );
       }
     }
-    if (sec.number === '6') {
+    if (sec.number === '5' && params.topViewsByChannel && params.topViewsByChannel.length > 0) {
+      lines.push('Rincian Top Views 1, 2, 3 per Kanal:');
+      for (const ch of params.topViewsByChannel) {
+        if (ch.items.length === 0) continue;
+        lines.push(`${ch.label}:`);
+        for (const it of ch.items) {
+          lines.push(
+            `  Top ${it.rank}. ${it.topic} [${it.category} · ${it.dateRaw}] — ${Math.round(it.views).toLocaleString('id-ID')} views`
+          );
+        }
+      }
+    }
+    if (sec.number === '7') {
       if (params.positivePointers && params.positivePointers.length > 0) {
         lines.push('Substansi Apresiasi Audiens (Positif):');
         for (const ptr of params.positivePointers) {
