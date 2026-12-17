@@ -38,6 +38,7 @@ import {
   ChannelTopViewsGroup,
   ChannelUploadShare,
   FollowerTrendPoint,
+  ProduksiKawasanStats,
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
   buildAvailablePeriodOptions,
@@ -2707,3 +2708,549 @@ export const TopViewsByChannelPanel: React.FC<{
     </div>
   );
 };
+
+// ---------------------------------------------------------------------------
+// 9. Produksi dan Kawasan (Kolom BE, BF, BG/BH vs AZ)
+// ---------------------------------------------------------------------------
+
+const buildSolidPieSlicePath = (
+  cx: number,
+  cy: number,
+  r: number,
+  startAngle: number,
+  endAngle: number
+): string => {
+  const x1 = cx + r * Math.cos(startAngle);
+  const y1 = cy + r * Math.sin(startAngle);
+  const x2 = cx + r * Math.cos(endAngle);
+  const y2 = cy + r * Math.sin(endAngle);
+  const largeArc = endAngle - startAngle > Math.PI ? 1 : 0;
+  return `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+};
+
+export const ProduksiKawasanPanel: React.FC<{
+  stats: ProduksiKawasanStats;
+  periodLabel?: string;
+  variant?: 'dashboard' | 'report';
+}> = ({ stats, periodLabel, variant = 'dashboard' }) => {
+  const produksiSvgRef = useRef<SVGSVGElement | null>(null);
+  const kawasanSvgRef = useRef<SVGSVGElement | null>(null);
+  const unitShareSvgRef = useRef<SVGSVGElement | null>(null);
+  const unitResponSvgRef = useRef<SVGSVGElement | null>(null);
+
+  const [hoveredProdIdx, setHoveredProdIdx] = useState<number | null>(null);
+  const [unitFilter, setUnitFilter] = useState<'all' | 'OR' | 'Kedeputian'>('all');
+
+  const isReport = variant === 'report';
+
+  // Pie slices for Produksi (Kolom BE)
+  const prodSlices = useMemo(() => {
+    const total = stats.produksiRecordedTotal;
+    if (total <= 0) return [];
+    let currentAngle = -Math.PI / 2;
+    const cx = 115;
+    const cy = 115;
+    const r = 92;
+
+    return stats.produksiItems
+      .filter((it) => it.count > 0)
+      .map((it, idx) => {
+        const angle = (it.count / total) * Math.PI * 2;
+        const startAngle = currentAngle;
+        const endAngle = currentAngle + angle;
+        currentAngle = endAngle;
+        const midAngle = startAngle + angle / 2;
+        const isFull = angle >= Math.PI * 1.999;
+        return {
+          ...it,
+          origIdx: idx,
+          isFull,
+          path: isFull ? '' : buildSolidPieSlicePath(cx, cy, r, startAngle, endAngle),
+          lx: isFull ? cx : cx + r * 0.62 * Math.cos(midAngle),
+          ly: isFull ? cy : cy + r * 0.62 * Math.sin(midAngle),
+          midAngle,
+        };
+      });
+  }, [stats]);
+
+  const filteredUnitShare = useMemo(
+    () =>
+      unitFilter === 'all'
+        ? stats.unitItems
+        : stats.unitItems.filter((u) => u.group === unitFilter),
+    [stats.unitItems, unitFilter]
+  );
+
+  const filteredUnitRespon = useMemo(
+    () =>
+      unitFilter === 'all'
+        ? stats.unitByAvgRespon
+        : stats.unitByAvgRespon.filter((u) => u.group === unitFilter),
+    [stats.unitByAvgRespon, unitFilter]
+  );
+
+  const maxKawasanPct = Math.max(1, ...stats.kawasanItems.map((k) => k.pct));
+  const maxUnitSharePct = Math.max(1, ...filteredUnitShare.map((u) => u.sharePct));
+  const maxUnitAvgRespon = Math.max(1, ...filteredUnitRespon.map((u) => u.avgRespon));
+
+  // Shared horizontal bar chart geometry constants
+  const barChartW = 500;
+  const labelW = 114;
+  const valueColW = 62;
+  const plotLeft = labelW + 8;
+  const plotW = barChartW - plotLeft - valueColW - 8;
+  const rowStep = 24;
+  const truncLabel = (s: string, max = 16) =>
+    s.length > max ? `${s.slice(0, max - 1)}…` : s;
+
+  const kawasanSvgH = Math.max(120, stats.kawasanItems.length * rowStep + 16);
+  const unitShareSvgH = Math.max(120, filteredUnitShare.length * rowStep + 16);
+  const unitResponSvgH = Math.max(120, filteredUnitRespon.length * rowStep + 16);
+
+  return (
+    <div className={isReport ? 'space-y-6 print:space-y-5' : 'space-y-7'}>
+      {!isReport && (
+        <div className="border-b border-slate-100 pb-4">
+          <h3 className="text-base font-semibold text-slate-900">
+            9. Produksi dan Kawasan
+          </h3>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Skema produksi konten (kolom BE), kontribusi humas kawasan (kolom BF), serta sebaran dan rata-rata respon per Organisasi Riset &amp; Kedeputian (kolom BG/BH vs AZ) · {periodLabel || 'periode aktif'}
+          </p>
+        </div>
+      )}
+
+      {/* Row 1: Pie Chart Produksi (BE) + Grafik Proporsi Humas Kawasan (BF) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-5 lg:divide-x print:divide-x lg:divide-slate-100 print-avoid-break">
+        {/* 1. Pie Chart Proporsi Produksi (Kolom BE) */}
+        <div className="space-y-4 min-w-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="text-sm font-semibold text-slate-900">
+                Proporsi Skema Produksi Konten (Kolom BE)
+              </h4>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Distribusi produksi Internal, Kolaborasi, dan Eksternal
+              </p>
+            </div>
+            {stats.produksiRecordedTotal > 0 && (
+              <CopyPngBtn
+                svgRef={produksiSvgRef}
+                title="Proporsi Skema Produksi Konten BRIN"
+                subtitle={`Internal, Kolaborasi, dan Eksternal · ${periodLabel || 'periode aktif'}`}
+                legendLabels={stats.produksiItems.map((i) => ({
+                  label: `${i.label} (${fmtDec(i.pct, 1)}%)`,
+                  color: i.color,
+                }))}
+                filename="brin-proporsi-skema-produksi.png"
+              />
+            )}
+          </div>
+
+          {stats.produksiRecordedTotal === 0 ? (
+            <p className="text-sm text-slate-500 py-8 text-center">
+              Belum ada data skema produksi (kolom BE) pada periode terpilih.
+            </p>
+          ) : (
+            <div className="flex flex-col sm:flex-row print:flex-row items-center gap-5">
+              <div className="shrink-0">
+                <svg
+                  ref={produksiSvgRef}
+                  viewBox="0 0 230 230"
+                  className="w-48 h-48 print:w-44 print:h-44 select-none"
+                  role="img"
+                  aria-label="Pie chart proporsi produksi Internal, Kolaborasi, dan Eksternal"
+                >
+                  {prodSlices.map((s) => {
+                    const isHovered = hoveredProdIdx === s.origIdx;
+                    const popX = isHovered && !s.isFull ? Math.cos(s.midAngle) * 5 : 0;
+                    const popY = isHovered && !s.isFull ? Math.sin(s.midAngle) * 5 : 0;
+                    return (
+                      <g
+                        key={s.key}
+                        transform={`translate(${popX}, ${popY})`}
+                        onMouseEnter={() => setHoveredProdIdx(s.origIdx)}
+                        onMouseLeave={() => setHoveredProdIdx(null)}
+                        className="cursor-pointer transition-transform duration-150"
+                      >
+                        {s.isFull ? (
+                          <circle
+                            cx={115}
+                            cy={115}
+                            r={92}
+                            fill={s.color}
+                            stroke="#FFFFFF"
+                            strokeWidth={2}
+                          />
+                        ) : (
+                          <path
+                            d={s.path}
+                            fill={s.color}
+                            stroke="#FFFFFF"
+                            strokeWidth={2.5}
+                            opacity={hoveredProdIdx === null || isHovered ? 1 : 0.72}
+                          />
+                        )}
+                        {s.pct >= 5.5 && (
+                          <text
+                            x={s.lx}
+                            y={s.ly + 4}
+                            textAnchor="middle"
+                            fontSize="11"
+                            fontWeight="700"
+                            fill="#FFFFFF"
+                          >
+                            {fmtDec(s.pct, 1)}%
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+
+              <div className="flex-1 min-w-0 w-full divide-y divide-slate-100">
+                {stats.produksiItems.map((item, idx) => {
+                  const isHovered = hoveredProdIdx === idx;
+                  return (
+                    <div
+                      key={item.key}
+                      onMouseEnter={() => setHoveredProdIdx(idx)}
+                      onMouseLeave={() => setHoveredProdIdx(null)}
+                      className={`py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3 rounded px-1.5 -mx-1.5 transition-colors ${
+                        isHovered ? 'bg-slate-50' : ''
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span
+                          className="w-2.5 h-2.5 rounded-xs shrink-0 mt-1"
+                          style={{ backgroundColor: item.color }}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-900">
+                            {item.label}
+                          </div>
+                          <div className="text-[11px] text-slate-500 leading-snug">
+                            {item.description}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right font-mono-tabular shrink-0">
+                        <div className="text-sm font-bold text-slate-900">
+                          {fmtDec(item.pct, 1)}%
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {fmtInt(item.count)} konten
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 2. Kontribusi Humas Kawasan (Kolom BF) — Hanya Proporsi Persen */}
+        <div className="space-y-4 min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="text-sm font-semibold text-slate-900">
+                Kontribusi Humas Kawasan dalam Produksi (Kolom BF)
+              </h4>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Proporsi keterlibatan per kawasan (%) tanpa menyertakan jumlah konten
+              </p>
+            </div>
+            {stats.kawasanItems.length > 0 && (
+              <CopyPngBtn
+                svgRef={kawasanSvgRef}
+                title="Proporsi Kontribusi Humas Kawasan"
+                subtitle={`Persentase keterlibatan kawasan dalam produksi konten · ${periodLabel || 'periode aktif'}`}
+                filename="brin-kontribusi-kawasan-persen.png"
+              />
+            )}
+          </div>
+
+          {stats.kawasanItems.length === 0 ? (
+            <p className="text-sm text-slate-500 py-8 text-center">
+              Belum ada data humas kawasan (kolom BF) pada periode terpilih.
+            </p>
+          ) : (
+            <svg
+              ref={kawasanSvgRef}
+              viewBox={`0 0 ${barChartW} ${kawasanSvgH}`}
+              className="w-full h-auto select-none"
+              role="img"
+              aria-label="Grafik proporsi persentase kontribusi produksi konten per humas kawasan"
+            >
+              {stats.kawasanItems.map((k, idx) => {
+                const y = 10 + idx * rowStep;
+                const barW = Math.max(4, (k.pct / maxKawasanPct) * plotW);
+                const isTop = idx === 0;
+                return (
+                  <g key={k.name}>
+                    <text
+                      x={labelW}
+                      y={y + 13}
+                      textAnchor="end"
+                      fontSize="11"
+                      fontWeight={isTop ? '700' : '500'}
+                      fill={isTop ? '#0F172A' : '#334155'}
+                    >
+                      <title>{k.name}</title>
+                      {truncLabel(k.name)}
+                    </text>
+                    <rect
+                      x={plotLeft}
+                      y={y + 3}
+                      width={plotW}
+                      height={12}
+                      rx={2}
+                      fill="#F1F5F9"
+                    />
+                    <rect
+                      x={plotLeft}
+                      y={y + 3}
+                      width={barW}
+                      height={12}
+                      rx={2}
+                      fill={isTop ? '#064CFA' : '#3B82F6'}
+                    />
+                    <text
+                      x={barChartW - 4}
+                      y={y + 13}
+                      textAnchor="end"
+                      fontSize="11"
+                      fontWeight="700"
+                      fill="#0F172A"
+                    >
+                      {fmtDec(k.pct, 1)}%
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+        </div>
+      </div>
+
+      {/* Row 2: Organisasi Riset & Kedeputian (Kolom BG / BH vs Kolom AZ) */}
+      <div className="pt-5 border-t border-slate-100 space-y-4 print-avoid-break">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <h4 className="text-sm font-semibold text-slate-900">
+              Proporsi Konten &amp; Rata-Rata Respon per Organisasi Riset / Kedeputian (Kolom BG/BH vs AZ)
+            </h4>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#064CFA] inline-block" />
+                <span>Organisasi Riset (Kolom BG)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#0D9488] inline-block" />
+                <span>Kedeputian (Kolom BH)</span>
+              </span>
+            </div>
+          </div>
+
+          {!isReport && stats.unitItems.length > 0 && (
+            <div
+              className="no-print flex items-center gap-1 p-0.5 bg-slate-100 rounded-md self-start sm:self-auto"
+              role="group"
+              aria-label="Filter jenis unit Organisasi Riset atau Kedeputian"
+            >
+              {(
+                [
+                  { id: 'all', label: 'Semua (OR & Kedeputian)' },
+                  { id: 'OR', label: 'Organisasi Riset' },
+                  { id: 'Kedeputian', label: 'Kedeputian' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setUnitFilter(tab.id)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
+                    unitFilter === tab.id
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {stats.unitItems.length === 0 ? (
+          <p className="text-sm text-slate-500 py-6 text-center">
+            Belum ada data Organisasi Riset atau Kedeputian (kolom BG/BH) pada periode terpilih.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-5 lg:divide-x print:divide-x lg:divide-slate-100">
+            {/* 3A. Jumlah Konten (%) vs OR/Kedeputian */}
+            <div className="space-y-3 min-w-0">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">
+                    Proporsi Produksi Konten vs OR / Kedeputian (%)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Pangsa persentase konten antarunit (tanpa jumlah konten)
+                  </div>
+                </div>
+                <CopyPngBtn
+                  svgRef={unitShareSvgRef}
+                  title="Proporsi Produksi Konten per OR & Kedeputian"
+                  subtitle={`Persentase kontribusi unit · ${periodLabel || 'periode aktif'}`}
+                  legendLabels={[
+                    { label: 'Organisasi Riset (BG)', color: '#064CFA' },
+                    { label: 'Kedeputian (BH)', color: '#0D9488' },
+                  ]}
+                  filename="brin-proporsi-or-kedeputian.png"
+                />
+              </div>
+
+              <svg
+                ref={unitShareSvgRef}
+                viewBox={`0 0 ${barChartW} ${unitShareSvgH}`}
+                className="w-full h-auto select-none"
+                role="img"
+                aria-label="Grafik proporsi persentase produksi konten per OR dan Kedeputian"
+              >
+                {filteredUnitShare.map((u, idx) => {
+                  const y = 8 + idx * rowStep;
+                  const barW = Math.max(4, (u.sharePct / maxUnitSharePct) * plotW);
+                  const barColor = u.group === 'OR' ? '#064CFA' : '#0D9488';
+                  return (
+                    <g key={`${u.group}-${u.name}`}>
+                      <text
+                        x={labelW}
+                        y={y + 13}
+                        textAnchor="end"
+                        fontSize="10.5"
+                        fontWeight={idx === 0 ? '700' : '500'}
+                        fill={idx === 0 ? '#0F172A' : '#334155'}
+                      >
+                        <title>{u.name}</title>
+                        {truncLabel(u.name)}
+                      </text>
+                      <rect
+                        x={plotLeft}
+                        y={y + 3}
+                        width={plotW}
+                        height={12}
+                        rx={2}
+                        fill="#F1F5F9"
+                      />
+                      <rect
+                        x={plotLeft}
+                        y={y + 3}
+                        width={barW}
+                        height={12}
+                        rx={2}
+                        fill={barColor}
+                      />
+                      <text
+                        x={barChartW - 4}
+                        y={y + 13}
+                        textAnchor="end"
+                        fontSize="10.5"
+                        fontWeight="700"
+                        fill="#0F172A"
+                      >
+                        {fmtDec(u.sharePct, 1)}%
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+
+            {/* 3B. Rata-rata Respon (Kolom AZ) vs OR/Kedeputian */}
+            <div className="space-y-3 min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-slate-800">
+                    Rata-Rata Respon Audiens vs OR / Kedeputian (Kolom AZ)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Rata-rata interaksi audiens per konten yang melibatkan unit
+                  </div>
+                </div>
+                <CopyPngBtn
+                  svgRef={unitResponSvgRef}
+                  title="Rata-Rata Respon Audiens per OR & Kedeputian"
+                  subtitle={`Kolom AZ terhadap kolom BG/BH · ${periodLabel || 'periode aktif'}`}
+                  legendLabels={[
+                    { label: 'Organisasi Riset (BG)', color: '#064CFA' },
+                    { label: 'Kedeputian (BH)', color: '#0D9488' },
+                  ]}
+                  filename="brin-rata-respon-or-kedeputian.png"
+                />
+              </div>
+
+              <svg
+                ref={unitResponSvgRef}
+                viewBox={`0 0 ${barChartW} ${unitResponSvgH}`}
+                className="w-full h-auto select-none"
+                role="img"
+                aria-label="Grafik rata-rata respon audiens per OR dan Kedeputian"
+              >
+                {filteredUnitRespon.map((u, idx) => {
+                  const y = 8 + idx * rowStep;
+                  const barW = Math.max(4, (u.avgRespon / maxUnitAvgRespon) * plotW);
+                  const barColor = u.group === 'OR' ? '#064CFA' : '#0D9488';
+                  return (
+                    <g key={`${u.group}-${u.name}`}>
+                      <text
+                        x={labelW}
+                        y={y + 13}
+                        textAnchor="end"
+                        fontSize="10.5"
+                        fontWeight={idx === 0 ? '700' : '500'}
+                        fill={idx === 0 ? '#0F172A' : '#334155'}
+                      >
+                        <title>{u.name}</title>
+                        {truncLabel(u.name)}
+                      </text>
+                      <rect
+                        x={plotLeft}
+                        y={y + 3}
+                        width={plotW}
+                        height={12}
+                        rx={2}
+                        fill="#F1F5F9"
+                      />
+                      <rect
+                        x={plotLeft}
+                        y={y + 3}
+                        width={barW}
+                        height={12}
+                        rx={2}
+                        fill={barColor}
+                      />
+                      <text
+                        x={barChartW - 4}
+                        y={y + 13}
+                        textAnchor="end"
+                        fontSize="10.5"
+                        fontWeight="700"
+                        fill="#0F172A"
+                      >
+                        {fmtInt(u.avgRespon)}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+

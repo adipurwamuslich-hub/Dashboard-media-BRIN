@@ -13,7 +13,10 @@ import {
   ReportSectionId,
 } from '../services/performaReportService';
 import { SOCIAL_CHANNEL_BRANDS } from '../services/contentPerformanceService';
-import { TopViewsByChannelPanel } from './PerformaCharts';
+import {
+  ProduksiKawasanPanel,
+  TopViewsByChannelPanel,
+} from './PerformaCharts';
 import {
   copyTextToClipboard,
   formatPerformaLaporanCopyText,
@@ -80,8 +83,15 @@ const SECTION_DEFS: SectionMeta[] = [
     title: 'Persentase & Analisis Isi Sentimen (Positif & Negatif)',
   },
   {
-    id: 'monitorEksternal',
+    id: 'produksiKawasan',
     number: '8',
+    title: 'Produksi Konten, Kontribusi Kawasan & Unit Riset/Kedeputian',
+    metaNote:
+      'Proporsi skema produksi (kolom BE), humas kawasan (kolom BF), serta sebaran dan rata-rata respon OR/Kedeputian (kolom BG/BH vs AZ)',
+  },
+  {
+    id: 'monitorEksternal',
+    number: '9',
     title: 'Analisis Ringkas Monitor Eksternal (Laporan Holistik)',
   },
 ];
@@ -190,6 +200,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
     const text = formatPerformaLaporanCopyText({
       periodLabel: bundle.periodLabel,
       sections: SECTION_DEFS.map((def) => ({
+        id: def.id,
         number: def.number,
         title: def.title,
         metaNote: def.metaNote,
@@ -203,6 +214,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
         totalRespon: p.totalRespon,
       })),
       topViewsByChannel: bundle.topViewsByChannel,
+      produksiKawasan: bundle.produksiKawasan,
       positivePointers: bundle.positiveSubstancePointers,
       negativePointers: bundle.negativeSubstancePointers,
     });
@@ -1028,10 +1040,24 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
             )}
           </section>
 
-          {/* 8. ANALISIS RINGKAS MONITOR EKSTERNAL (HOLISTIK) */}
+          {/* 8. PRODUKSI, KONTRIBUSI KAWASAN & ORGANISASI RISET / KEDEPUTIAN */}
           <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[7])}
             {renderNarrativeBlock(SECTION_DEFS[7])}
+
+            <div className="pt-2">
+              <ProduksiKawasanPanel
+                stats={bundle.produksiKawasan}
+                periodLabel={bundle.periodLabel}
+                variant="report"
+              />
+            </div>
+          </section>
+
+          {/* 9. ANALISIS RINGKAS MONITOR EKSTERNAL (HOLISTIK) */}
+          <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
+            {renderSectionHeader(SECTION_DEFS[8])}
+            {renderNarrativeBlock(SECTION_DEFS[8])}
 
             {bundle.externalDigest.hasData && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 print:gap-5 pt-1 text-xs print:text-[13px] print-avoid-break">

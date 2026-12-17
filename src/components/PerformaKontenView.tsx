@@ -33,6 +33,7 @@ import {
   computeErBenchmarks,
   computeFollowerSeries,
   computeLatestFollowersSnapshot,
+  computeProduksiKawasanStats,
   computeSentimentSummary,
   computeTopViewsByChannel,
   matchesPeriodFilter,
@@ -44,6 +45,7 @@ import {
   ChannelUploadPieChart,
   EngagementRateGaugeGrid,
   FollowerMultiLineChart,
+  ProduksiKawasanPanel,
   SentimentMonthlyPanel,
   SocialPlatformBadge,
   TopViewsByChannelPanel,
@@ -205,6 +207,11 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
   const erBenchmarks = useMemo(
     () => computeErBenchmarks(filteredRawRows),
+    [filteredRawRows]
+  );
+
+  const produksiKawasanStats = useMemo(
+    () => computeProduksiKawasanStats(filteredRawRows),
     [filteredRawRows]
   );
 
@@ -424,42 +431,19 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Summary counts */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3 print-avoid-break">
-            <div className="border border-slate-200 rounded-md p-3.5">
-              <div className="text-xs text-slate-500">
-                Komentar Positif dan Netral (Dimensi)
-              </div>
-              <div className="mt-1 flex items-baseline justify-between">
-                <span className="text-xl font-semibold text-emerald-700 font-mono-tabular">
-                  {fmtDec(dimensiAnalysis.posPct + dimensiAnalysis.netPct, 1)}%
-                </span>
-                <span className="text-xs text-slate-500 font-mono-tabular">
-                  {fmtInt(dimensiAnalysis.posCount + dimensiAnalysis.netCount)} komentar
-                </span>
-              </div>
-            </div>
-            <div className="border border-slate-200 rounded-md p-3.5">
+          {/* Summary count */}
+          <div className="border border-slate-200 rounded-md px-4 py-3 flex items-center justify-between gap-4 print-avoid-break">
+            <div>
               <div className="text-xs text-slate-500">Total Komentar Dianalisis</div>
-              <div className="mt-1 flex items-baseline justify-between">
-                <span className="text-xl font-semibold text-slate-900 font-mono-tabular">
-                  {fmtInt(dimensiAnalysis.total)}
-                </span>
-                <span className="text-xs text-slate-500">
-                  {selectedPeriodLabel}
-                </span>
+              <div className="text-[11px] text-slate-400 mt-0.5">
+                Periode: {selectedPeriodLabel}
               </div>
             </div>
-            <div className="border border-slate-200 rounded-md p-3.5">
-              <div className="text-xs text-slate-500">Komentar Negatif (Dimensi)</div>
-              <div className="mt-1 flex items-baseline justify-between">
-                <span className="text-xl font-semibold text-red-700 font-mono-tabular">
-                  {fmtDec(dimensiAnalysis.negPct, 1)}%
-                </span>
-                <span className="text-xs text-slate-500 font-mono-tabular">
-                  {fmtInt(dimensiAnalysis.negCount)} komentar
-                </span>
-              </div>
+            <div className="text-right">
+              <span className="text-xl font-semibold text-slate-900 font-mono-tabular">
+                {fmtInt(dimensiAnalysis.total)}
+              </span>
+              <span className="text-xs text-slate-500 ml-1.5">komentar</span>
             </div>
           </div>
 
@@ -1416,6 +1400,21 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
           {renderDimensiSection()}
         </>
+      )}
+
+      {/* SECTION C2: Item 9 (Produksi dan Kawasan) */}
+      {(activeSubSection === 'ringkasan' ||
+        activeSubSection === 'produksi-kawasan') && (
+        <div
+          id="sec-produksi-kawasan"
+          className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break"
+        >
+          <ProduksiKawasanPanel
+            stats={produksiKawasanStats}
+            periodLabel={selectedPeriodLabel}
+            variant="dashboard"
+          />
+        </div>
       )}
 
       {/* SECTION D: Laporan Formal & Holistik */}

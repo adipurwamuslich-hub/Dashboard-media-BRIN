@@ -174,6 +174,7 @@ export type PerformaSubSection =
   | 'proporsi-followers'
   | 'kategori-respon'
   | 'er-sentimen'
+  | 'produksi-kawasan'
   | 'laporan'
   | 'sumber-performa';
 
@@ -211,7 +212,10 @@ export interface RawContentRow {
   totalPost: number;
   totalViews: number;
   totalRespon: number; // Col AZ
-  produksi: string;
+  produksi: string; // Col BE
+  kawasan: string; // Col BF
+  organisasiRiset: string; // Col BG
+  kedeputian: string; // Col BH
 }
 
 export interface SentimenPostRow {

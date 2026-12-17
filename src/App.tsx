@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   BarChart3,
+  Building2,
   Check,
   ChevronDown,
   Copy,
@@ -1386,7 +1387,7 @@ export default function App() {
   }> = [
     {
       id: 'ringkasan',
-      label: 'Ringkasan Lengkap (1–8)',
+      label: 'Ringkasan Lengkap (1–9)',
       icon: <LayoutDashboard className="w-4 h-4" />,
     },
     {
@@ -1403,6 +1404,11 @@ export default function App() {
       id: 'er-sentimen',
       label: 'ER Ideal & Sentimen',
       icon: <Gauge className="w-4 h-4" />,
+    },
+    {
+      id: 'produksi-kawasan',
+      label: 'Produksi dan Kawasan',
+      icon: <Building2 className="w-4 h-4" />,
     },
     {
       id: 'laporan',

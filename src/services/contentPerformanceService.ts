@@ -311,7 +311,10 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
   const colTotalPost = findHeaderIndex(headers, ['Total Post'], 45);
   const colTotalViews = findHeaderIndex(headers, ['Total Views'], 46);
   const colTotalRespon = findHeaderIndex(headers, ['Total Respon'], 51); // AZ
-  const colProduksi = findHeaderIndex(headers, ['Produksi'], 56);
+  const colProduksi = findHeaderIndex(headers, ['Produksi'], 56); // BE
+  const colKawasan = findHeaderIndex(headers, ['Kawasan'], 57); // BF
+  const colOr = findHeaderIndex(headers, ['OR', 'Organisasi Riset'], 58); // BG
+  const colKedeputian = findHeaderIndex(headers, ['Kedeputian', 'Deputi'], 59); // BH
 
   const getCell = (row: string[], idx: number): string =>
     idx >= 0 && idx < row.length ? row[idx] || '' : '';
@@ -353,6 +356,11 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
       parseIdNumber(getCell(row, colTotalPost)) ??
       igPost + tikPost + xPost + fbPost;
 
+    const cleanDimCell = (idx: number): string => {
+      const val = getCell(row, idx).trim();
+      return !val || val === '-' ? '' : val;
+    };
+
     result.push({
       id: `raw-${i}`,
       rowIndex: i + 1,
@@ -383,7 +391,10 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
       totalPost,
       totalViews: parseIdNumber(getCell(row, colTotalViews)) ?? 0,
       totalRespon,
-      produksi: getCell(row, colProduksi).trim(),
+      produksi: cleanDimCell(colProduksi),
+      kawasan: cleanDimCell(colKawasan),
+      organisasiRiset: cleanDimCell(colOr),
+      kedeputian: cleanDimCell(colKedeputian),
     });
   }
 
@@ -1063,6 +1074,190 @@ export const computeTopViewsByChannel = (
       })),
     };
   });
+};
+
+export type ProduksiSchemeKey = 'Internal' | 'Kolaborasi' | 'Eksternal';
+
+export interface ProduksiSchemeItem {
+  key: ProduksiSchemeKey;
+  label: string;
+  description: string;
+  count: number;
+  pct: number;
+  color: string;
+}
+
+export interface KawasanContributionItem {
+  name: string;
+  pct: number;
+}
+
+export interface UnitOrKedeputianItem {
+  name: string;
+  group: 'OR' | 'Kedeputian';
+  sharePct: number;
+  avgRespon: number;
+  totalRespon: number;
+}
+
+export interface ProduksiKawasanStats {
+  produksiItems: ProduksiSchemeItem[];
+  produksiRecordedTotal: number;
+  kawasanItems: KawasanContributionItem[];
+  kawasanRecordedTotal: number;
+  unitItems: UnitOrKedeputianItem[];
+  unitByAvgRespon: UnitOrKedeputianItem[];
+  unitRecordedTotal: number;
+  orSharePct: number;
+  kedeputianSharePct: number;
+}
+
+const splitMultiLabels = (raw: string): string[] => {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of raw.split(/[,;/]+/)) {
+    const clean = part.replace(/\s+/g, ' ').trim();
+    if (!clean || clean === '-') continue;
+    const norm = clean.toLowerCase();
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      out.push(clean);
+    }
+  }
+  return out;
+};
+
+export const computeProduksiKawasanStats = (
+  rows: RawContentRow[]
+): ProduksiKawasanStats => {
+  // 1. Proporsi Produksi (Kolom BE): Internal, Kolaborasi, Eksternal
+  const schemeCounts: Record<ProduksiSchemeKey, number> = {
+    Internal: 0,
+    Kolaborasi: 0,
+    Eksternal: 0,
+  };
+
+  for (const r of rows) {
+    const p = (r.produksi || '').trim().toLowerCase();
+    if (!p || p === '-') continue;
+    if (p.includes('internal')) {
+      schemeCounts.Internal += 1;
+    } else if (p.includes('kolab')) {
+      schemeCounts.Kolaborasi += 1;
+    } else if (p.includes('ekstern') || p.includes('extern')) {
+      schemeCounts.Eksternal += 1;
+    }
+  }
+
+  const produksiRecordedTotal =
+    schemeCounts.Internal + schemeCounts.Kolaborasi + schemeCounts.Eksternal;
+  const pctOfProd = (n: number) =>
+    produksiRecordedTotal > 0 ? (n / produksiRecordedTotal) * 100 : 0;
+
+  const produksiItems: ProduksiSchemeItem[] = [
+    {
+      key: 'Internal',
+      label: 'Internal',
+      description: 'Diproduksi oleh BKPUK dan Humas di bawah BKPUK',
+      count: schemeCounts.Internal,
+      pct: pctOfProd(schemeCounts.Internal),
+      color: '#064CFA',
+    },
+    {
+      key: 'Kolaborasi',
+      label: 'Kolaborasi',
+      description: 'Diproduksi bersama dengan unit lain di luar BKPUK',
+      count: schemeCounts.Kolaborasi,
+      pct: pctOfProd(schemeCounts.Kolaborasi),
+      color: '#0D9488',
+    },
+    {
+      key: 'Eksternal',
+      label: 'Eksternal',
+      description: 'Diproduksi oleh eksternal BRIN',
+      count: schemeCounts.Eksternal,
+      pct: pctOfProd(schemeCounts.Eksternal),
+      color: '#D97706',
+    },
+  ];
+
+  // 2. Kontribusi Humas Kawasan (Kolom BF) — Proporsi % saja
+  const kawasanMap = new Map<string, number>();
+  let kawasanMentions = 0;
+  for (const r of rows) {
+    const labels = splitMultiLabels(r.kawasan);
+    for (const lbl of labels) {
+      kawasanMap.set(lbl, (kawasanMap.get(lbl) || 0) + 1);
+      kawasanMentions += 1;
+    }
+  }
+
+  const kawasanItems: KawasanContributionItem[] = Array.from(kawasanMap.entries())
+    .map(([name, count]) => ({
+      name,
+      pct: kawasanMentions > 0 ? (count / kawasanMentions) * 100 : 0,
+    }))
+    .sort((a, b) => b.pct - a.pct);
+
+  // 3. Organisasi Riset (BG) & Kedeputian (BH) vs Jumlah Konten (%) & Rata-Rata Respon (AZ)
+  const unitMap = new Map<
+    string,
+    { name: string; group: 'OR' | 'Kedeputian'; count: number; totalRespon: number }
+  >();
+  let unitMentions = 0;
+  let orMentions = 0;
+  let kedeputianMentions = 0;
+
+  for (const r of rows) {
+    const orLabels = splitMultiLabels(r.organisasiRiset);
+    const kdLabels = splitMultiLabels(r.kedeputian);
+    const rowUnits: Array<{ name: string; group: 'OR' | 'Kedeputian' }> = [
+      ...orLabels.map((name) => ({ name, group: 'OR' as const })),
+      ...kdLabels.map((name) => ({ name, group: 'Kedeputian' as const })),
+    ];
+    for (const u of rowUnits) {
+      const key = `${u.group}::${u.name.toLowerCase()}`;
+      const cur = unitMap.get(key) || {
+        name: u.name,
+        group: u.group,
+        count: 0,
+        totalRespon: 0,
+      };
+      cur.count += 1;
+      cur.totalRespon += r.totalRespon;
+      unitMap.set(key, cur);
+      unitMentions += 1;
+      if (u.group === 'OR') orMentions += 1;
+      else kedeputianMentions += 1;
+    }
+  }
+
+  const unitItems: UnitOrKedeputianItem[] = Array.from(unitMap.values())
+    .map((u) => ({
+      name: u.name,
+      group: u.group,
+      sharePct: unitMentions > 0 ? (u.count / unitMentions) * 100 : 0,
+      avgRespon: u.count > 0 ? u.totalRespon / u.count : 0,
+      totalRespon: u.totalRespon,
+    }))
+    .sort((a, b) => b.sharePct - a.sharePct || b.avgRespon - a.avgRespon);
+
+  const unitByAvgRespon = [...unitItems].sort(
+    (a, b) => b.avgRespon - a.avgRespon || b.sharePct - a.sharePct
+  );
+
+  return {
+    produksiItems,
+    produksiRecordedTotal,
+    kawasanItems,
+    kawasanRecordedTotal: kawasanMentions,
+    unitItems,
+    unitByAvgRespon,
+    unitRecordedTotal: unitMentions,
+    orSharePct: unitMentions > 0 ? (orMentions / unitMentions) * 100 : 0,
+    kedeputianSharePct: unitMentions > 0 ? (kedeputianMentions / unitMentions) * 100 : 0,
+  };
 };
 
 export const computeErBenchmarks = (

@@ -344,7 +344,13 @@ export const formatDailyAnalysisCopyText = (params: {
 
 export const formatPerformaLaporanCopyText = (params: {
   periodLabel: string;
-  sections: Array<{ number: string; title: string; narrative: string; metaNote?: string }>;
+  sections: Array<{
+    id?: string;
+    number: string;
+    title: string;
+    narrative: string;
+    metaNote?: string;
+  }>;
   top3Posts: Array<{
     rank: number;
     topic: string;
@@ -363,6 +369,12 @@ export const formatPerformaLaporanCopyText = (params: {
       views: number;
     }>;
   }>;
+  produksiKawasan?: {
+    produksiItems: Array<{ label: string; pct: number; count: number }>;
+    kawasanItems: Array<{ name: string; pct: number }>;
+    unitItems: Array<{ name: string; group: string; sharePct: number }>;
+    unitByAvgRespon: Array<{ name: string; group: string; avgRespon: number }>;
+  };
   positivePointers?: string[];
   negativePointers?: string[];
 }): string => {
@@ -376,7 +388,7 @@ export const formatPerformaLaporanCopyText = (params: {
     lines.push(`${sec.number}. ${sec.title}`);
     if (sec.metaNote) lines.push(`(${sec.metaNote})`);
     lines.push(sec.narrative);
-    if (sec.number === '4' && params.top3Posts.length > 0) {
+    if ((sec.id === 'top3Konten' || sec.number === '4') && params.top3Posts.length > 0) {
       lines.push('Rincian Top 3 (Berdasarkan akumulasi seluruh metrik):');
       for (const p of params.top3Posts) {
         lines.push(
@@ -384,7 +396,11 @@ export const formatPerformaLaporanCopyText = (params: {
         );
       }
     }
-    if (sec.number === '5' && params.topViewsByChannel && params.topViewsByChannel.length > 0) {
+    if (
+      (sec.id === 'topViewsKanal' || sec.number === '5') &&
+      params.topViewsByChannel &&
+      params.topViewsByChannel.length > 0
+    ) {
       lines.push('Rincian Top Views 1, 2, 3 per Kanal:');
       for (const ch of params.topViewsByChannel) {
         if (ch.items.length === 0) continue;
@@ -396,7 +412,7 @@ export const formatPerformaLaporanCopyText = (params: {
         }
       }
     }
-    if (sec.number === '7') {
+    if (sec.id === 'sentimenIsi' || sec.number === '7') {
       if (params.positivePointers && params.positivePointers.length > 0) {
         lines.push('Substansi Apresiasi Audiens (Positif):');
         for (const ptr of params.positivePointers) {
@@ -408,6 +424,37 @@ export const formatPerformaLaporanCopyText = (params: {
         for (const ptr of params.negativePointers) {
           lines.push(`- ${ptr}`);
         }
+      }
+    }
+    if (sec.id === 'produksiKawasan' && params.produksiKawasan) {
+      const pk = params.produksiKawasan;
+      if (pk.produksiItems.some((i) => i.count > 0)) {
+        lines.push(
+          `Skema Produksi: ${pk.produksiItems
+            .map((i) => `${i.label} ${fmtPct(i.pct)}`)
+            .join(' | ')}`
+        );
+      }
+      if (pk.kawasanItems.length > 0) {
+        lines.push(
+          `Proporsi Kontribusi Kawasan: ${pk.kawasanItems
+            .map((k) => `${k.name} ${fmtPct(k.pct)}`)
+            .join(', ')}`
+        );
+      }
+      if (pk.unitItems.length > 0) {
+        lines.push(
+          `Proporsi OR/Kedeputian Teratas: ${pk.unitItems
+            .slice(0, 5)
+            .map((u) => `${u.name} ${fmtPct(u.sharePct)}`)
+            .join(', ')}`
+        );
+        lines.push(
+          `Rata-Rata Respon OR/Kedeputian Tertinggi: ${pk.unitByAvgRespon
+            .slice(0, 5)
+            .map((u) => `${u.name} (${Math.round(u.avgRespon).toLocaleString('id-ID')} respon/konten)`)
+            .join(', ')}`
+        );
       }
     }
     lines.push('');

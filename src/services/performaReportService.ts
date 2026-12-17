@@ -10,6 +10,7 @@ import {
   CategoryBreakdownItem,
   ChannelTopViewsGroup,
   ChannelUploadShare,
+  ProduksiKawasanStats,
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
   analyzeDimensiEntries,
@@ -19,6 +20,7 @@ import {
   computeErBenchmarks,
   computeFollowerSeries,
   computeLatestFollowersSnapshot,
+  computeProduksiKawasanStats,
   computeSentimentSummary,
   computeTopViewsByChannel,
   matchesPeriodFilter,
@@ -34,6 +36,7 @@ export type ReportSectionId =
   | 'topViewsKanal'
   | 'engagementRate'
   | 'sentimenIsi'
+  | 'produksiKawasan'
   | 'monitorEksternal';
 
 export interface MonthlyChannelSharePoint {
@@ -105,6 +108,7 @@ export interface PerformaLaporanBundle {
   dimensiSummary: ReturnType<typeof analyzeDimensiEntries>;
   positiveSubstancePointers: string[];
   negativeSubstancePointers: string[];
+  produksiKawasan: ProduksiKawasanStats;
   externalDigest: ExternalMonitorDigest;
   narratives: Record<ReportSectionId, string>;
 }
@@ -474,8 +478,9 @@ export const buildPerformaLaporanBundle = (params: {
     buildSubstancePointers(scopedDimensi, dimensiSummary, scopedSentimen);
 
   const externalDigest = extractExternalDigest(eksternalItems, selectedMonth);
+  const produksiKawasan = computeProduksiKawasanStats(filteredRaw);
 
-  // Build formal, concise, dynamic, non-templated narratives + Insights for all 8 sections
+  // Build formal, concise, dynamic, non-templated narratives + Insights for all 9 sections
   const narratives = buildFormalNarratives({
     periodLabel,
     selectedMonth,
@@ -491,6 +496,7 @@ export const buildPerformaLaporanBundle = (params: {
     sentimentSummary,
     sentimenRows: scopedSentimen,
     dimensiSummary,
+    produksiKawasan,
     externalDigest,
   });
 
@@ -511,6 +517,7 @@ export const buildPerformaLaporanBundle = (params: {
     dimensiSummary,
     positiveSubstancePointers,
     negativeSubstancePointers,
+    produksiKawasan,
     externalDigest,
     narratives,
   };
@@ -691,6 +698,7 @@ const buildFormalNarratives = (ctx: {
   sentimentSummary: SentimentSummaryResult;
   sentimenRows: SentimenPostRow[];
   dimensiSummary: ReturnType<typeof analyzeDimensiEntries>;
+  produksiKawasan: ProduksiKawasanStats;
   externalDigest: ExternalMonitorDigest;
 }): Record<ReportSectionId, string> => {
   const {
@@ -708,6 +716,7 @@ const buildFormalNarratives = (ctx: {
     sentimentSummary,
     sentimenRows,
     dimensiSummary,
+    produksiKawasan,
     externalDigest,
   } = ctx;
 
@@ -1324,6 +1333,81 @@ const buildFormalNarratives = (ctx: {
     monitorEksternal = `${scopeNote}, terhimpun ${fmtInt(externalDigest.totalRelevant)} eksposur relevan (${fmtInt(externalDigest.beritaCount)} berita dan ${fmtInt(externalDigest.medsosCount)} konten medsos; ${externalDigest.externalSourcePct}% bersumber dari pihak eksternal BRIN). Pembicaraan paling banyak mengerucut pada ${topicText}, dengan distribusi sentimen Positif ${fmtDec(externalDigest.sentimentPct.Positif, 1)}%, Netral ${fmtDec(externalDigest.sentimentPct.Netral, 1)}%, dan Negatif ${fmtDec(externalDigest.sentimentPct.Negatif, 1)}%. ${mediaText}${platText ? ` ${platText}` : ''}.\n\n${holisticInsight}`;
   }
 
+  // -------------------------------------------------------------------------
+  // 8. PRODUKSI, KONTRIBUSI KAWASAN & ORGANISASI RISET / KEDEPUTIAN
+  // -------------------------------------------------------------------------
+  let produksiKawasanText = `Belum tersedia rincian skema produksi, humas kawasan, serta Organisasi Riset/Kedeputian pada periode ${periodText}.\n\nInsight: Kelengkapan pencatatan kolom produksi, kawasan, dan unit kerja diperlukan untuk memetakan sebaran kolaborasi konten BRIN.`;
+  if (
+    produksiKawasan.produksiRecordedTotal > 0 ||
+    produksiKawasan.kawasanItems.length > 0 ||
+    produksiKawasan.unitItems.length > 0
+  ) {
+    const intItem = produksiKawasan.produksiItems.find((i) => i.key === 'Internal');
+    const kolItem = produksiKawasan.produksiItems.find((i) => i.key === 'Kolaborasi');
+    const eksItem = produksiKawasan.produksiItems.find((i) => i.key === 'Eksternal');
+
+    const prodParts: string[] = [];
+    if (produksiKawasan.produksiRecordedTotal > 0 && intItem && kolItem && eksItem) {
+      prodParts.push(
+        `Dari sisi skema produksi pada ${periodText}, konten Internal (BKPUK dan Humas di bawah BKPUK) mendominasi sebesar ${fmtDec(intItem.pct, 1)}%, diikuti skema Kolaborasi bersama unit lain di luar BKPUK sebesar ${fmtDec(kolItem.pct, 1)}%, serta skema Eksternal (diproduksi oleh eksternal BRIN) sebesar ${fmtDec(eksItem.pct, 1)}%.`
+      );
+    }
+
+    // Kawasan strictly percentage only — no raw content counts
+    if (produksiKawasan.kawasanItems.length > 0) {
+      const topKawasan = produksiKawasan.kawasanItems.slice(0, 3);
+      const kawStr = joinIdList(
+        topKawasan.map((k) => `${k.name} (${fmtDec(k.pct, 1)}%)`)
+      );
+      prodParts.push(
+        `Pada kontribusi humas kawasan, porsi keterlibatan terbesar berasal dari ${kawStr}.`
+      );
+    }
+
+    // OR & Kedeputian strictly percentage for production share, and avgRespon for AZ
+    const topShareUnit = produksiKawasan.unitItems[0];
+    const secondShareUnit = produksiKawasan.unitItems[1];
+    const topResponUnit = produksiKawasan.unitByAvgRespon[0];
+    const secondResponUnit = produksiKawasan.unitByAvgRespon[1];
+    if (topShareUnit && topResponUnit) {
+      const shareStr = secondShareUnit
+        ? `${topShareUnit.name} (${fmtDec(topShareUnit.sharePct, 1)}%) dan ${secondShareUnit.name} (${fmtDec(secondShareUnit.sharePct, 1)}%)`
+        : `${topShareUnit.name} (${fmtDec(topShareUnit.sharePct, 1)}%)`;
+      const responStr = secondResponUnit
+        ? `${topResponUnit.name} (rata-rata ${fmtInt(topResponUnit.avgRespon)} respon/konten) dan ${secondResponUnit.name} (${fmtInt(secondResponUnit.avgRespon)} respon/konten)`
+        : `${topResponUnit.name} (rata-rata ${fmtInt(topResponUnit.avgRespon)} respon/konten)`;
+      prodParts.push(
+        `Berdasarkan keterlibatan Organisasi Riset dan Kedeputian, porsi produksi terbesar disumbangkan oleh ${shareStr}, sedangkan rata-rata respon audiens tertinggi dicapai oleh konten dari ${responStr}.`
+      );
+    }
+
+    // Dynamic analytical Insight
+    const collabExtPct = (kolItem?.pct || 0) + (eksItem?.pct || 0);
+    const topKawShare = produksiKawasan.kawasanItems[0];
+    const top3KawSum = produksiKawasan.kawasanItems
+      .slice(0, 3)
+      .reduce((acc, k) => acc + k.pct, 0);
+
+    let prodInsight = '';
+    if (
+      topShareUnit &&
+      topResponUnit &&
+      topShareUnit.name !== topResponUnit.name &&
+      topResponUnit.avgRespon > topShareUnit.avgRespon * 1.35
+    ) {
+      prodInsight = `Insight: Terdapat kesenjangan produktivitas terhadap daya tarik audiens antarunit kerja—${topShareUnit.name} memimpin porsi pasokan konten (${fmtDec(topShareUnit.sharePct, 1)}%), namun rata-rata respon tertinggi justru diraih oleh ${topResponUnit.name} (${fmtInt(topResponUnit.avgRespon)} respon/konten vs ${fmtInt(topShareUnit.avgRespon)} pada ${topShareUnit.name}); memperluas skema kolaborasi dengan ${topResponUnit.name} serta mengoptimalkan peran humas kawasan (${topKawShare ? `${topKawShare.name} ${fmtDec(topKawShare.pct, 1)}%` : 'wilayah aktif'}) dapat meningkatkan efektivitas interaksi tanpa membebani kapasitas produksi internal (${fmtDec(intItem?.pct || 0, 1)}%).`;
+    } else if (collabExtPct >= 20) {
+      prodInsight = `Insight: Porsi Kolaborasi dan Eksternal yang menembus ${fmtDec(collabExtPct, 1)}% menunjukkan ekosistem produksi konten bersama unit riset dan mitra eksternal berjalan cukup aktif; menyelaraskan distribusi humas kawasan (${top3KawSum > 0 ? `3 kawasan teratas menyumbang ${fmtDec(top3KawSum, 1)}%` : 'lintas wilayah'}) akan memperkaya variasi substansi sains dari daerah.`;
+    } else {
+      prodInsight = pickVariant(seed, 71, [
+        `Insight: Dominasi produksi Internal (${fmtDec(intItem?.pct || 0, 1)}%) disertai terpusatnya kontribusi kawasan pada ${topKawShare ? `${topKawShare.name} (${fmtDec(topKawShare.pct, 1)}%)` : 'kawasan utama'} menandakan peran BKPUK masih menjadi tulang punggung utama; mendorong pelibatan lebih merata dari kawasan lain serta unit periset berdaya respon tinggi seperti ${topResponUnit?.name || 'OR unggulan'} menjadi kunci memperluas jangkauan organik.`,
+        `Insight: Pola keterlibatan kawasan (${top3KawSum > 0 ? `tiga kawasan teratas menghimpun ${fmtDec(top3KawSum, 1)}% porsi` : 'terkonsentrasi'}) dan tingginya daya respon ${topResponUnit?.name || 'unit riset teratas'} memperlihatkan bahwa penguatan konten berbasis kepakaran OR/Kedeputian melalui skema Kolaborasi dan Eksternal berpotensi mendongkrak interaksi melampaui pola produksi rutin internal.`,
+      ]);
+    }
+
+    produksiKawasanText = `${prodParts.join(' ')}\n\n${prodInsight}`;
+  }
+
   return {
     proporsiKonten,
     pertumbuhanFollowers,
@@ -1332,6 +1416,7 @@ const buildFormalNarratives = (ctx: {
     topViewsKanal,
     engagementRate,
     sentimenIsi,
+    produksiKawasan: produksiKawasanText,
     monitorEksternal,
   };
 };
