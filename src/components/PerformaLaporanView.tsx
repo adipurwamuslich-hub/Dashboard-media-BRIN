@@ -7,7 +7,10 @@ import {
   Save,
   X,
 } from 'lucide-react';
-import { DailyNarrativeOverrideRecord } from '../types/monitoring';
+import {
+  DailyNarrativeOverrideRecord,
+  SocialChannelKey,
+} from '../types/monitoring';
 import {
   PerformaLaporanBundle,
   ReportSectionId,
@@ -15,6 +18,8 @@ import {
 import { SOCIAL_CHANNEL_BRANDS } from '../services/contentPerformanceService';
 import {
   ProduksiKawasanPanel,
+  SocialPlatformBadge,
+  SvgPlatformGlyph,
   TopViewsByChannelPanel,
 } from './PerformaCharts';
 import {
@@ -546,81 +551,254 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
               <div className="pt-2 space-y-3 print-avoid-break">
                 {/* 4-Channel Total Proportions */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-3 print:gap-4 text-xs print:text-[13px]">
-                  {bundle.channelShare.items.map((ch) => {
-                    const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
-                    return (
-                      <div
-                        key={ch.key}
-                        className="border border-slate-200 rounded-md px-3 py-2 print:border-0 print:px-0 print:py-1 flex items-baseline justify-between gap-2"
-                      >
-                        <span className="flex items-center gap-1.5 font-medium text-slate-700 truncate">
-                          <span
-                            className="w-2 h-2 rounded-xs shrink-0"
-                            style={{ backgroundColor: brand.color }}
-                          />
-                          <span className="truncate">{ch.label}</span>
+                  {bundle.channelShare.items.map((ch) => (
+                    <div
+                      key={ch.key}
+                      className="border border-slate-200 rounded-md px-3 py-2 print:border-0 print:px-0 print:py-1 flex items-center justify-between gap-2"
+                    >
+                      <span className="flex items-center gap-2 font-medium text-slate-800 truncate">
+                        <SocialPlatformBadge channel={ch.key} size="sm" />
+                        <span className="truncate">{ch.label}</span>
+                      </span>
+                      <span className="font-mono-tabular font-semibold text-slate-900 shrink-0">
+                        {fmtDec(ch.pct, 1)}%{' '}
+                        <span className="font-normal text-slate-500">
+                          ({fmtInt(ch.posts)})
                         </span>
-                        <span className="font-mono-tabular font-semibold text-slate-900 shrink-0">
-                          {fmtDec(ch.pct, 1)}%{' '}
-                          <span className="font-normal text-slate-500">
-                            ({fmtInt(ch.posts)})
-                          </span>
-                        </span>
-                      </div>
-                    );
-                  })}
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
-                {/* Monthly Stacked Proportion Bar Visual */}
+                {/* Monthly Stacked Proportion Bar Visual with App Icons & High-Contrast TikTok vs X Separation */}
                 {bundle.monthlyPostShare.length >= 2 && (
-                  <div className="space-y-1.5 print:space-y-2">
-                    <div className="text-[11px] print:text-[12.5px] font-medium text-slate-500">
-                      Komposisi Bulanan (%) — Instagram, TikTok, X, Facebook BRIN
-                    </div>
-                    <div className="grid gap-1.5 print:gap-2">
-                      {bundle.monthlyPostShare.map((m) => (
-                        <div
-                          key={m.monthKey}
-                          className="flex items-center gap-2.5 text-[11px] print:text-[12px]"
-                        >
-                          <span className="w-9 print:w-12 font-mono-tabular font-medium text-slate-600 shrink-0">
-                            {m.label}
-                          </span>
-                          <div className="flex-1 h-3 print:h-3.5 rounded-xs overflow-hidden flex bg-slate-100">
-                            <div
-                              style={{
-                                width: `${m.igPct}%`,
-                                backgroundColor: SOCIAL_CHANNEL_BRANDS.ig.color,
-                              }}
-                              title={`Instagram: ${fmtDec(m.igPct, 1)}% (${m.ig})`}
-                            />
-                            <div
-                              style={{
-                                width: `${m.tiktokPct}%`,
-                                backgroundColor: SOCIAL_CHANNEL_BRANDS.tiktok.color,
-                              }}
-                              title={`TikTok: ${fmtDec(m.tiktokPct, 1)}% (${m.tiktok})`}
-                            />
-                            <div
-                              style={{
-                                width: `${m.xPct}%`,
-                                backgroundColor: SOCIAL_CHANNEL_BRANDS.x.color,
-                              }}
-                              title={`X: ${fmtDec(m.xPct, 1)}% (${m.x})`}
-                            />
-                            <div
-                              style={{
-                                width: `${m.fbPct}%`,
+                  <div className="pt-2 space-y-2.5 print:space-y-2.5">
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 print:flex-row print:items-center print:justify-between">
+                      <div className="text-[11px] print:text-[12.5px] font-semibold text-slate-700">
+                        Komposisi Bulanan (%) — Instagram, TikTok, X, Facebook BRIN
+                      </div>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] print:text-[11.5px] text-slate-700">
+                        {(
+                          [
+                            {
+                              key: 'ig',
+                              label: 'Instagram',
+                              swatchStyle: {
+                                background: SOCIAL_CHANNEL_BRANDS.ig.cssGradientOrPattern,
+                              } as React.CSSProperties,
+                            },
+                            {
+                              key: 'tiktok',
+                              label: 'TikTok',
+                              swatchStyle: {
+                                background:
+                                  'repeating-linear-gradient(135deg, #FFFFFF 0px, #FFFFFF 3px, #E2E8F0 3px, #E2E8F0 5px)',
+                                border: '1.5px solid #0F172A',
+                              } as React.CSSProperties,
+                            },
+                            {
+                              key: 'x',
+                              label: 'X',
+                              swatchStyle: {
+                                backgroundColor: '#000000',
+                              } as React.CSSProperties,
+                            },
+                            {
+                              key: 'fb',
+                              label: 'Facebook BRIN',
+                              swatchStyle: {
                                 backgroundColor: SOCIAL_CHANNEL_BRANDS.fb.color,
-                              }}
-                              title={`Facebook BRIN: ${fmtDec(m.fbPct, 1)}% (${m.fb})`}
-                            />
-                          </div>
-                          <span className="w-16 print:w-20 text-right font-mono-tabular text-slate-500 shrink-0">
-                            {fmtInt(m.total)} post
+                              } as React.CSSProperties,
+                            },
+                          ] as const
+                        ).map((leg) => (
+                          <span
+                            key={leg.key}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-[3px] inline-flex items-center justify-center shrink-0"
+                              style={leg.swatchStyle}
+                              aria-hidden="true"
+                            >
+                              <svg viewBox="-10 -10 20 20" className="w-2.5 h-2.5">
+                                <SvgPlatformGlyph
+                                  channel={leg.key}
+                                  color={leg.key === 'tiktok' ? '#0F172A' : '#FFFFFF'}
+                                  scale={1.05}
+                                />
+                              </svg>
+                            </span>
+                            <span className="font-medium text-slate-700">
+                              {leg.label}
+                            </span>
                           </span>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Aligned Header for Bar + App-Icon Percentage Columns */}
+                    <div className="flex items-center gap-2.5 pb-1 border-b border-slate-200 text-[10.5px] print:text-[11px] font-semibold text-slate-500">
+                      <span className="w-9 print:w-11 shrink-0">Bulan</span>
+                      <span className="flex-1 min-w-0">
+                        Proporsi Bulanan per Kanal
+                      </span>
+                      <div className="hidden sm:flex print:flex items-center gap-1.5 shrink-0">
+                        {(['ig', 'tiktok', 'x', 'fb'] as SocialChannelKey[]).map(
+                          (chKey) => (
+                            <span
+                              key={chKey}
+                              className="w-12 flex justify-end"
+                              title={SOCIAL_CHANNEL_BRANDS[chKey].label}
+                            >
+                              <SocialPlatformBadge channel={chKey} size="sm" />
+                            </span>
+                          )
+                        )}
+                        <span className="w-12 print:w-14 text-right font-medium text-slate-500">
+                          Post
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2 print:gap-2">
+                      {bundle.monthlyPostShare.map((m) => {
+                        const segs: Array<{
+                          key: SocialChannelKey;
+                          label: string;
+                          pct: number;
+                          count: number;
+                          style: React.CSSProperties;
+                          glyphColor: string;
+                          textClass: string;
+                        }> = [
+                          {
+                            key: 'ig',
+                            label: 'Instagram',
+                            pct: m.igPct,
+                            count: m.ig,
+                            style: {
+                              width: `${m.igPct}%`,
+                              background: SOCIAL_CHANNEL_BRANDS.ig.cssGradientOrPattern,
+                            },
+                            glyphColor: '#FFFFFF',
+                            textClass: 'text-white',
+                          },
+                          {
+                            key: 'tiktok',
+                            label: 'TikTok',
+                            pct: m.tiktokPct,
+                            count: m.tiktok,
+                            style: {
+                              width: `${m.tiktokPct}%`,
+                              background:
+                                'repeating-linear-gradient(135deg, #FFFFFF 0px, #FFFFFF 5px, #E2E8F0 5px, #E2E8F0 7px)',
+                              border: '1.5px solid #0F172A',
+                            },
+                            glyphColor: '#0F172A',
+                            textClass: 'text-slate-900',
+                          },
+                          {
+                            key: 'x',
+                            label: 'X',
+                            pct: m.xPct,
+                            count: m.x,
+                            style: {
+                              width: `${m.xPct}%`,
+                              backgroundColor: '#000000',
+                            },
+                            glyphColor: '#FFFFFF',
+                            textClass: 'text-white',
+                          },
+                          {
+                            key: 'fb',
+                            label: 'Facebook BRIN',
+                            pct: m.fbPct,
+                            count: m.fb,
+                            style: {
+                              width: `${m.fbPct}%`,
+                              backgroundColor: SOCIAL_CHANNEL_BRANDS.fb.color,
+                            },
+                            glyphColor: '#FFFFFF',
+                            textClass: 'text-white',
+                          },
+                        ];
+
+                        return (
+                          <div
+                            key={m.monthKey}
+                            className="space-y-1 sm:space-y-0"
+                          >
+                            <div className="flex items-center gap-2.5 text-[11px] print:text-[11.5px]">
+                              <span className="w-9 print:w-11 font-mono-tabular font-semibold text-slate-700 shrink-0">
+                                {m.label}
+                              </span>
+
+                              <div className="flex-1 min-w-0 h-7 print:h-7 rounded-sm overflow-hidden flex gap-[2px] bg-slate-100 p-[2px]">
+                                {segs.map((seg) => {
+                                  if (seg.pct <= 0) return null;
+                                  const showIcon = seg.pct >= 6.5;
+                                  const showPctText = seg.pct >= 13;
+                                  return (
+                                    <div
+                                      key={seg.key}
+                                      style={seg.style}
+                                      title={`${seg.label}: ${fmtDec(seg.pct, 1)}% (${fmtInt(seg.count)} post)`}
+                                      className={`h-full rounded-[2px] flex items-center justify-center gap-1 px-1 overflow-hidden select-none ${seg.textClass}`}
+                                    >
+                                      {showIcon && (
+                                        <svg
+                                          viewBox="-10 -10 20 20"
+                                          className="w-3 h-3 shrink-0"
+                                          aria-hidden="true"
+                                        >
+                                          <SvgPlatformGlyph
+                                            channel={seg.key}
+                                            color={seg.glyphColor}
+                                            scale={1}
+                                          />
+                                        </svg>
+                                      )}
+                                      {showPctText && (
+                                        <span className="font-mono-tabular text-[10px] print:text-[10px] font-bold leading-none whitespace-nowrap">
+                                          {Math.round(seg.pct)}%
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+
+                              <div className="hidden sm:flex print:flex items-center gap-1.5 shrink-0 font-mono-tabular text-[11px] print:text-[11px]">
+                                <span className="w-12 text-right text-slate-700">
+                                  {fmtDec(m.igPct, 1)}%
+                                </span>
+                                <span className="w-12 text-right font-semibold text-slate-900">
+                                  {fmtDec(m.tiktokPct, 1)}%
+                                </span>
+                                <span className="w-12 text-right font-semibold text-slate-900">
+                                  {fmtDec(m.xPct, 1)}%
+                                </span>
+                                <span className="w-12 text-right text-slate-700">
+                                  {fmtDec(m.fbPct, 1)}%
+                                </span>
+                                <span className="w-12 print:w-14 text-right text-slate-500">
+                                  {fmtInt(m.total)}
+                                </span>
+                              </div>
+                            </div>
+
+                            {/* Compact Mobile Readout */}
+                            <div className="sm:hidden print:hidden pl-11 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono-tabular text-slate-600">
+                              <span>IG {fmtDec(m.igPct, 1)}%</span>
+                              <span>TikTok {fmtDec(m.tiktokPct, 1)}%</span>
+                              <span>X {fmtDec(m.xPct, 1)}%</span>
+                              <span>FB {fmtDec(m.fbPct, 1)}%</span>
+                              <span className="text-slate-400">· {fmtInt(m.total)} post</span>
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

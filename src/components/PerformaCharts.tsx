@@ -55,7 +55,7 @@ const fmtDec = (n: number, digits = 2): string =>
 // ---------------------------------------------------------------------------
 
 /** Pure SVG brand glyph centered at (0,0) with nominal radius ~8, safe for PNG export */
-const SvgPlatformGlyph: React.FC<{
+export const SvgPlatformGlyph: React.FC<{
   channel: SocialChannelKey;
   color?: string;
   scale?: number;
