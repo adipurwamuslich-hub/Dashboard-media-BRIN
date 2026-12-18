@@ -637,30 +637,6 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                       </div>
                     </div>
 
-                    {/* Aligned Header for Bar + App-Icon Percentage Columns */}
-                    <div className="flex items-center gap-2.5 pb-1 border-b border-slate-200 text-[10.5px] print:text-[11px] font-semibold text-slate-500">
-                      <span className="w-9 print:w-11 shrink-0">Bulan</span>
-                      <span className="flex-1 min-w-0">
-                        Proporsi Bulanan per Kanal
-                      </span>
-                      <div className="hidden sm:flex print:flex items-center gap-1.5 shrink-0">
-                        {(['ig', 'tiktok', 'x', 'fb'] as SocialChannelKey[]).map(
-                          (chKey) => (
-                            <span
-                              key={chKey}
-                              className="w-12 flex justify-end"
-                              title={SOCIAL_CHANNEL_BRANDS[chKey].label}
-                            >
-                              <SocialPlatformBadge channel={chKey} size="sm" />
-                            </span>
-                          )
-                        )}
-                        <span className="w-12 print:w-14 text-right font-medium text-slate-500">
-                          Post
-                        </span>
-                      </div>
-                    </div>
-
                     <div className="grid gap-2 print:gap-2">
                       {bundle.monthlyPostShare.map((m) => {
                         const segs: Array<{
@@ -727,75 +703,52 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                         return (
                           <div
                             key={m.monthKey}
-                            className="space-y-1 sm:space-y-0"
+                            className="flex items-center gap-2.5 text-[11px] print:text-[11.5px]"
                           >
-                            <div className="flex items-center gap-2.5 text-[11px] print:text-[11.5px]">
-                              <span className="w-9 print:w-11 font-mono-tabular font-semibold text-slate-700 shrink-0">
-                                {m.label}
-                              </span>
+                            <span className="w-9 print:w-11 font-mono-tabular font-semibold text-slate-700 shrink-0">
+                              {m.label}
+                            </span>
 
-                              <div className="flex-1 min-w-0 h-7 print:h-7 rounded-sm overflow-hidden flex gap-[2px] bg-slate-100 p-[2px]">
-                                {segs.map((seg) => {
-                                  if (seg.pct <= 0) return null;
-                                  const showIcon = seg.pct >= 6.5;
-                                  const showPctText = seg.pct >= 13;
-                                  return (
-                                    <div
-                                      key={seg.key}
-                                      style={seg.style}
-                                      title={`${seg.label}: ${fmtDec(seg.pct, 1)}% (${fmtInt(seg.count)} post)`}
-                                      className={`h-full rounded-[2px] flex items-center justify-center gap-1 px-1 overflow-hidden select-none ${seg.textClass}`}
-                                    >
-                                      {showIcon && (
-                                        <svg
-                                          viewBox="-10 -10 20 20"
-                                          className="w-3 h-3 shrink-0"
-                                          aria-hidden="true"
-                                        >
-                                          <SvgPlatformGlyph
-                                            channel={seg.key}
-                                            color={seg.glyphColor}
-                                            scale={1}
-                                          />
-                                        </svg>
-                                      )}
-                                      {showPctText && (
-                                        <span className="font-mono-tabular text-[10px] print:text-[10px] font-bold leading-none whitespace-nowrap">
-                                          {Math.round(seg.pct)}%
-                                        </span>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-
-                              <div className="hidden sm:flex print:flex items-center gap-1.5 shrink-0 font-mono-tabular text-[11px] print:text-[11px]">
-                                <span className="w-12 text-right text-slate-700">
-                                  {fmtDec(m.igPct, 1)}%
-                                </span>
-                                <span className="w-12 text-right font-semibold text-slate-900">
-                                  {fmtDec(m.tiktokPct, 1)}%
-                                </span>
-                                <span className="w-12 text-right font-semibold text-slate-900">
-                                  {fmtDec(m.xPct, 1)}%
-                                </span>
-                                <span className="w-12 text-right text-slate-700">
-                                  {fmtDec(m.fbPct, 1)}%
-                                </span>
-                                <span className="w-12 print:w-14 text-right text-slate-500">
-                                  {fmtInt(m.total)}
-                                </span>
-                              </div>
+                            <div className="flex-1 min-w-0 h-7 print:h-7 rounded-sm overflow-hidden flex gap-[2px] bg-slate-100 p-[2px]">
+                              {segs.map((seg) => {
+                                if (seg.pct <= 0) return null;
+                                const showIcon = seg.pct >= 5;
+                                const showPctText = seg.pct >= 8;
+                                return (
+                                  <div
+                                    key={seg.key}
+                                    style={seg.style}
+                                    title={`${seg.label}: ${fmtDec(seg.pct, 1)}% (${fmtInt(seg.count)} post)`}
+                                    className={`h-full rounded-[2px] flex items-center justify-center gap-1.5 px-1.5 overflow-hidden select-none ${seg.textClass}`}
+                                  >
+                                    {showIcon && (
+                                      <svg
+                                        viewBox="-10 -10 20 20"
+                                        className="w-3.5 h-3.5 shrink-0"
+                                        aria-hidden="true"
+                                      >
+                                        <SvgPlatformGlyph
+                                          channel={seg.key}
+                                          color={seg.glyphColor}
+                                          scale={1}
+                                        />
+                                      </svg>
+                                    )}
+                                    {showPctText && (
+                                      <span className="font-mono-tabular text-[10.5px] print:text-[10.5px] font-bold leading-none whitespace-nowrap">
+                                        {seg.pct >= 10.5
+                                          ? `${fmtDec(seg.pct, 1)}%`
+                                          : `${Math.round(seg.pct)}%`}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
 
-                            {/* Compact Mobile Readout */}
-                            <div className="sm:hidden print:hidden pl-11 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10.5px] font-mono-tabular text-slate-600">
-                              <span>IG {fmtDec(m.igPct, 1)}%</span>
-                              <span>TikTok {fmtDec(m.tiktokPct, 1)}%</span>
-                              <span>X {fmtDec(m.xPct, 1)}%</span>
-                              <span>FB {fmtDec(m.fbPct, 1)}%</span>
-                              <span className="text-slate-400">· {fmtInt(m.total)} post</span>
-                            </div>
+                            <span className="w-16 print:w-20 text-right font-mono-tabular text-slate-500 shrink-0">
+                              {fmtInt(m.total)} post
+                            </span>
                           </div>
                         );
                       })}
