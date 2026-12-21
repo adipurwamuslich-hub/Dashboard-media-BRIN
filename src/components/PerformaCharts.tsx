@@ -2141,7 +2141,7 @@ export const SentimentMonthlyPanel: React.FC<{
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            7. Proporsi Sentimen Komentar (Worksheet Sentimen)
+            7. Proporsi Komentar (Worksheet Sentimen)
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Ekspresi reaksi komentar Positif, Netral, dan Negatif lintas 4 kanal beserta tren momentum bulanan
@@ -2198,7 +2198,7 @@ export const SentimentMonthlyPanel: React.FC<{
         <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3">
           <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-slate-500">Sentimen Positif</div>
+              <div className="text-xs text-slate-500">Komentar Positif</div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-xl font-semibold text-emerald-700 font-mono-tabular">
                   {fmtDec(summary.posPct, 1)}%
@@ -2215,7 +2215,7 @@ export const SentimentMonthlyPanel: React.FC<{
 
           <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-slate-500">Sentimen Netral</div>
+              <div className="text-xs text-slate-500">Komentar Netral</div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-xl font-semibold text-slate-700 font-mono-tabular">
                   {fmtDec(summary.netPct, 1)}%
@@ -2232,7 +2232,7 @@ export const SentimentMonthlyPanel: React.FC<{
 
           <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
             <div>
-              <div className="text-xs text-slate-500">Sentimen Negatif</div>
+              <div className="text-xs text-slate-500">Komentar Negatif</div>
               <div className="mt-1 flex items-baseline gap-2">
                 <span className="text-xl font-semibold text-red-700 font-mono-tabular">
                   {fmtDec(summary.negPct, 1)}%
@@ -2282,7 +2282,7 @@ export const SentimentMonthlyPanel: React.FC<{
             </div>
             <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2 font-mono-tabular">
               <span>
-                Total {fmtInt(summary.totalComments)} sentimen dari {fmtInt(summary.postCount)} konten
+                Total {fmtInt(summary.totalComments)} komentar dari {fmtInt(summary.postCount)} konten
               </span>
               <span>Positif · Netral · Negatif</span>
             </div>
@@ -2295,7 +2295,7 @@ export const SentimentMonthlyPanel: React.FC<{
         {/* Per Platform with brand badges */}
         <div className="space-y-3">
           <div className="text-xs font-semibold text-slate-700">
-            Rincian Sentimen per Kanal
+            Rincian Komentar per Kanal
           </div>
           <div className="space-y-3">
             {summary.byChannel.map((ch) => {
@@ -2348,11 +2348,11 @@ export const SentimentMonthlyPanel: React.FC<{
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-700">
-              Tren Reaksi Sentimen per Bulan (Klik bulan untuk filter)
+              Tren Reaksi Komentar per Bulan (Klik bulan untuk filter)
             </span>
             <CopyPngBtn
               svgRef={svgRef}
-              title="Tren Proporsi Sentimen Bulanan BRIN"
+              title="Tren Proporsi Komentar Bulanan BRIN"
               subtitle="Persentase Positif, Netral, Negatif per bulan"
               legendLabels={[
                 { label: 'Positif', color: '#059669' },
@@ -2369,7 +2369,7 @@ export const SentimentMonthlyPanel: React.FC<{
               viewBox="0 0 460 178"
               className="w-full h-auto select-none"
               role="img"
-              aria-label="Grafik batang proporsi sentimen bulanan"
+              aria-label="Grafik batang proporsi komentar bulanan"
             >
               {summary.monthlyTrend.map((m, idx) => {
                 const count = summary.monthlyTrend.length;

@@ -257,9 +257,15 @@ export const formatDailyAnalysisCopyText = (params: {
   }
 
   if (params.prominentIssue) {
+    const matchedProminentTopic = params.topTopics.find(
+      (t) => t.topic === params.prominentIssue?.topic
+    );
+    const prominentScope = matchedProminentTopic?.scope
+      ? ` (${matchedProminentTopic.scope})`
+      : '';
     lines.push(
       '',
-      `Isu Paling Menonjol: ${params.prominentIssue.topic}.`,
+      `Isu Paling Menonjol: ${params.prominentIssue.topic}${prominentScope}.`,
       params.prominentIssue.description
     );
   } else {
@@ -308,7 +314,8 @@ export const formatDailyAnalysisCopyText = (params: {
         t.uniqueBeritaMediaCount > 0
           ? `${t.uniqueBeritaMediaCount} media berita`
           : `${t.uniqueMediaCount} kanal`;
-      lines.push(`- ${t.topic}: ${mediaInfo} (${t.count} item)`);
+      const scopeNote = t.scope ? ` (${t.scope})` : '';
+      lines.push(`- ${t.topic}${scopeNote}: ${mediaInfo} (${t.count} item)`);
     }
   }
 

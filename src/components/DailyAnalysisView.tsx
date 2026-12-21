@@ -483,7 +483,7 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                 </span>
                 <span className="text-xs text-slate-500 font-mono-tabular">
                   {activeBrief.prominentIssue.topic} · {activeBrief.prominentIssue.count} item ·{' '}
-                  {activeBrief.prominentIssue.uniqueMediaCount} media
+                  {activeBrief.prominentIssue.uniqueMediaCount} media · Khusus {activeBrief.dateDisplay}
                 </span>
               </div>
               {isEditingNarrative ? (
@@ -737,11 +737,18 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                       const pctW = Math.max(10, Math.round((t.count / maxTopic) * 100));
                       return (
                         <div key={t.topic} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs gap-2">
-                            <span className="font-medium text-slate-800 truncate">
-                              {t.topic}
-                            </span>
-                            <span className="font-mono-tabular text-slate-500 shrink-0">
+                          <div className="flex items-start justify-between text-xs gap-2">
+                            <div className="min-w-0">
+                              <div className="font-medium text-slate-800 truncate">
+                                {t.topic}
+                              </div>
+                              {t.scope && (
+                                <div className="text-[11px] text-slate-500 leading-snug">
+                                  ({t.scope})
+                                </div>
+                              )}
+                            </div>
+                            <span className="font-mono-tabular text-slate-500 shrink-0 mt-0.5">
                               {t.uniqueBeritaMediaCount > 0
                                 ? `${t.uniqueBeritaMediaCount} media berita`
                                 : `${t.uniqueMediaCount} kanal`}{' '}

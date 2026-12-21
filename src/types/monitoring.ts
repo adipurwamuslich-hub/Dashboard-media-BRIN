@@ -111,6 +111,7 @@ export interface SheetSourceConfig {
 
 export interface DailyBriefTopic {
   topic: string;
+  scope?: string;
   count: number;
   beritaCount: number;
   medsosCount: number;

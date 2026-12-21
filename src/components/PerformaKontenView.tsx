@@ -346,7 +346,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            8. Analisis Sentimen Dimensi (Sentimen Medsos 2026 — Worksheet Dimensi)
+            8. Analisis Komentar Dimensi (Sentimen Medsos 2026 — Worksheet Dimensi)
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Sumber khusus worksheet &ldquo;Dimensi&rdquo; ({selectedPeriodLabel}) · {fmtInt(monthFilteredDimensiEntries.length)} komentar positif &amp; negatif yang diperbarui manual
@@ -451,7 +451,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-4 print-avoid-break">
             <div className="space-y-2.5">
               <div className="text-xs font-semibold text-slate-700">
-                Proporsi Sentimen per Dimensi Isu
+                Proporsi Komentar per Dimensi Isu
               </div>
               {dimensiAnalysis.dimensionBreakdown.map((d) => (
                 <div key={d.dimension} className="space-y-1">
@@ -537,7 +537,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                   }
                   className="no-print px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-md"
                 >
-                  <option value="all">Semua Sentimen</option>
+                  <option value="all">Semua Komentar</option>
                   <option value="Positif">Positif</option>
                   <option value="Negatif">Negatif</option>
                 </select>
@@ -565,7 +565,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                     <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Tanggal</th>
                     <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Judul Konten</th>
                     <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Dimensi</th>
-                    <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Sentimen</th>
+                    <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Kategori Komentar</th>
                     <th className="py-2 px-3 print:px-2 print:py-1.5 font-medium">Komentar Audiens</th>
                   </tr>
                 </thead>
@@ -1245,13 +1245,13 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             type="button"
             onClick={() => scrollToSection('sec-sentimen-komentar')}
             className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group print-avoid-break"
-            title="Klik untuk melihat Proporsi Sentimen Komentar"
+            title="Klik untuk melihat Proporsi Komentar"
           >
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-emerald-600" />
             <div className="space-y-2 w-full">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-slate-500">
-                  Sentimen Positif &amp; Netral
+                  Komentar Positif &amp; Netral
                 </span>
                 <span className="w-6 h-6 rounded-md bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
                   <Smile className="w-3.5 h-3.5" />

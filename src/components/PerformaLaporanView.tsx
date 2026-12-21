@@ -85,7 +85,7 @@ const SECTION_DEFS: SectionMeta[] = [
   {
     id: 'sentimenIsi',
     number: '7',
-    title: 'Persentase & Analisis Isi Sentimen (Positif & Negatif)',
+    title: 'Persentase & Analisis Isi Komentar (Positif & Negatif)',
   },
   {
     id: 'produksiKawasan',

@@ -1218,7 +1218,9 @@ export default function App() {
   const filterByDate = useCallback(
     (list: MediaItem[]): MediaItem[] => {
       if (dateRange === 'all' || !latestCrawledISO) return list;
-      const anchor = new Date(`${latestCrawledISO}T00:00:00`);
+      const parts = latestCrawledISO.split('-').map(Number);
+      if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return list;
+      const anchorUtcMs = Date.UTC(parts[0], parts[1] - 1, parts[2]);
       const days =
         dateRange === 'today'
           ? 0
@@ -1227,10 +1229,12 @@ export default function App() {
             : dateRange === '14d'
               ? 13
               : 29;
-      const cutoff = new Date(anchor.getTime() - days * 24 * 60 * 60 * 1000);
-      const cutoffISO = cutoff.toISOString().slice(0, 10);
+      const cutoffUtc = new Date(anchorUtcMs - days * 24 * 60 * 60 * 1000);
+      const cutoffISO = `${cutoffUtc.getUTCFullYear()}-${String(
+        cutoffUtc.getUTCMonth() + 1
+      ).padStart(2, '0')}-${String(cutoffUtc.getUTCDate()).padStart(2, '0')}`;
       return list.filter(
-        (i) => i.crawledDateISO === '1970-01-01' || i.crawledDateISO >= cutoffISO
+        (i) => i.crawledDateISO !== '1970-01-01' && i.crawledDateISO >= cutoffISO
       );
     },
     [dateRange, latestCrawledISO]
@@ -1402,7 +1406,7 @@ export default function App() {
     },
     {
       id: 'er-sentimen',
-      label: 'ER Ideal & Sentimen',
+      label: 'ER Ideal & Komentar',
       icon: <Gauge className="w-4 h-4" />,
     },
     {

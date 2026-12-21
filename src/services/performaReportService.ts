@@ -618,7 +618,7 @@ const buildSubstancePointers = (
     );
     if (missingTopPos.length > 0 && positiveSubstancePointers.length < 3) {
       positiveSubstancePointers.push(
-        `Lonjakan dukungan terbesar pada tabulasi sentimen juga terekam pada konten ${missingTopPos
+        `Lonjakan dukungan terbesar pada tabulasi komentar juga terekam pada konten ${missingTopPos
           .map((s) => cleanTitle(s.title))
           .join(' dan ')}.`
       );
@@ -1095,7 +1095,7 @@ const buildFormalNarratives = (ctx: {
     const erInsightParts: string[] = [];
     if (highErToxicChannels.length > 0) {
       erInsightParts.push(
-        `lonjakan ER di ${joinIdList(highErToxicChannels.map((b) => b.label))} perlu dibaca hati-hati karena bertautan dengan tingginya sentimen negatif (di atas 40%), menandakan keterlibatan didorong oleh kritik atau polemik alih-alih keterikatan positif`
+        `lonjakan ER di ${joinIdList(highErToxicChannels.map((b) => b.label))} perlu dibaca hati-hati karena bertautan dengan tingginya komentar negatif (di atas 40%), menandakan keterlibatan didorong oleh kritik atau polemik alih-alih keterikatan positif`
       );
     } else if (topHealthyEr) {
       const skewNote = skewedChannels.some((s) => s.key === topHealthyEr.key)
@@ -1134,7 +1134,7 @@ const buildFormalNarratives = (ctx: {
   // -------------------------------------------------------------------------
   // 6. SENTIMEN PERSENTASE & ANALISIS ISI POSITIF / NEGATIF (UPDATED)
   // -------------------------------------------------------------------------
-  let sentimenIsi = `Belum terdapat data sentimen komentar pada periode ${periodText}.\n\nInsight: Belum tersedia basis komentar untuk mengevaluasi persepsi audiens pada periode ini.`;
+  let sentimenIsi = `Belum terdapat data komentar pada periode ${periodText}.\n\nInsight: Belum tersedia basis komentar untuk mengevaluasi persepsi audiens pada periode ini.`;
   if (sentimentSummary.totalComments > 0) {
     const posTopPosts = [...sentimenRows]
       .filter((s) => s.totalPos > 0)
@@ -1195,8 +1195,8 @@ const buildFormalNarratives = (ctx: {
 
     const posSubstance =
       posTopPosts.length > 0
-        ? `Sentimen positif terutama didorong oleh ${posTopPosts.join(' dan ')}${dimPosTop.length > 0 ? `, dengan fokus dukungan pada ${dimPosTop.join(' serta ')}` : ''}.`
-        : 'Sentimen positif berpusat pada apresiasi terhadap konten edukasi dan capaian riset BRIN.';
+        ? `Komentar positif terutama didorong oleh ${posTopPosts.join(' dan ')}${dimPosTop.length > 0 ? `, dengan fokus dukungan pada ${dimPosTop.join(' serta ')}` : ''}.`
+        : 'Komentar positif berpusat pada apresiasi terhadap konten edukasi dan capaian riset BRIN.';
 
     let negSubstance = '';
     if (sentimentSummary.negPct < 5) {
@@ -1205,7 +1205,7 @@ const buildFormalNarratives = (ctx: {
           ? `Sementara itu, komentar negatif berada pada level minimal (${fmtInt(sentimentSummary.totalNeg)} komentar) dan hanya muncul terbatas pada ${negTopPosts.join(' dan ')}.`
           : `Sementara itu, komentar negatif berada pada level sangat rendah (${fmtInt(sentimentSummary.totalNeg)} komentar) tanpa isu spesifik yang menguat.`;
     } else if (representativeNegPosts.length > 0) {
-      negSubstance = `Sebaliknya, sentimen negatif terpusat pada ${representativeNegPosts.join(' serta ')}${negMonthsText ? `, yang memicu lonjakan bulanan pada ${negMonthsText}` : ''}${dimNegTop.length > 0 ? `, dengan substansi sorotan utama pada ${dimNegTop.join(' dan ')}` : ''}.`;
+      negSubstance = `Sebaliknya, komentar negatif terpusat pada ${representativeNegPosts.join(' serta ')}${negMonthsText ? `, yang memicu lonjakan bulanan pada ${negMonthsText}` : ''}${dimNegTop.length > 0 ? `, dengan substansi sorotan utama pada ${dimNegTop.join(' dan ')}` : ''}.`;
     } else {
       negSubstance =
         'Sementara itu, komentar negatif relatif tersebar pada skeptisisme umum tanpa konsentrasi di satu unggahan.';
@@ -1232,14 +1232,14 @@ const buildFormalNarratives = (ctx: {
       if (isCeremonialAiCrisis) {
         sentimenInsight = isQuarter
           ? `Insight: Tekanan negatif kuartalan sebesar ${fmtDec(sentimentSummary.negPct, 1)}% di ${periodText} mencerminkan krisis reputasi akibat kekeliruan visual pada unggahan hari besar yang meluas di ${highestNegCh ? `${highestNegCh.label} (${fmtDec(highestNegCh.negPct, 1)}%)` : 'berbagai kanal'}, menegaskan perlunya lapis verifikasi editorial sebelum konten seremonial dipublikasikan.`
-          : `Insight: Dominasi sentimen negatif hingga ${fmtDec(sentimentSummary.negPct, 1)}% pada ${periodText} mencerminkan krisis kepercayaan akibat kekeliruan ketelitian pada konten simbol kenegaraan yang merembet lintas kanal (${highestNegCh ? `terutama ${highestNegCh.label} sebesar ${fmtDec(highestNegCh.negPct, 1)}%` : 'lintas platform'}), sehingga pengawasan mutu editorial pra-tayang menjadi keharusan mutlak sebelum mengunggah konten seremonial.`;
+          : `Insight: Dominasi komentar negatif hingga ${fmtDec(sentimentSummary.negPct, 1)}% pada ${periodText} mencerminkan krisis kepercayaan akibat kekeliruan ketelitian pada konten simbol kenegaraan yang merembet lintas kanal (${highestNegCh ? `terutama ${highestNegCh.label} sebesar ${fmtDec(highestNegCh.negPct, 1)}%` : 'lintas platform'}), sehingga pengawasan mutu editorial pra-tayang menjadi keharusan mutlak sebelum mengunggah konten seremonial.`;
       } else if (isScaleBudgetCritique) {
         const igCh = activeChSent.find((c) => c.label === 'Instagram');
         const channelContrast =
           igCh && highestNegCh && highestNegCh.label !== 'Instagram' && igCh.posPct >= 20
-            ? ` Ketimpangan tajam tampak antarkanal: sementara ${highestNegCh.label} mencatat ${fmtDec(highestNegCh.negPct, 1)}% negatif, Instagram masih mempertahankan ${fmtDec(igCh.posPct, 1)}% sentimen positif pada topik ketahanan bencana dan profil periset.`
+            ? ` Ketimpangan tajam tampak antarkanal: sementara ${highestNegCh.label} mencatat ${fmtDec(highestNegCh.negPct, 1)}% negatif, Instagram masih mempertahankan ${fmtDec(igCh.posPct, 1)}% komentar positif pada topik ketahanan bencana dan profil periset.`
             : '';
-        sentimenInsight = `Insight: Lonjakan sentimen negatif ke ${fmtDec(sentimentSummary.negPct, 1)}% (${highestNegCh ? `paling tajam di ${highestNegCh.label} sebesar ${fmtDec(highestNegCh.negPct, 1)}%` : ''}) dipicu oleh kesenjangan ekspektasi publik—warganet mempertanyakan relevansi anggaran riset terhadap produk olahan/UMKM yang dianggap sederhana dan menuntut pembuktian hilirisasi teknologi berdaya saing tinggi.${channelContrast}`;
+        sentimenInsight = `Insight: Lonjakan komentar negatif ke ${fmtDec(sentimentSummary.negPct, 1)}% (${highestNegCh ? `paling tajam di ${highestNegCh.label} sebesar ${fmtDec(highestNegCh.negPct, 1)}%` : ''}) dipicu oleh kesenjangan ekspektasi publik—warganet mempertanyakan relevansi anggaran riset terhadap produk olahan/UMKM yang dianggap sederhana dan menuntut pembuktian hilirisasi teknologi berdaya saing tinggi.${channelContrast}`;
       } else {
         sentimenInsight = `Insight: Tingginya porsi komentar negatif (${fmtDec(sentimentSummary.negPct, 1)}%), terutama di ${highestNegCh?.label || 'kanal aktif'} (${fmtDec(highestNegCh?.negPct || 0, 1)}%), menandakan tekanan reputasi yang membutuhkan penyesuaian narasi dan respons klarifikasi langsung pada unggahan pemicu.`;
       }
@@ -1258,22 +1258,22 @@ const buildFormalNarratives = (ctx: {
     } else if (sentimentSummary.negPct >= 8) {
       // Moderate / topic-driven friction (e.g. Feb 9.9%, Mar 12.6%, Q1 10.5%)
       sentimenInsight = pickVariant(seed, 51, [
-        `Insight: Meski sentimen non-negatif bertahan kuat di angka ${fmtDec(nonNegPct, 1)}%, munculnya friksi ${fmtDec(sentimentSummary.negPct, 1)}%${highestNegCh ? ` (tertinggi pada ${highestNegCh.label} ${fmtDec(highestNegCh.negPct, 1)}%)` : ''} berakar pada kecemasan dan skeptisisme warganet terhadap topik ${negTopPosts[0] || 'isu strategis'}, bukan penolakan terhadap institusi secara umum.`,
-        `Insight: Dengan komposisi positif-netral ${fmtDec(nonNegPct, 1)}%, sentimen negatif (${fmtDec(sentimentSummary.negPct, 1)}%) masih berada pada batas wajar diskusi publik seputar kesiapsiagaan risiko dan kemandirian teknologi yang justru membuka ruang edukasi berbasis data.`,
+        `Insight: Meski komentar non-negatif bertahan kuat di angka ${fmtDec(nonNegPct, 1)}%, munculnya friksi ${fmtDec(sentimentSummary.negPct, 1)}%${highestNegCh ? ` (tertinggi pada ${highestNegCh.label} ${fmtDec(highestNegCh.negPct, 1)}%)` : ''} berakar pada kecemasan dan skeptisisme warganet terhadap topik ${negTopPosts[0] || 'isu strategis'}, bukan penolakan terhadap institusi secara umum.`,
+        `Insight: Dengan komposisi positif-netral ${fmtDec(nonNegPct, 1)}%, komentar negatif (${fmtDec(sentimentSummary.negPct, 1)}%) masih berada pada batas wajar diskusi publik seputar kesiapsiagaan risiko dan kemandirian teknologi yang justru membuka ruang edukasi berbasis data.`,
       ]);
     } else {
       // Very healthy / positive dominant (e.g. Jan 3.8%, Apr 1.5%, Mei 3.7%, Jul 1.7%, Sep 7.0%, Okt 6.8%, Nov 0.7%, Q4 3.6%)
       if (sentimentSummary.posPct >= 25) {
-        sentimenInsight = `Insight: Lonjakan sentimen positif hingga ${fmtDec(sentimentSummary.posPct, 1)}% disertai minimnya kritik (${fmtDec(sentimentSummary.negPct, 1)}%)—terutama di ${highestPosCh?.label || 'Instagram'} (${fmtDec(highestPosCh?.posPct || 0, 1)}% positif)—membuktikan bahwa publikasi solusi riset aplikatif yang menjawab persoalan nyata warga langsung memanen dukungan aktif tanpa resistensi berarti.`;
+        sentimenInsight = `Insight: Lonjakan komentar positif hingga ${fmtDec(sentimentSummary.posPct, 1)}% disertai minimnya kritik (${fmtDec(sentimentSummary.negPct, 1)}%)—terutama di ${highestPosCh?.label || 'Instagram'} (${fmtDec(highestPosCh?.posPct || 0, 1)}% positif)—membuktikan bahwa publikasi solusi riset aplikatif yang menjawab persoalan nyata warga langsung memanen dukungan aktif tanpa resistensi berarti.`;
       } else {
         sentimenInsight = pickVariant(seed, 52, [
-          `Insight: Dominasi respon netral-informatif (${fmtDec(sentimentSummary.netPct, 1)}%) dan rendahnya sentimen negatif (${fmtDec(sentimentSummary.negPct, 1)}%) selama ${periodText} mencerminkan penerimaan publik yang stabil dan kondusif, sehingga peluang berikutnya terletak pada konversi pembaca netral menjadi pendukung aktif lewat cerita manfaat yang lebih membumi.`,
-          `Insight: Tekanan kritik sangat terkendali di bawah ${fmtDec(Math.ceil(sentimentSummary.negPct), 0)}% dengan sentimen positif ${fmtDec(sentimentSummary.posPct, 1)}% (${highestPosCh ? `terkuat di ${highestPosCh.label} ${fmtDec(highestPosCh.posPct, 1)}%` : ''}), menandakan kesesuaian antara topik edukatif-solutif yang ditayangkan dan ekspektasi audiens.`,
+          `Insight: Dominasi respon netral-informatif (${fmtDec(sentimentSummary.netPct, 1)}%) dan rendahnya komentar negatif (${fmtDec(sentimentSummary.negPct, 1)}%) selama ${periodText} mencerminkan penerimaan publik yang stabil dan kondusif, sehingga peluang berikutnya terletak pada konversi pembaca netral menjadi pendukung aktif lewat cerita manfaat yang lebih membumi.`,
+          `Insight: Tekanan kritik sangat terkendali di bawah ${fmtDec(Math.ceil(sentimentSummary.negPct), 0)}% dengan komentar positif ${fmtDec(sentimentSummary.posPct, 1)}% (${highestPosCh ? `terkuat di ${highestPosCh.label} ${fmtDec(highestPosCh.posPct, 1)}%` : ''}), menandakan kesesuaian antara topik edukatif-solutif yang ditayangkan dan ekspektasi audiens.`,
         ]);
       }
     }
 
-    sentimenIsi = `Dari ${fmtInt(sentimentSummary.totalComments)} komentar terklasifikasi pada ${periodText}, komposisi sentimen terdiri atas Positif ${fmtDec(sentimentSummary.posPct, 1)}% (${fmtInt(sentimentSummary.totalPos)}), Netral ${fmtDec(sentimentSummary.netPct, 1)}% (${fmtInt(sentimentSummary.totalNet)}), dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}% (${fmtInt(sentimentSummary.totalNeg)}). ${posSubstance} ${negSubstance}\n\n${sentimenInsight}`;
+    sentimenIsi = `Dari ${fmtInt(sentimentSummary.totalComments)} komentar terklasifikasi pada ${periodText}, komposisi komentar terdiri atas Positif ${fmtDec(sentimentSummary.posPct, 1)}% (${fmtInt(sentimentSummary.totalPos)}), Netral ${fmtDec(sentimentSummary.netPct, 1)}% (${fmtInt(sentimentSummary.totalNet)}), dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}% (${fmtInt(sentimentSummary.totalNeg)}). ${posSubstance} ${negSubstance}\n\n${sentimenInsight}`;
   }
 
   // -------------------------------------------------------------------------
