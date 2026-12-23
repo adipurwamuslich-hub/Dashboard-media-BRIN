@@ -488,7 +488,7 @@ export const ChannelUploadPieChart: React.FC<{
             1. Proporsi Unggahan per Kanal
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Cincin distribusi feed lintas platform · Kolom E (IG), O (TikTok), Y (X), AI (FB) · {periodLabel}
+            Cincin distribusi feed lintas platform<span className="print:hidden"> · Kolom E (IG), O (TikTok), Y (X), AI (FB)</span> · {periodLabel}
           </p>
         </div>
         <CopyPngBtn
@@ -926,8 +926,8 @@ export const FollowerMultiLineChart: React.FC<{
               ? 'tanggal'
               : granularity === 'weekly'
                 ? 'minggu'
-                : 'bulan'}{' '}
-            dari kolom F, P, Z, AJ · Klik kartu kanal untuk menyorot kurva
+                : 'bulan'}
+            <span className="print:hidden"> dari kolom F, P, Z, AJ · Klik kartu kanal untuk menyorot kurva</span>
           </p>
         </div>
 
@@ -1718,7 +1718,7 @@ export const AudienceResponsePanel: React.FC<{
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            5. Analisis Respon Audiens (Total Respon Kolom AZ)
+            5. Analisis Respon Audiens<span className="print:hidden"> (Total Respon Kolom AZ)</span>
           </h3>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
             <span>Gabungan sinyal interaksi audiens:</span>
@@ -2141,7 +2141,7 @@ export const SentimentMonthlyPanel: React.FC<{
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            7. Proporsi Komentar (Worksheet Sentimen)
+            7. Proporsi Komentar<span className="print:hidden"> (Worksheet Sentimen)</span>
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
             Ekspresi reaksi komentar Positif, Netral, dan Negatif lintas 4 kanal beserta tren momentum bulanan
@@ -2815,7 +2815,7 @@ export const ProduksiKawasanPanel: React.FC<{
             9. Produksi dan Kawasan
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            Skema produksi konten (kolom BE), kontribusi humas kawasan (kolom BF), serta sebaran dan rata-rata respon per Organisasi Riset &amp; Kedeputian (kolom BG/BH vs AZ) · {periodLabel || 'periode aktif'}
+            Skema produksi konten<span className="print:hidden"> (kolom BE)</span>, kontribusi humas kawasan<span className="print:hidden"> (kolom BF)</span>, serta sebaran dan rata-rata respon per Organisasi Riset &amp; Kedeputian<span className="print:hidden"> (kolom BG/BH vs AZ)</span> · {periodLabel || 'periode aktif'}
           </p>
         </div>
       )}
@@ -2827,7 +2827,7 @@ export const ProduksiKawasanPanel: React.FC<{
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h4 className="text-sm font-semibold text-slate-900">
-                Proporsi Skema Produksi Konten (Kolom BE)
+                Proporsi Skema Produksi Konten{!isReport && <span className="print:hidden"> (Kolom BE)</span>}
               </h4>
               <p className="text-xs text-slate-500 mt-0.5">
                 Distribusi produksi Internal, Kolaborasi, dan Eksternal
@@ -2849,7 +2849,7 @@ export const ProduksiKawasanPanel: React.FC<{
 
           {stats.produksiRecordedTotal === 0 ? (
             <p className="text-sm text-slate-500 py-8 text-center">
-              Belum ada data skema produksi (kolom BE) pada periode terpilih.
+              Belum ada data skema produksi{!isReport && <span className="print:hidden"> (kolom BE)</span>} pada periode terpilih.
             </p>
           ) : (
             <div className="flex flex-col sm:flex-row print:flex-row items-center gap-5">
@@ -2956,7 +2956,7 @@ export const ProduksiKawasanPanel: React.FC<{
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h4 className="text-sm font-semibold text-slate-900">
-                Kontribusi Humas Kawasan dalam Produksi (Kolom BF)
+                Kontribusi Humas Kawasan dalam Produksi{!isReport && <span className="print:hidden"> (Kolom BF)</span>}
               </h4>
               <p className="text-xs text-slate-500 mt-0.5">
                 Proporsi keterlibatan per kawasan (%) tanpa menyertakan jumlah konten
@@ -2974,7 +2974,7 @@ export const ProduksiKawasanPanel: React.FC<{
 
           {stats.kawasanItems.length === 0 ? (
             <p className="text-sm text-slate-500 py-8 text-center">
-              Belum ada data humas kawasan (kolom BF) pada periode terpilih.
+              Belum ada data humas kawasan{!isReport && <span className="print:hidden"> (kolom BF)</span>} pada periode terpilih.
             </p>
           ) : (
             <svg
@@ -3040,16 +3040,16 @@ export const ProduksiKawasanPanel: React.FC<{
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h4 className="text-sm font-semibold text-slate-900">
-              Proporsi Konten &amp; Rata-Rata Respon per Organisasi Riset / Kedeputian (Kolom BG/BH vs AZ)
+              Proporsi Konten &amp; Rata-Rata Respon per Organisasi Riset / Kedeputian{!isReport && <span className="print:hidden"> (Kolom BG/BH vs AZ)</span>}
             </h4>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#064CFA] inline-block" />
-                <span>Organisasi Riset (Kolom BG)</span>
+                <span>Organisasi Riset{!isReport && <span className="print:hidden"> (Kolom BG)</span>}</span>
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#0D9488] inline-block" />
-                <span>Kedeputian (Kolom BH)</span>
+                <span>Kedeputian{!isReport && <span className="print:hidden"> (Kolom BH)</span>}</span>
               </span>
             </div>
           </div>
@@ -3086,7 +3086,7 @@ export const ProduksiKawasanPanel: React.FC<{
 
         {stats.unitItems.length === 0 ? (
           <p className="text-sm text-slate-500 py-6 text-center">
-            Belum ada data Organisasi Riset atau Kedeputian (kolom BG/BH) pada periode terpilih.
+            Belum ada data Organisasi Riset atau Kedeputian{!isReport && <span className="print:hidden"> (kolom BG/BH)</span>} pada periode terpilih.
           </p>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-5 lg:divide-x print:divide-x lg:divide-slate-100">
@@ -3106,8 +3106,8 @@ export const ProduksiKawasanPanel: React.FC<{
                   title="Proporsi Produksi Konten per OR & Kedeputian"
                   subtitle={`Persentase kontribusi unit · ${periodLabel || 'periode aktif'}`}
                   legendLabels={[
-                    { label: 'Organisasi Riset (BG)', color: '#064CFA' },
-                    { label: 'Kedeputian (BH)', color: '#0D9488' },
+                    { label: isReport ? 'Organisasi Riset' : 'Organisasi Riset (BG)', color: '#064CFA' },
+                    { label: isReport ? 'Kedeputian' : 'Kedeputian (BH)', color: '#0D9488' },
                   ]}
                   filename="brin-proporsi-or-kedeputian.png"
                 />
@@ -3174,7 +3174,7 @@ export const ProduksiKawasanPanel: React.FC<{
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-slate-800">
-                    Rata-Rata Respon Audiens vs OR / Kedeputian (Kolom AZ)
+                    Rata-Rata Respon Audiens vs OR / Kedeputian{!isReport && <span className="print:hidden"> (Kolom AZ)</span>}
                   </div>
                   <div className="text-[11px] text-slate-500">
                     Rata-rata interaksi audiens per konten yang melibatkan unit
@@ -3183,10 +3183,10 @@ export const ProduksiKawasanPanel: React.FC<{
                 <CopyPngBtn
                   svgRef={unitResponSvgRef}
                   title="Rata-Rata Respon Audiens per OR & Kedeputian"
-                  subtitle={`Kolom AZ terhadap kolom BG/BH · ${periodLabel || 'periode aktif'}`}
+                  subtitle={isReport ? `Rata-rata interaksi per unit · ${periodLabel || 'periode aktif'}` : `Kolom AZ terhadap kolom BG/BH · ${periodLabel || 'periode aktif'}`}
                   legendLabels={[
-                    { label: 'Organisasi Riset (BG)', color: '#064CFA' },
-                    { label: 'Kedeputian (BH)', color: '#0D9488' },
+                    { label: isReport ? 'Organisasi Riset' : 'Organisasi Riset (BG)', color: '#064CFA' },
+                    { label: isReport ? 'Kedeputian' : 'Kedeputian (BH)', color: '#0D9488' },
                   ]}
                   filename="brin-rata-respon-or-kedeputian.png"
                 />

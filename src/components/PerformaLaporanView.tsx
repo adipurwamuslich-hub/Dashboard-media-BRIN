@@ -92,7 +92,7 @@ const SECTION_DEFS: SectionMeta[] = [
     number: '8',
     title: 'Produksi Konten, Kontribusi Kawasan & Unit Riset/Kedeputian',
     metaNote:
-      'Proporsi skema produksi (kolom BE), humas kawasan (kolom BF), serta sebaran dan rata-rata respon OR/Kedeputian (kolom BG/BH vs AZ)',
+      'Proporsi skema produksi, kontribusi humas kawasan, serta sebaran dan rata-rata respon Organisasi Riset/Kedeputian',
   },
   {
     id: 'monitorEksternal',
@@ -248,7 +248,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
               {def.title}
             </h3>
             {isCustom && (
-              <span className="text-[11px] font-medium text-emerald-700">
+              <span className="no-print text-[11px] font-medium text-emerald-700">
                 · Disunting manual
               </span>
             )}
