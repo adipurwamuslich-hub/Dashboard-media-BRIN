@@ -26,6 +26,7 @@ import {
 import {
   SOCIAL_CHANNEL_BRANDS,
   analyzeDimensiEntries,
+  backfillDimensiMonths,
   buildAvailablePeriodOptions,
   cleanDimensiCommentText,
   computeBreakdownStats,
@@ -118,19 +119,47 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   );
   const [busyConnector, setBusyConnector] = useState<string | null>(null);
 
-  // Available months across Raw & Sentimen
+  const enrichedDimensiEntries = useMemo(
+    () => backfillDimensiMonths(dimensiEntries, sentimenRows, rawRows),
+    [dimensiEntries, sentimenRows, rawRows]
+  );
+
+  // Available months across Raw, Sentimen & Dimensi
   const availableMonths = useMemo(() => {
     const map = new Map<string, string>();
+    const monthNames = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
     for (const r of rawRows) {
       if (r.monthKey && r.monthLabel) map.set(r.monthKey, r.monthLabel);
     }
     for (const s of sentimenRows) {
       if (s.monthKey && s.monthLabel) map.set(s.monthKey, s.monthLabel);
     }
+    for (const d of enrichedDimensiEntries) {
+      if (d.monthKey && !map.has(d.monthKey)) {
+        const m = d.monthKey.match(/^(\d{4})-(\d{2})$/);
+        const label = m
+          ? `${monthNames[Number(m[2]) - 1] || m[2]} ${m[1]}`
+          : d.monthKey;
+        map.set(d.monthKey, label);
+      }
+    }
     return Array.from(map.entries())
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([key, label]) => ({ key, label }));
-  }, [rawRows, sentimenRows]);
+  }, [rawRows, sentimenRows, enrichedDimensiEntries]);
 
   const { years: availableYears, quarters: availableQuarters } = useMemo(
     () => buildAvailablePeriodOptions(availableMonths),
@@ -276,8 +305,8 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   const monthFilteredDimensiEntries = useMemo(() => {
     const scoped =
       selectedMonth === 'all'
-        ? dimensiEntries
-        : dimensiEntries.filter((e) =>
+        ? enrichedDimensiEntries
+        : enrichedDimensiEntries.filter((e) =>
             matchesPeriodFilter(e.monthKey, selectedMonth)
           );
     return scoped
@@ -286,7 +315,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         return cleaned ? { ...e, comment: cleaned } : null;
       })
       .filter((e): e is DimensiCommentEntry => e !== null);
-  }, [dimensiEntries, selectedMonth]);
+  }, [enrichedDimensiEntries, selectedMonth]);
 
   const dimensiAnalysis = useMemo(
     () => analyzeDimensiEntries(monthFilteredDimensiEntries),
@@ -362,11 +391,30 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         </button>
       </div>
 
+      {sourceConfig.error && (
+        <div className="no-print p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-800 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{sourceConfig.error}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void onSyncPerforma()}
+            disabled={isSyncing}
+            className="px-2.5 py-1 text-[11px] font-medium text-red-800 bg-white border border-red-200 rounded hover:bg-red-50 disabled:opacity-50 whitespace-nowrap shrink-0"
+          >
+            {isSyncing ? 'Menyinkronkan...' : 'Coba Lagi'}
+          </button>
+        </div>
+      )}
+
       {dimensiEntries.length === 0 ? (
         <div className="border border-dashed border-slate-300 rounded-lg p-5 bg-slate-50/70 space-y-4">
           <div className="space-y-1">
             <div className="text-sm font-semibold text-slate-900">
-              Worksheet &ldquo;Dimensi&rdquo; Belum Terhubung
+              {isSyncing
+                ? 'Menghubungkan ke Worksheet “Dimensi”...'
+                : 'Worksheet “Dimensi” Belum Terhubung'}
             </div>
             <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
               Hubungkan tautan Google Sheets <span className="font-medium">Sentimen Medsos 2026</span> (tab <span className="font-medium">Dimensi</span>) atau unggah file CSV tab Dimensi untuk menganalisis seluruh komentar positif dan negatif secara langsung.
@@ -428,6 +476,24 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               </div>
             </div>
           )}
+        </div>
+      ) : monthFilteredDimensiEntries.length === 0 ? (
+        <div className="border border-slate-200 rounded-md px-5 py-6 bg-slate-50/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="space-y-1">
+            <div className="text-sm font-semibold text-slate-900">
+              Tidak ada komentar Dimensi pada periode {selectedPeriodLabel}
+            </div>
+            <p className="text-xs text-slate-500">
+              Google Sheet tab &ldquo;Dimensi&rdquo; terhubung ({fmtInt(dimensiEntries.length)} komentar tercatat), namun belum ada komentar yang jatuh pada periode ini.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelectedMonth('all')}
+            className="no-print px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0 self-start sm:self-center"
+          >
+            Tampilkan Semua Periode
+          </button>
         </div>
       ) : (
         <div className="space-y-5">

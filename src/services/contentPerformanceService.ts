@@ -8,6 +8,7 @@ import {
   SocialChannelKey,
 } from '../types/monitoring';
 import {
+  extractSpreadsheetGid,
   fetchSheetValues,
   fetchSpreadsheetMetadata,
   parseCsvMatrix,
@@ -591,7 +592,7 @@ export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] =>
   const findFlex = (patterns: string[]): number =>
     norm.findIndex((h) => patterns.some((p) => h === p || h.includes(p)));
 
-  const colDate = findFlex(['tanggal', 'date', 'waktu', 'bulan']);
+  let colDate = findFlex(['tanggal', 'date', 'waktu', 'bulan']);
   const colChannel = findFlex(['kanal', 'platform', 'channel', 'media', 'sosmed']);
   const colTitle = findFlex(['judul', 'topik', 'konten', 'post', 'tema']);
   const colDimension = findFlex(['dimensi', 'aspek', 'kategori', 'indikator']);
@@ -599,6 +600,47 @@ export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] =>
   const colComment = findFlex(['isi komentar', 'komentar', 'comment', 'ulasan', 'tanggapan']);
   const colPosComment = findFlex(['komentar positif', 'positif', 'positive']);
   const colNegComment = findFlex(['komentar negatif', 'negatif', 'negative']);
+
+  // Fallback when date column header is empty (e.g. A1="" in tab Dimensi) or uses another label
+  if (colDate < 0) {
+    const excluded = new Set(
+      [
+        colChannel,
+        colTitle,
+        colDimension,
+        colSentLabel,
+        colComment,
+        colPosComment,
+        colNegComment,
+      ].filter((idx) => idx >= 0)
+    );
+    const maxCols = Math.max(
+      headers.length,
+      ...matrix.slice(1, 25).map((r) => r.length)
+    );
+    let bestCol = -1;
+    let bestScore = 0;
+
+    for (let c = 0; c < maxCols; c++) {
+      if (excluded.has(c)) continue;
+      let nonEmpty = 0;
+      let dateHits = 0;
+      for (let i = 1; i < matrix.length && nonEmpty < 40; i++) {
+        const val = (matrix[i][c] || '').trim();
+        if (!val) continue;
+        nonEmpty++;
+        if (parseIndonesianDate(val).monthKey) {
+          dateHits++;
+        }
+      }
+      if (dateHits > 0 && dateHits > bestScore && dateHits / Math.max(1, nonEmpty) >= 0.5) {
+        bestScore = dateHits;
+        bestCol = c;
+      }
+    }
+
+    colDate = bestCol;
+  }
 
   const entries: DimensiCommentEntry[] = [];
   let seq = 1;
@@ -756,29 +798,112 @@ export const syncBahanSpreadsheet = async (
   };
 };
 
+export const backfillDimensiMonths = (
+  dimensiEntries: DimensiCommentEntry[],
+  sentimenRows: SentimenPostRow[],
+  rawRows: RawContentRow[]
+): DimensiCommentEntry[] => {
+  const normalizeKey = (s: string) =>
+    (s || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const titleMonthLookup = new Map<string, { monthKey: string; dateISO: string; dateRaw: string }>();
+
+  for (const s of sentimenRows) {
+    if (s.monthKey && s.title) {
+      const key = normalizeKey(s.title);
+      if (key && !titleMonthLookup.has(key)) {
+        titleMonthLookup.set(key, {
+          monthKey: s.monthKey,
+          dateISO: s.dateISO,
+          dateRaw: s.dateRaw,
+        });
+      }
+    }
+  }
+  for (const r of rawRows) {
+    if (r.monthKey && r.topic) {
+      const key = normalizeKey(r.topic);
+      if (key && !titleMonthLookup.has(key)) {
+        titleMonthLookup.set(key, {
+          monthKey: r.monthKey,
+          dateISO: r.dateISO,
+          dateRaw: r.dateRaw,
+        });
+      }
+    }
+  }
+
+  return dimensiEntries.map((e) => {
+    if (e.monthKey) return e;
+    if (e.dateRaw) {
+      const reparsed = parseIndonesianDate(e.dateRaw);
+      if (reparsed.monthKey) {
+        return { ...e, monthKey: reparsed.monthKey, dateISO: reparsed.iso || e.dateISO };
+      }
+    }
+    if (!e.title) return e;
+    const hit = titleMonthLookup.get(normalizeKey(e.title));
+    return hit
+      ? {
+          ...e,
+          monthKey: hit.monthKey,
+          dateISO: hit.dateISO || e.dateISO,
+          dateRaw: e.dateRaw || hit.dateRaw,
+        }
+      : e;
+  });
+};
+
 export const syncDimensiSpreadsheet = async (
-  spreadsheetId: string
+  spreadsheetId: string,
+  preferredGid?: string
 ): Promise<{
   title: string;
   dimensiTab: string;
   entries: DimensiCommentEntry[];
 }> => {
-  const meta = await fetchSpreadsheetMetadata(spreadsheetId);
+  const defaultOfficialGid =
+    spreadsheetId === OFFICIAL_PERFORMA_SHEETS.sentimen.id
+      ? extractSpreadsheetGid(OFFICIAL_PERFORMA_SHEETS.sentimen.url) || '533533134'
+      : undefined;
+  const targetGid = preferredGid || defaultOfficialGid;
+
+  const meta = await fetchSpreadsheetMetadata(spreadsheetId, targetGid);
   const dimensiTab =
     meta.tabs.find((t) => t.trim().toLowerCase() === 'dimensi') ||
     meta.tabs.find((t) => t.toLowerCase().includes('dimensi')) ||
+    (targetGid
+      ? meta.tabs.find((t) => meta.tabGids[t] === targetGid)
+      : undefined) ||
     meta.tabs[0];
 
-  const values = await fetchSheetValues(
+  const resolvedGid =
+    dimensiTab === 'Sheet Utama' && targetGid
+      ? targetGid
+      : meta.tabGids[dimensiTab] || targetGid;
+  const resolvedTabName =
+    dimensiTab === 'Sheet Utama' && targetGid ? 'Dimensi' : dimensiTab;
+
+  let values = await fetchSheetValues(
     spreadsheetId,
-    dimensiTab,
-    meta.tabGids[dimensiTab]
+    resolvedTabName,
+    resolvedGid
   );
+  let entries = parseDimensiMatrix(values);
+
+  // Safety retry directly with targetGid if tab lookup returned zero entries
+  if (entries.length === 0 && targetGid && resolvedGid !== targetGid) {
+    values = await fetchSheetValues(spreadsheetId, 'Dimensi', targetGid);
+    entries = parseDimensiMatrix(values);
+  }
 
   return {
     title: meta.title,
-    dimensiTab,
-    entries: parseDimensiMatrix(values),
+    dimensiTab: resolvedTabName,
+    entries,
   };
 };
 

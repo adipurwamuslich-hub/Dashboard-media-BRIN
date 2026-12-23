@@ -14,6 +14,7 @@ import {
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
   analyzeDimensiEntries,
+  backfillDimensiMonths,
   cleanDimensiCommentText,
   computeBreakdownStats,
   computeChannelPostShare,
@@ -430,30 +431,11 @@ export const buildPerformaLaporanBundle = (params: {
   const erBenchmarks = computeErBenchmarks(filteredRaw);
   const sentimentSummary = computeSentimentSummary(sentimenRows, selectedMonth);
 
-  // Backfill any missing monthKey on Dimensi entries by matching title against Sentimen/Raw rows
-  const titleMonthLookup = new Map<string, { monthKey: string; dateISO: string }>();
-  for (const s of sentimenRows) {
-    if (s.monthKey && s.title) {
-      const norm = cleanTitle(s.title).toLowerCase();
-      if (norm && !titleMonthLookup.has(norm)) {
-        titleMonthLookup.set(norm, { monthKey: s.monthKey, dateISO: s.dateISO });
-      }
-    }
-  }
-  for (const r of rawRows) {
-    if (r.monthKey && r.topic) {
-      const norm = cleanTitle(r.topic).toLowerCase();
-      if (norm && !titleMonthLookup.has(norm)) {
-        titleMonthLookup.set(norm, { monthKey: r.monthKey, dateISO: r.dateISO });
-      }
-    }
-  }
-
-  const normalizedDimensi = dimensiEntries.map((e) => {
-    if (e.monthKey || !e.title) return e;
-    const hit = titleMonthLookup.get(cleanTitle(e.title).toLowerCase());
-    return hit ? { ...e, monthKey: hit.monthKey, dateISO: hit.dateISO || e.dateISO } : e;
-  });
+  const normalizedDimensi = backfillDimensiMonths(
+    dimensiEntries,
+    sentimenRows,
+    rawRows
+  );
 
   const scopedDimensi = (
     selectedMonth === 'all'

@@ -739,8 +739,12 @@ export default function App() {
 
       if (performaSourceConfig.sentimenSpreadsheetId) {
         try {
+          const preferredDimGid =
+            extractSpreadsheetGid(performaSourceConfig.sentimenSheetUrl) ||
+            undefined;
           const syncedDim = await syncDimensiSpreadsheet(
-            performaSourceConfig.sentimenSpreadsheetId
+            performaSourceConfig.sentimenSpreadsheetId,
+            preferredDimGid
           );
           nextDimensi = syncedDim.entries;
           dimLabel = `Google Sheet (${syncedDim.dimensiTab})`;
@@ -772,6 +776,7 @@ export default function App() {
   }, [
     performaSourceConfig.bahanSpreadsheetId,
     performaSourceConfig.sentimenSpreadsheetId,
+    performaSourceConfig.sentimenSheetUrl,
   ]);
 
   useEffect(() => {
@@ -834,7 +839,8 @@ export default function App() {
     }
     setIsPerformaSyncing(true);
     try {
-      const synced = await syncDimensiSpreadsheet(id);
+      const preferredDimGid = extractSpreadsheetGid(urlInput) || undefined;
+      const synced = await syncDimensiSpreadsheet(id, preferredDimGid);
       setDimensiEntries(synced.entries);
       setPerformaSourceConfig((prev) => ({
         ...prev,

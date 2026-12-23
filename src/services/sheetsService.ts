@@ -152,7 +152,7 @@ export const fetchSpreadsheetMetadata = async (
   try {
     const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(
       spreadsheetId
-    )}/htmlview`;
+    )}/htmlview?_t=${Date.now()}`;
     const res = await fetch(url, { cache: 'no-store' });
 
     if (res.redirected && res.url.includes('accounts.google.com')) {
@@ -246,9 +246,10 @@ export const fetchSheetValues = async (
   gid?: string
 ): Promise<string[][]> => {
   const gidParam = gid ? `&gid=${encodeURIComponent(gid)}` : '';
+  const cacheBust = `&_t=${Date.now()}`;
   const exportUrl = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(
     spreadsheetId
-  )}/export?format=csv${gidParam}`;
+  )}/export?format=csv${gidParam}${cacheBust}`;
 
   const res = await fetch(exportUrl, { cache: 'no-store' });
 
@@ -288,7 +289,7 @@ export const fetchSheetValues = async (
     sheetTitle && sheetTitle !== 'Sheet Utama'
       ? `&sheet=${encodeURIComponent(sheetTitle)}`
       : gidParam
-  }`;
+  }${cacheBust}`;
   const gvizRes = await fetch(gvizUrl, { cache: 'no-store' });
   if (!gvizRes.ok) {
     throw new SheetsApiError(
