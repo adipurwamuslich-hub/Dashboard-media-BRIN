@@ -714,7 +714,10 @@ const STRICT_BRIN_INSTITUTION_PHRASES =
   /(badan riset dan inovasi nasional|kawan\s*brin|kepala brin|peneliti brin|periset brin|sivitas brin|civitas brin|asn brin|pegawai brin|brin ri|organisasi riset|pusat riset)/i;
 
 const BRIN_DOMAIN_CONTEXT =
-  /\b(riset|peneliti|penelitian|inovasi|teknologi|sains|ilmiah|iptek|nuklir|ketenaganukliran|radiasi|radionuklida|geologi|geopark|arkeologi|fosil|genomik|hayati|pangan|gizi|maritim|antariksa|penerbangan|energi|vaksin|bakohumas|kementerian|kemhan|pemerintah|pemda|pemkot|pemkab|bappeda|dpr|dprd|pilkada|bupati|gubernur|wali\s*kota|parlemen|pemilu|ruu|undang-undang|universitas|kampus|perguruan tinggi|mahasiswa|dosen|guru besar|indonesia|nasional|papua|jakarta|bandung|yogyakarta|jogja|bogor|serpong|cibinong|cikande|singkawang|prabowo|danantara|lapan|batan|lipi|bppt|puspiptek|iise|air tanah|gerhana|pasang laut|titanium|jantung|logam tanah jarang|orangutan|jerami|agrimarinova|arif satria|kompas|tempo|detik|aktual|inilah|metro|antara|rri|ugm)\b/i;
+  /\b(riset\w*|periset\w*|meriset\w*|peneliti\w*|penelitian\w*|berinovasi\w*|inovasi\w*|inovatif|teknologi\w*|sains|ilmiah|iptek|nuklir|ketenaganukliran|radiasi|radionuklida|geologi|geopark|arkeologi|fosil|genomik|hayati|pangan|gizi|maritim|antariksa|penerbangan|energi|vaksin|bakohumas|kementerian|kemhan|pemerintah|pemda|pemkot|pemkab|bappeda|dpr|dprd|pilkada|bupati|gubernur|wali\s*kota|parlemen|pemilu|ruu|undang-undang|universitas|kampus|perguruan tinggi|mahasiswa|dosen|guru besar|indonesia|nasional|papua|jakarta|bandung|yogyakarta|jogja|bogor|serpong|cibinong|cikande|singkawang|prabowo|danantara|lapan|batan|lipi|bppt|puspiptek|iise|air tanah|gerhana|pasang laut|titanium|jantung|logam tanah jarang|orangutan|jerami|agrimarinova|arif satria|kompas|tempo|detik|aktual|inilah|metro|antara|rri|ugm)\b/i;
+
+const RISET_INOVASI_ISSUE_REGEX =
+  /\b(riset\s+(?:dan|&)\s+inovasi\w*|riset\w*|periset\w*|penelitian\w*|inovasi\w*|berinovasi\w*)\b/i;
 
 const BERITA_INDONESIAN_CUE =
   /\b(dan|yang|di|ke|dari|untuk|dengan|pada|dalam|sebagai|terhadap|oleh|bersama|usul|usulan|soroti|ungkap|dorong|kembangkan|kaji|sebut|nilai|gelar|buka|perkuat|luncurkan|sampaikan|terima|serahkan|garap|bahas|pembangunan|pengembangan|pengolahan)\b/i;
@@ -782,6 +785,11 @@ export const detectBrinRelevance = (
       isRelevant: false,
       reason: 'Akun/kata kunci BRIN di luar konteks Badan Riset dan Inovasi Nasional',
     };
+  }
+
+  // Jangan kecualikan isu "riset dan inovasi" (termasuk bentuk berimbuhan seperti "inovasinya")
+  if (RISET_INOVASI_ISSUE_REGEX.test(text)) {
+    return { isRelevant: true, reason: '' };
   }
 
   // Google News BRIN feed articles where BRIN is mentioned in article body rather than headline
@@ -883,11 +891,11 @@ export const getTopicClusterScope = (topic: string): string =>
 const POSITIVE_CUES =
   /\b(perkuat|terima|buka peluang|kolaborasi|potensi(?!\s+(?:bahaya|berbahaya|gas(?:\s+(?:berbahaya|beracun|alam))?|semburan|sumur|bencana|gempa|tsunami|racun|konflik|krisis|dampak\s+buruk|kerusakan))|inovatif|penghargaan|kerja sama|kerjasama|meningkat(?!.*(?:kerugian|bencana|korban|kasus|risiko|pengangguran|kemiskinan|pencemaran|polusi|emisi|sampah|penyakit|vape))|prestasi|luncurkan|dukung|apresiasi|hormat|targetkan|efektif|sukses|unggulan|solusi|kembangkan|raih|meraih|dana\s+riset|spesies(?:\s+[a-zA-Z0-9-]+){0,2}\s+baru|temu(?:an|kan)\s+spesies|penemuan\s+spesies)\b/i;
 const ATTENTION_CUES =
-  /\b(tagihan|pajak|bea masuk|keluhkan|kritik|mengkritik|evaluasi|belum adanya|masalah|kendala|terkendala|kontroversi|dugaan|gagal|menurun|protes|polemik|penurunan|tuding|tudingan|tuduh|tuduhan|kecam|korupsi|penyalahgunaan|penyelewengan|copot|pecat|mundur|skandal|sara|rasis|intoleran|diskriminasi)\b/i;
+  /\b(tagihan|pajak|bea masuk|keluhkan|kritik|mengkritik|evaluasi|belum adanya|masalah|kendala|terkendala|kontroversi|dugaan|gagal|menurun|protes|polemik|penurunan|tuding|tudingan|tuduh|tuduhan|kecam|korupsi|penyalahgunaan|penyelewengan|copot|pecat|mundur|skandal|sara|rasis|intoleran|diskriminasi|segini doang|cuma segini|gitu doang|gini doang|mubazir|buang[- ]buang|sia[- ]sia|gak ada hasil|tidak ada hasil|mana hasilnya)\b/i;
 const ACADEMIC_DISCUSSION_CUES =
   /\b(bahas|membahas|kaji|mengkaji|kajian|riset|penelitian|meneliti|teliti|studi|diskusi|diskusi\s+buku|seminar|webinar|fgd|konferensi|simposium|bedah buku|pameran|workshop)\b/i;
 const DIRECT_CRISIS_OR_ACCUSATION_CUES =
-  /\b(tuding|menuding|tudingan|dituding|tuduh|menuduh|tuduhan|dituduh|kecam|mengecam|kecaman|dikecam|korupsi|penyalahgunaan|penyelewengan|skandal|pecat|dipecat|copot|dicopot|mundur|oknum|tersangka|terlibat\s+kasus|keluhkan|protes|polemik|tagihan|bea masuk|gagal|kritik|mengkritik)\b/i;
+  /\b(tuding|menuding|tudingan|dituding|tuduh|menuduh|tuduhan|dituduh|kecam|mengecam|kecaman|dikecam|korupsi|penyalahgunaan|penyelewengan|skandal|pecat|dipecat|copot|dicopot|mundur|oknum|tersangka|terlibat\s+kasus|keluhkan|protes|polemik|tagihan|bea masuk|gagal|kritik|mengkritik|segini doang|cuma segini|gitu doang|gini doang|mubazir|buang[- ]buang|sia[- ]sia)\b/i;
 const TRIUMPH_OVERRIDE_CUES =
   /\b(\d+\s+kali\s+gagal|pernah\s+gagal|sempat\s+gagal|tak\s+patah\s+semangat)\b.*\b(raih|meraih|menang|lolos|berhasil|sukses|juara|dana\s+riset|penghargaan|prestasi)\b|\bakhirnya\s+(?:raih|meraih|menang|lolos|berhasil|sukses)\b/i;
 const SOLUTION_OVERRIDE_CUES =
@@ -2598,6 +2606,137 @@ const buildToneNarrative = (
   return [s1, angleSentence, s3].filter(Boolean).join(' ');
 };
 
+interface DailySpotlightItem {
+  label: string;
+  headline: string;
+  sourceLabel: string;
+  count: number;
+  uniqueSources: number;
+  tone: LightweightTone;
+  channel: ChannelType;
+  clusterKey: string;
+}
+
+const formatSpotlightSource = (item: MediaItem): string => {
+  if (item.channel === 'berita') return item.source || 'media berita';
+  const author = (item.author || '').trim();
+  if (author && author !== '-' && author.toLowerCase() !== 'tidak terdeteksi') {
+    return `${author} (${item.source})`;
+  }
+  return item.source || 'media sosial';
+};
+
+const pickConcreteDailySpotlights = (
+  items: MediaItem[]
+): {
+  mostCovered: DailySpotlightItem | null;
+  topPositive: DailySpotlightItem | null;
+  topNegative: DailySpotlightItem | null;
+  list: DailySpotlightItem[];
+} => {
+  const allClusters = clusterItemsForNarrative(items);
+  const posClusters = clusterItemsForNarrative(
+    items.filter((i) => i.tone === 'Positif')
+  );
+  const negItems = items.filter((i) => i.tone === 'Negatif');
+  const negClusters = clusterItemsForNarrative(negItems);
+
+  const usedKeys = new Set<string>();
+  const usedTitles = new Set<string>();
+
+  const toSpotlight = (
+    c: StoryClusterSummary,
+    label: string,
+    forcedTone?: LightweightTone
+  ): DailySpotlightItem => {
+    const repItem =
+      c.items.find((i) => !isInternalBrinSource(i) && i.channel === 'berita') ||
+      c.items.find((i) => !isInternalBrinSource(i)) ||
+      c.items[0];
+    const rawHeadline =
+      c.repTitle && c.repTitle.length >= 10 ? c.repTitle : repItem.title;
+    const headline = cleanHeadlineSnippet(rawHeadline, 120);
+    return {
+      label,
+      headline,
+      sourceLabel: formatSpotlightSource(repItem),
+      count: c.count,
+      uniqueSources: c.uniqueSources,
+      tone: forcedTone || repItem.tone,
+      channel: repItem.channel,
+      clusterKey: c.key,
+    };
+  };
+
+  let mostCovered: DailySpotlightItem | null = null;
+  const topRepeated = allClusters.find((c) => c.count >= 2 || c.uniqueSources >= 2);
+  if (topRepeated) {
+    mostCovered = toSpotlight(topRepeated, 'paling banyak muncul');
+    usedKeys.add(mostCovered.clusterKey);
+    usedTitles.add(mostCovered.headline.toLowerCase());
+  }
+
+  let topNegative: DailySpotlightItem | null = null;
+  const negPick = negClusters.find(
+    (c) =>
+      !usedKeys.has(c.key) &&
+      !usedTitles.has(cleanHeadlineSnippet(c.repTitle, 120).toLowerCase())
+  ) || negClusters[0];
+  if (negPick) {
+    topNegative = toSpotlight(negPick, 'sorotan negatif', 'Negatif');
+    usedKeys.add(topNegative.clusterKey);
+    usedTitles.add(topNegative.headline.toLowerCase());
+  } else if (negItems.length > 0) {
+    const firstNeg = negItems[0];
+    const hl = cleanHeadlineSnippet(firstNeg.title, 120);
+    if (hl) {
+      topNegative = {
+        label: 'sorotan negatif',
+        headline: hl,
+        sourceLabel: formatSpotlightSource(firstNeg),
+        count: 1,
+        uniqueSources: 1,
+        tone: 'Negatif',
+        channel: firstNeg.channel,
+        clusterKey: hl.toLowerCase(),
+      };
+      usedTitles.add(hl.toLowerCase());
+    }
+  }
+
+  let topPositive: DailySpotlightItem | null = null;
+  const posPick = posClusters.find(
+    (c) =>
+      !usedKeys.has(c.key) &&
+      !usedTitles.has(cleanHeadlineSnippet(c.repTitle, 120).toLowerCase())
+  );
+  if (posPick) {
+    topPositive = toSpotlight(posPick, 'sentimen positif', 'Positif');
+    usedKeys.add(topPositive.clusterKey);
+    usedTitles.add(topPositive.headline.toLowerCase());
+  }
+
+  const list: DailySpotlightItem[] = [];
+  if (mostCovered) list.push(mostCovered);
+  if (topPositive) list.push(topPositive);
+  if (topNegative && !list.some((x) => x.headline.toLowerCase() === topNegative!.headline.toLowerCase())) {
+    list.push(topNegative);
+  }
+
+  // Backfill up to 2–3 distinct notable items if a bucket was empty
+  for (const c of allClusters) {
+    if (list.length >= 3) break;
+    const hl = cleanHeadlineSnippet(c.repTitle, 120).toLowerCase();
+    if (usedKeys.has(c.key) || usedTitles.has(hl)) continue;
+    const item = toSpotlight(c, 'sorotan utama');
+    list.push(item);
+    usedKeys.add(item.clusterKey);
+    usedTitles.add(hl);
+  }
+
+  return { mostCovered, topPositive, topNegative, list: list.slice(0, 3) };
+};
+
 const buildDailyRecommendations = (params: {
   dateISO: string;
   beritaList: MediaItem[];
@@ -2613,12 +2752,11 @@ const buildDailyRecommendations = (params: {
   topSocialPlatforms: Array<{ name: string; count: number }>;
 }): string[] => {
   const {
-    dateISO,
     beritaList,
     medsosList,
-    mainTopic,
     externalSharePct,
     toneCounts,
+    tonePercentages,
     signal,
     triggeredRmTitles,
     riskSignals,
@@ -2627,200 +2765,95 @@ const buildDailyRecommendations = (params: {
   } = params;
 
   const allItems = [...beritaList, ...medsosList];
-  const negItems = allItems.filter((i) => i.tone === 'Negatif');
-  const posBerita = beritaList.filter((i) => i.tone === 'Positif');
-  const posMedsos = medsosList.filter((i) => i.tone === 'Positif');
+  if (allItems.length === 0) return [];
 
-  const negClusters = clusterItemsForNarrative(negItems);
-  const posClusters = clusterItemsForNarrative([...posBerita, ...posMedsos]);
-  const allClusters = clusterItemsForNarrative(allItems);
+  const spotlights = pickConcreteDailySpotlights(allItems);
+  const topMediaName = topMedia[0]?.name || 'media nasional';
+  const primaryPlatform = topSocialPlatforms[0]?.name || 'kanal resmi BRIN';
+  const posPct = Math.round(tonePercentages.Positif);
+  const netPct = Math.round(tonePercentages.Netral);
+  const negPct = Math.round(tonePercentages.Negatif);
 
-  const topNeg = negClusters[0];
-  const topPos = posClusters[0];
-  const secondPos = posClusters[1];
-  const topOverall = allClusters[0];
-  const secondOverall = allClusters[1];
+  const recs: string[] = [];
 
-  const activePlatforms = topSocialPlatforms.slice(0, 2).map((p) => p.name);
-  const platformLabel =
-    activePlatforms.length > 0 ? formatListId(activePlatforms) : 'kanal media sosial resmi BRIN';
-  const topMediaName = topMedia[0]?.name || 'media massa utama';
-  const secondMediaName = topMedia[1]?.name || 'jaringan media nasional';
+  // Point 1: Analytical response based on dominant sentiment risk / tension
+  if (spotlights.topNegative) {
+    const neg = spotlights.topNegative;
+    const negText = neg.headline.toLowerCase();
+    const isBudgetOrOutput =
+      /(triliun|anggaran|dana|biaya|pajak|ribu|rebu|orang|segini doang|cuma segini|gitu doang|mubazir|sia[- ]sia|hasilnya|inovasi)/i.test(
+        negText
+      );
+    const isServiceGap =
+      /(magang|cpns|pppk|beasiswa|syarat|jadwal|pendaftaran|daftar|aturan|kebijakan|layanan|link|akses)/i.test(
+        negText
+      );
 
-  const collabStory = allClusters.find((c) =>
-    c.items.some((i) => i.topic === 'Kolaborasi Riset')
-  );
-  const innovationStory = allClusters.find((c) =>
-    c.items.some((i) => i.topic === 'Inovasi dan Penemuan')
-  );
-  const infoOrProgramStory = allClusters.find((c) =>
-    c.items.some((i) => i.topic === 'Informasi Publik' || i.topic === 'Program Riset')
-  );
-  const eduStory = allClusters.find((c) =>
-    c.items.some((i) => i.topic === 'Edukasi Publik')
-  );
-
-  const isSignificantNegativeVolume =
-    toneCounts.Negatif >= 4 ||
-    (allItems.length > 0 && (toneCounts.Negatif / allItems.length) * 100 >= 10);
-
-  const paragraphs: string[] = [];
-  const isoMatch = dateISO.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  const dayIndex = isoMatch
-    ? Math.floor(
-        Date.UTC(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3])) / 86400000
-      )
-    : hashDateSeed(dateISO, 41);
-  const styleMode = Math.abs(dayIndex) % 6;
-
-  // Paragraph 1: Strategic Core Direction (Risk/Clarity OR Framing/Positioning tailored to today's actual dynamics)
-  if (signal.level === 'Peringatan' || triggeredRmTitles.length > 0 || isSignificantNegativeVolume) {
-    const issuePhrase = topNeg
-      ? topNeg.phrase
-      : riskSignals.topNegativeItemTitle
-        ? humanizeHeadlineToTopicPhrase(riskSignals.topNegativeItemTitle)
-        : topOverall?.phrase || 'isu prioritas hari ini';
-    const isPublicInfoAmbiguity =
-      topNeg?.items.some((i) =>
-        /\b(informasi|magang|cpns|pppk|beasiswa|pajak|bea\s+masuk|tagihan|aturan|kebijakan|kuadran|syarat|jadwal|layanan|belum\s+adanya|pltn)\b/i.test(
-          i.title
-        )
-      ) ?? false;
-
-    if (isPublicInfoAmbiguity) {
-      const clarityAngles = [
-        `Prioritas komunikasi hari ini adalah menutup celah tafsir publik atas ${issuePhrase} (${toneCounts.Negatif} item bernada kritis). Tim komunikasi perlu segera meninjau ulang teks panduan layanan, alur persyaratan, serta dasar kebijakannya dalam format tanya-jawab resmi agar informasi tidak lagi memicu bias di ruang publik.`,
-        `Tekanan kritik seputar ${issuePhrase} mengindikasikan adanya informasi publik yang belum terbaca utuh oleh audiens. Segera perbaiki redaksi pengumuman resmi dengan menyertakan kejelasan prosedur dan ruang konsultasi aktif supaya diskursus kembali terarah.`,
-      ];
-      paragraphs.push(clarityAngles[Math.abs(dayIndex) % clarityAngles.length]);
+    if (triggeredRmTitles.length > 0 || signal.level === 'Peringatan' || negPct >= 10) {
+      recs.push(
+        `Sentimen negatif ${negPct}% (${toneCounts.Negatif} item): segera klarifikasi "${neg.headline}" (${neg.sourceLabel}) dengan fakta lapangan ke ${topMediaName}${triggeredRmTitles.length > 0 ? ` terkait ${triggeredRmTitles.join(', ')}` : ''}.`
+      );
+    } else if (isBudgetOrOutput) {
+      recs.push(
+        `Tanggapi kritik anggaran/kinerja pada "${neg.headline}" (${neg.sourceLabel}) lewat bukti ringkas hasil riset yang sudah terpakai publik, tanpa nada defensif.`
+      );
+    } else if (isServiceGap) {
+      recs.push(
+        `Perjelas syarat dan alur informasi terkait "${neg.headline}" (${neg.sourceLabel}) di ${primaryPlatform} agar tidak memicu salah tafsir.`
+      );
     } else {
-      const crisisAngles = [
-        `Menghadapi ${toneCounts.Negatif} sorotan kritis terkait ${issuePhrase}, juru bicara BRIN bersama unit teknis sebaiknya langsung menyiapkan narasi penyeimbang berbasis fakta lapangan dan menyalurkannya ke meja redaksi ${topMediaName} sebelum persepsi negatif meluas.`,
-        `Arus sentimen kritis pada ${issuePhrase} perlu ditangani dengan komunikasi proaktif yang terbuka namun tenang; hadirkan data verifikasi dari pimpinan unit terkait sekaligus buka ruang konfirmasi langsung bagi wartawan yang mengangkat isu tersebut.`,
-      ];
-      paragraphs.push(crisisAngles[Math.abs(dayIndex) % crisisAngles.length]);
+      recs.push(
+        `Negatif masih terbatas (${negPct}%): siapkan data klarifikasi untuk "${neg.headline}" (${neg.sourceLabel}) dan pantau perkembangannya sebelum merespons terbuka.`
+      );
     }
   } else if (riskSignals.repeatedRiskHeadline) {
     const rep = riskSignals.repeatedRiskHeadline;
-    const repAnchor = STORY_EVENT_ANCHORS.find((a) => a.regex.test(rep.headline));
-    const repTopic = repAnchor
-      ? repAnchor.label(allItems)
-      : humanizeHeadlineToTopicPhrase(rep.headline);
-    const shortDateRec = formatShortDateNoYear(dateISO);
-    const hazardAngles = [
-      `Tingginya pengulangan pemberitaan mengenai ${repTopic} (${rep.count} kali pada tanggal ${shortDateRec}) menuntut strategi pre-bunking yang menenangkan: gandeng pemerintah daerah setempat untuk merilis penjelasan ringkas mengenai zona aman dan langkah mitigasi warga agar temuan ilmiah tidak dibaca sebagai ancaman langsung.`,
-      `Sebagai langkah antisipasi psikologi publik atas ${repTopic} yang muncul ${rep.count} kali pada tanggal ${shortDateRec}, siapkan paket kutipan penjelas peneliti dengan bahasa awam yang menekankan batas aman serta prosedur penanganan di lapangan daripada sekadar mengulang istilah bahaya.`,
-    ];
-    paragraphs.push(hazardAngles[Math.abs(dayIndex) % hazardAngles.length]);
+    recs.push(
+      `Judul "${rep.headline}" muncul ${rep.count}x: siapkan konteks mitigasi ringkas bersama unit teknis agar tidak menimbulkan kecemasan publik.`
+    );
   } else {
-    // Normal / constructive days: rotate cleanly across 6 consecutive-day distinct consultant lenses
-    const anchorA = (topPos || topOverall)?.phrase || `topik ${mainTopic}`;
-    const anchorB = (secondPos || secondOverall || collabStory || eduStory)?.phrase;
-    const bridgePhrase = anchorB ? ` maupun ${anchorB}` : '';
-
-    const strategicOpeningPool = [
-      `Sorotan media hari ini sangat kuat mengarah pada ${anchorA}. Dari kacamata konsultan komunikasi publik, momentum ini paling efektif dijaga bila narasi tidak berhenti pada laporan kegiatan semata, melainkan diterjemahkan ke dalam dampak ekonomi atau manfaat langsung yang dirasakan warga dan pelaku industri.`,
-      `Dominasi klaster ${mainTopic} lewat isu ${anchorA}${bridgePhrase} memberi ruang strategis untuk memperkuat posisi BRIN sebagai motor solusi nasional. Arahkan pesan lanjutan pada pembuktian hasil di lapangan—siapa penerimanya, apa masalah yang terpecahkan, dan bagaimana kelanjutan penerapannya.`,
-      `Peta pemberitaan menunjukkan publik dan redaksi sedang menaruh perhatian pada ${anchorA}. Untuk memperpanjang umur isu secara organik, hubungkan topik tersebut dengan kisah kolaborasi atau kesiapan infrastruktur riset sehingga audiens menangkap gambaran ekosistem inovasi BRIN secara utuh.`,
-      `Secara keseluruhan iklim komunikasi bergerak kondusif dengan pijakan kuat pada ${anchorA}. Tantangan komunikasinya sekarang adalah mengubah liputan informatif yang mayoritas masih netral menjadi cerita berdampak yang dekat dengan kebutuhan keseharian masyarakat.`,
-      `Melihat komposisi pemberitaan yang didominasi ${mainTopic} khususnya seputar ${anchorA}, strategi komunikasi sebaiknya bergeser dari sekadar publikasi seremonial menuju pengemasan data capaian dan profil kepakaran periset agar kredibilitas lembaga menguat secara alami.`,
-      `Arus eksposur pada ${anchorA}${bridgePhrase} menunjukkan tingkat keterbukaan media eksternal yang tinggi. Manfaatkan fase tenang ini untuk membangun narasi jangka panjang yang konsisten mengenai kontribusi nyata riset BRIN terhadap kemandirian teknologi dan keberlanjutan lingkungan.`,
-    ];
-    paragraphs.push(strategicOpeningPool[styleMode]);
-  }
-
-  // Paragraph 2: Imaginative Cross-Channel / Creative Storytelling Execution (guaranteed distinct across consecutive days & different angle from P1)
-  const primaryAnchorCluster = topPos || topOverall;
-  const pickDistinct = (candidates: Array<StoryClusterSummary | undefined>) =>
-    candidates.find((c) => c && c.key !== primaryAnchorCluster?.key) ||
-    candidates.find(Boolean);
-
-  const creativeSubject = pickDistinct([
-    eduStory && styleMode % 2 === 1 ? eduStory : undefined,
-    innovationStory,
-    secondOverall,
-    topPos,
-    topOverall,
-  ]);
-  const creativeTopic = creativeSubject?.phrase || `capaian klaster ${mainTopic}`;
-
-  const altCollabStory =
-    allClusters.find(
-      (c) =>
-        c.key !== primaryAnchorCluster?.key &&
-        c.items.some((i) => i.topic === 'Kolaborasi Riset')
-    ) || collabStory;
-
-  const secondarySubject = pickDistinct([
-    altCollabStory && altCollabStory.key !== creativeSubject?.key ? altCollabStory : undefined,
-    infoOrProgramStory && infoOrProgramStory.key !== creativeSubject?.key
-      ? infoOrProgramStory
-      : undefined,
-    secondPos,
-    secondOverall,
-    creativeSubject,
-  ]);
-  const secondaryTopic = secondarySubject?.phrase || creativeTopic;
-
-  const executionAngles = [
-    `Di ranah digital, ubah pemberitaan mengenai ${creativeTopic} menjadi video pendek langsung dari laboratorium atau lokasi riset untuk ${platformLabel}. Perspektif di balik layar semacam ini memantik rasa ingin tahu publik jauh lebih kuat daripada unggahan kutipan rilis pers yang kaku.`,
-    `Untuk mengimbangi dominasi media arus utama seperti ${topMediaName}, tim produksi dapat merancang konten seri "Mengapa Riset Ini Berdampak" di ${platformLabel} yang membedah ${creativeTopic} dalam format visual ringkas beserta tautan tindak lanjut yang mudah diakses audiens.`,
-    `Dari sisi aktivasi pemangku kepentingan, dorong co-publishing bersama mitra yang terlibat dalam ${secondaryTopic}—baik melalui unggahan kolaborasi di ${platformLabel} maupun siaran bersama—sehingga jangkauan pesan menembus komunitas mitra di luar pengikut organik BRIN.`,
-    `Kesenjangan antara ramainya liputan media berita dan rendahnya percakapan media sosial dapat dijembatani lewat sesi tanya-jawab singkat atau infografis interaktif mengenai ${creativeTopic} di ${platformLabel}, memberi ruang bagi periset menjelaskan sisi praktis temuannya dengan bahasa awam.`,
-    `Pertimbangkan untuk menawarkan sudut liputan human-interest atau lembar latar berbasis data (backgrounder) kepada redaksi ${topMediaName} dan ${secondMediaName} terkait ${secondaryTopic}. Konteks lapangan yang kaya mendorong pemberitaan lanjutan lebih mendalam dan bernilai positif bagi reputasi lembaga.`,
-    `Agar publik tidak hanya mengingat seremoninya, susun peta alur tindak lanjut dari ${secondaryTopic}—mulai dari kesiapan uji coba, skema kemitraan, hingga peluang pemanfaatan oleh pelaku usaha—lalu sematkan di ${platformLabel} sebagai rujukan utama pembaca.`,
-    `Optimalkan momentum ${creativeTopic} dengan menyiapkan wawancara singkat bergaya dokumenter bersama peneliti utama dan mitra pengguna hasilnya; testimoni pengguna nyata sering kali lebih meyakinkan publik dibanding klaim keberhasilan sepihak dari lembaga.`,
-    `Padukan pemberitaan ${secondaryTopic} dengan format cerita perbandingan "sebelum dan sesudah" di ${platformLabel} agar publik cepat menangkap nilai tambah konkret yang dihasilkan kolaborasi maupun program riset BRIN tersebut.`,
-  ];
-  const p2Idx = Math.abs(dayIndex * 5 + 2) % executionAngles.length;
-  paragraphs.push(executionAngles[p2Idx]);
-
-  // Paragraph 3: Varied 3rd Strategic / Operational Consultant Note
-  const needsExternalPush = externalSharePct < 55;
-  const hasMinorNegNote = negItems.length > 0 && !isSignificantNegativeVolume && signal.level === 'Aman';
-  const hasPublicInfoTopic = Boolean(infoOrProgramStory);
-  const addThirdParagraph =
-    needsExternalPush ||
-    hasMinorNegNote ||
-    hasPublicInfoTopic ||
-    Math.abs(dayIndex) % 4 !== 0;
-
-  const p3CollabStory =
-    allClusters.find(
-      (c) =>
-        c.key !== primaryAnchorCluster?.key &&
-        c.key !== secondarySubject?.key &&
-        c.items.some((i) => i.topic === 'Kolaborasi Riset')
-    ) ||
-    altCollabStory;
-
-  if (addThirdParagraph) {
-    if (needsExternalPush && topOverall) {
-      paragraphs.push(
-        `Karena porsi eksposur masih cukup bertumpu pada kanal internal (${externalSharePct}% eksternal), perlu langkah jemput bola ke desk iptek dan ekonomi media eksternal lewat pengiriman materi foto berkualitas tinggi serta kutipan ringkas narasumber mengenai ${topOverall.phrase}.`
-      );
-    } else if (hasMinorNegNote && topNeg) {
-      paragraphs.push(
-        `Sementara itu, adanya ${negItems.length} pemberitaan bernada kritis terkait ${topNeg.phrase} cukup ditangani melalui koordinasi senyap dengan unit humas teknis guna memastikan kejelasan data apabila sewaktu-waktu ditanyakan media, tanpa perlu memancing perhatian baru lewat klarifikasi berlebihan.`
-      );
-    } else {
-      const thirdPool = [
-        infoOrProgramStory
-          ? `Khusus untuk agenda layanan maupun kegiatan terbuka seperti ${infoOrProgramStory.phrase}, audit berkala kejelasan syarat, jadwal, dan tautan pendaftaran publik di seluruh kanal resmi tetap krusial supaya tidak muncul kebingungan atau keluhan peserta di kemudian hari.`
-          : `Audit berkala atas kejelasan informasi layanan publik dan program terbuka BRIN di seluruh kanal resmi tetap perlu dijaga agar akses masyarakat berlangsung mulus tanpa multi-tafsir.`,
-        p3CollabStory
-          ? `Untuk menjaga akuntabilitas narasi pada ${p3CollabStory.phrase}, dokumentasikan perkembangan pasca-kesepakatan secara berkala dalam bentuk pembaruan singkat agar publik melihat konsistensi realisasi kerja sama riset BRIN.`
-          : `Untuk menjaga kepercayaan mitra, biasakan merilis pembaruan progres riset secara berkala agar publik melihat kesinambungan dampak setelah kegiatan peluncuran usai.`,
-        `Sebagai langkah penguatan jangka menengah, selaraskan bank kutipan pimpinan dan peneliti lapangan agar pesan sains tetap presisi secara ilmiah sekaligus mudah dicerna oleh audiens non-akademik.`,
-        `Lakukan juga pemantauan komentar audiens pada unggahan bertema ${creativeTopic} selama 48 jam ke depan guna menangkap pertanyaan berulang yang bisa segera dijawab lewat materi lanjutan atau FAQ singkat.`,
-        `Menjelang siklus peliputan berikutnya, persiapkan ringkasan data capaian terbaru dari klaster ${mainTopic} dalam format siap kutip (media fact sheet) agar jurnalis memiliki rujukan angka yang seragam dan akurat.`,
-      ];
-      const p3Idx = Math.abs(dayIndex * 3 + 1) % thirdPool.length;
-      paragraphs.push(thirdPool[p3Idx]);
+    const lead = spotlights.topPositive || spotlights.mostCovered;
+    if (lead) {
+      if (posPct >= 50) {
+        recs.push(
+          `Momentum positif kuat (${posPct}%): perpanjang umur isu "${lead.headline}" di ${primaryPlatform} lewat sudut manfaat nyata bagi publik.`
+        );
+      } else if (netPct >= 60) {
+        recs.push(
+          `Mayoritas masih netral (${netPct}%): angkat sisi dampak konkret "${lead.headline}" di ${primaryPlatform} agar sentimen bergeser lebih positif.`
+        );
+      } else {
+        recs.push(
+          `Fokuskan penguatan narasi pada "${lead.headline}"${lead.count >= 2 ? ` (${lead.count}x muncul)` : ''} dengan kutipan peneliti ringkas di ${primaryPlatform}.`
+        );
+      }
     }
   }
 
-  return paragraphs;
+  // Point 2: Only if it adds a distinct analytical angle (strictly max 2 points)
+  if (spotlights.topNegative) {
+    const counter = spotlights.topPositive || spotlights.mostCovered;
+    if (counter) {
+      recs.push(
+        `Imbangi persepsi (positif ${posPct}%) dengan memperkuat liputan "${counter.headline}" (${counter.sourceLabel}) di ${primaryPlatform}.`
+      );
+    }
+  } else if (externalSharePct < 50 && (spotlights.topPositive || spotlights.mostCovered)) {
+    const lead = spotlights.topPositive || spotlights.mostCovered!;
+    recs.push(
+      `Sumber eksternal baru ${externalSharePct}%: dorong bahan kutipan/foto "${lead.headline}" ke redaksi ${topMediaName} untuk memperluas jangkauan luar.`
+    );
+  } else if (
+    spotlights.mostCovered &&
+    spotlights.topPositive &&
+    spotlights.mostCovered.clusterKey !== spotlights.topPositive.clusterKey
+  ) {
+    recs.push(
+      `Kawal "${spotlights.mostCovered.headline}" (${spotlights.mostCovered.count} item) dengan data pendukung ringkas untuk kebutuhan lanjutan ${topMediaName}.`
+    );
+  }
+
+  return recs.slice(0, 2);
 };
 
 export const generateDailyBriefs = (
@@ -2923,7 +2956,6 @@ export const generateDailyBriefs = (
     const topTopics: DailyBriefTopic[] = Array.from(topicAccMap.entries())
       .map(([topic, acc]) => ({
         topic,
-        scope: getTopicClusterScope(topic),
         count: acc.count,
         beritaCount: acc.beritaCount,
         medsosCount: acc.medsosCount,
@@ -2975,12 +3007,10 @@ export const generateDailyBriefs = (
 
     const dominantTopicObj = topTopics[0];
     const mainTopic = dominantTopicObj?.topic || 'Edukasi Publik';
-    const mainTopicScope = getTopicClusterScope(mainTopic);
-    const mainTopicWithScope = mainTopicScope
-      ? `klaster ${mainTopic} (${mainTopicScope})`
-      : `klaster ${mainTopic}`;
+    const mainTopicLabel = `klaster ${mainTopic}`;
     const mainTopicItems = relevantItems.filter((i) => i.topic === mainTopic);
     const shortDate = formatShortDateNoYear(dateISO);
+    const daySpotlights = pickConcreteDailySpotlights(relevantItems);
 
     const prominentMediaCount =
       dominantTopicObj?.uniqueBeritaMediaCount && dominantTopicObj.uniqueBeritaMediaCount > 0
@@ -2988,41 +3018,11 @@ export const generateDailyBriefs = (
         : dominantTopicObj?.uniqueMediaCount || 0;
 
     let prominentIssueDescription =
-      'Belum ada item relevan yang cukup untuk menyusun sintesis isu paling menonjol pada tanggal ini.';
+      'Belum ada item relevan yang cukup untuk menyusun sorotan isu pada tanggal ini.';
 
     if (mainTopicItems.length > 0) {
       const topicSharePct =
         totalRel > 0 ? Math.round((mainTopicItems.length / totalRel) * 100) : 0;
-      const mainBeritaCount = dominantTopicObj?.beritaCount || 0;
-      const mainMedsosCount = dominantTopicObj?.medsosCount || 0;
-
-      const isBeritaDominant = mainBeritaCount > mainMedsosCount * 1.5;
-      const isMedsosDominant = mainMedsosCount > mainBeritaCount * 1.5;
-
-      const channelScopeLabel = isBeritaDominant
-        ? 'pemberitaan media massa'
-        : isMedsosDominant
-          ? 'percakapan media sosial'
-          : 'pemberitaan dan konten';
-
-      const dominantAngles = buildClusterAlignedAngleSummary(
-        mainTopic,
-        mainTopicItems,
-        3
-      );
-
-      const angleLeads = [
-        'Pokok bahasan dalam klaster dominan mengangkat',
-        'Substansi isu utama berfokus pada',
-        'Diskursus yang berkembang menyoroti',
-        'Sudut pandang pemberitaan menggarisbawahi',
-      ];
-      const selectedLead = angleLeads[hashDateSeed(dateISO, 2) % angleLeads.length];
-      const angleSentence =
-        dominantAngles.length > 0
-          ? `${selectedLead} ${formatListId(dominantAngles)}.`
-          : `Pembahasan berkembang pada spektrum klaster ${mainTopic}.`;
-
       const overallExternalCount = relevantItems.filter((i) => !isInternalBrinSource(i)).length;
       const overallExternalPct =
         totalRel > 0 ? Math.round((overallExternalCount / totalRel) * 100) : 0;
@@ -3037,95 +3037,58 @@ export const generateDailyBriefs = (
         signal.level !== 'Aman' ||
         negCount >= 4 ||
         tonePercentages.Negatif >= 10;
-      const hasMinorNegOnly = !hasImmediateCrisisOrHighNeg && negCount > 0;
 
-      // Paragraph 1: Exposure dominance + immediate candid landscape/tension assessment
-      const p1CalmStatusVariants = [
-        'Kondisi lanskap media tetap terkendali tanpa eskalasi negatif.',
-        'Secara umum, kondisi lanskap pemberitaan masih terkendali tanpa eskalasi kritis.',
-      ];
-      const p1CalmStatus =
-        p1CalmStatusVariants[hashDateSeed(dateISO, 13) % p1CalmStatusVariants.length];
-
+      // Paragraph 1: Direct dominance naming cluster only (no scope explanation)
       let paragraph1 = '';
       if (activeTriggeredRm.length > 0) {
-        const crisisP1Variants = [
-          `Pada tanggal ${shortDate}, ${channelScopeLabel} mengenai BRIN mengemuka pada ${mainTopicWithScope} dengan kontribusi ${topicSharePct}% dari keseluruhan eksposur hari tersebut. Kewaspadaan perlu diangkat sejak awal karena terdeteksi potensi krisis pada indikator ${rmNames}.`,
-          `Dalam pantauan khusus tanggal ${shortDate}, eksposur BRIN paling banyak berada di ${mainTopicWithScope} sebesar ${topicSharePct}% dari total liputan dan percakapan hari ini. Perlu respons segera sejak awal mengingat indikator kewaspadaan krisis (${rmNames}) telah terpicu.`,
-        ];
-        paragraph1 = crisisP1Variants[hashDateSeed(dateISO, 1) % crisisP1Variants.length];
+        paragraph1 = `Pada ${shortDate}, perhatian terbesar berada pada ${mainTopicLabel} (${topicSharePct}% dari ${totalRel} item) dengan peringatan krisis aktif pada indikator ${rmNames}.`;
       } else if (hasImmediateCrisisOrHighNeg) {
-        const negP1Variants = [
-          `Pada tanggal ${shortDate}, ${channelScopeLabel} mengenai BRIN mengemuka pada ${mainTopicWithScope} dengan kontribusi ${topicSharePct}% dari keseluruhan eksposur hari tersebut. Perlu perhatian sejak awal karena terpantau ${negCount} item bernada negatif (status ${signal.level}) yang cukup signifikan dan berpotensi menekan persepsi publik.`,
-          `Pada pemantauan khusus tanggal ${shortDate}, arus isu BRIN mengarah ke ${mainTopicWithScope} (${topicSharePct}% dari total eksposur hari ini), namun diwarnai tekanan ${negCount} temuan bernada negatif dengan status kewaspadaan ${signal.level}.`,
-        ];
-        paragraph1 = negP1Variants[hashDateSeed(dateISO, 1) % negP1Variants.length];
+        paragraph1 = `Pada ${shortDate}, eksposur paling banyak masuk ke ${mainTopicLabel} (${topicSharePct}% dari ${totalRel} item), dengan catatan ${negCount} item bernada negatif (status ${signal.level}).`;
       } else {
-        const calmP1Variants = [
-          `Pada tanggal ${shortDate}, ${channelScopeLabel} mengenai BRIN mengemuka pada ${mainTopicWithScope} dengan kontribusi ${topicSharePct}% dari keseluruhan eksposur hari tersebut. ${p1CalmStatus}`,
-          `Dinamika eksposur khusus tanggal ${shortDate} mengemuka pada ${mainTopicWithScope} sebesar ${topicSharePct}% dari total pemberitaan dan konten tentang BRIN pada hari tersebut. ${p1CalmStatus}`,
-          `Dalam pantauan tanggal ${shortDate}, perhatian media dan publik paling banyak tertuju pada ${mainTopicWithScope} dengan kontribusi ${topicSharePct}% dari keseluruhan eksposur hari tersebut. ${p1CalmStatus}`,
-        ];
-        paragraph1 = calmP1Variants[hashDateSeed(dateISO, 1) % calmP1Variants.length];
+        paragraph1 = `Pada ${shortDate}, arus pemberitaan dan konten paling banyak mengarah ke ${mainTopicLabel} (${topicSharePct}% dari ${totalRel} item) dalam situasi yang terkendali.`;
       }
 
-      // Paragraph 2: Volume-aware & Public-POV risk/repetition analysis (strictly selected date)
-      let paragraph2 = '';
-      const repRisk = riskSignals.repeatedRiskHeadline;
-
-      if (activeTriggeredRm.length > 0) {
-        const topTriggerItem = activeTriggeredRm[0]?.matchedItems?.[0]
-          ? cleanHeadlineSnippet(activeTriggeredRm[0].matchedItems[0].title, 180)
-          : riskSignals.topNegativeItemTitle;
-        const repInfo = repRisk
-          ? ` Khususnya tajuk "${repRisk.headline}" tercatat muncul sebanyak ${repRisk.count} kali pada tanggal ${shortDate}.`
-          : topTriggerItem
-            ? ` Pemicu utamanya antara lain bersumber dari konten bertajuk "${topTriggerItem}".`
-            : '';
-        paragraph2 = `Secara lugas perlu diantisipasi bahwa eskalasi pada indikator ${rmNames} berpotensi meluas menjadi krisis reputasi apabila tidak segera diimbangi klarifikasi berbasis data.${repInfo} ${angleSentence}`;
-      } else if (repRisk) {
-        const termsNote =
-          repRisk.matchedTerms.length > 0
-            ? ` (seperti: ${repRisk.matchedTerms.slice(0, 3).join(', ')})`
-            : '';
-        const povReason = repRisk.publicPovDomain || 'kondisi sosial masyarakat';
-        const repeatedVariants = [
-          `Akan tetapi, perlu diperhatikan bahwa tajuk "${repRisk.headline}" muncul sebanyak ${repRisk.count} kali pada pemberitaan tanggal ${shortDate}. Dilihat dari sudut pandang publik, berita/konten yang mengandung nada negatif${termsNote} dan bersinggungan langsung dengan ${povReason} dapat memancing kontroversi maupun rasa takut publik.`,
-          `Meskipun demikian, patut dicermati bahwa tajuk "${repRisk.headline}" teramplifikasi sebanyak ${repRisk.count} kali pada tanggal ${shortDate}. Dari perspektif publik, pemberitaan bermuatan diksi negatif${termsNote} yang menyentuh ${povReason} berpotensi memicu kecemasan serta kontroversi di masyarakat.`,
-          `Namun demikian, perlu kewaspadaan terhadap kemunculan tajuk "${repRisk.headline}" sebanyak ${repRisk.count} kali pada pantauan tanggal ${shortDate}. Dalam sudut pandang audiens, konten bernada negatif${termsNote} yang berkaitan dengan ${povReason} rentan menimbulkan kekhawatiran dan perdebatan publik.`,
-        ];
-        paragraph2 = repeatedVariants[hashDateSeed(dateISO, 2) % repeatedVariants.length];
-      } else if (hasImmediateCrisisOrHighNeg) {
-        const sampleNeg = riskSignals.topNegativeItemTitle
-          ? ` antara lain melalui tajuk "${riskSignals.topNegativeItemTitle}"`
-          : '';
-        paragraph2 = `Akan tetapi, perlu diperhatikan sejak awal adanya ${negCount} item bernada negatif pada tanggal ${shortDate}${sampleNeg} yang berpotensi menekan persepsi publik. ${angleSentence}`;
-      } else if (riskSignals.partialRmHints.length > 0) {
-        const hint = riskSignals.partialRmHints[0];
-        paragraph2 = `Meskipun kondisi masih aman, perlu pencermatan dini terhadap ${hint.count} item terkait "${hint.title}" pada tanggal ${shortDate} (misalnya tajuk "${hint.sampleTitle}") agar potensi kontroversi dapat diantisipasi lebih awal. ${angleSentence}`;
-      } else if (hasMinorNegOnly) {
-        paragraph2 = `${angleSentence} Meski terdapat ${negCount} item bernada negatif pada tanggal ini, jumlahnya masih terbatas sehingga belum membentuk arus isu yang berisiko.`;
-      } else {
-        const cleanCheckVariants = [
-          `${angleSentence} Tidak ditemukan pengulangan tajuk bernada negatif dalam jumlah signifikan maupun isu yang berisiko.`,
-          `${angleSentence} Sejauh ini belum ada akumulasi pemberitaan bermuatan emosi negatif dalam volume besar yang berisiko.`,
-        ];
-        paragraph2 = cleanCheckVariants[hashDateSeed(dateISO, 2) % cleanCheckVariants.length];
+      // Paragraph 2: Concrete 2-3 key items of the day (most covered, positive, negative/criticism)
+      const spotlightClauses: string[] = [];
+      if (daySpotlights.mostCovered) {
+        const mc = daySpotlights.mostCovered;
+        spotlightClauses.push(
+          `Judul yang paling banyak muncul adalah "${mc.headline}" (${mc.count} item di ${mc.uniqueSources} media/kanal)`
+        );
+      }
+      if (daySpotlights.topPositive) {
+        const tp = daySpotlights.topPositive;
+        spotlightClauses.push(
+          `Sentimen positif menonjol pada "${tp.headline}" (${tp.sourceLabel})`
+        );
+      }
+      if (daySpotlights.topNegative) {
+        const tn = daySpotlights.topNegative;
+        spotlightClauses.push(
+          `Sentimen/komentar negatif tercatat pada "${tn.headline}" (${tn.sourceLabel})`
+        );
+      }
+      if (spotlightClauses.length < 2) {
+        for (const extra of daySpotlights.list) {
+          if (spotlightClauses.some((cl) => cl.includes(extra.headline))) continue;
+          spotlightClauses.push(`Sorotan lainnya adalah "${extra.headline}" (${extra.sourceLabel})`);
+          if (spotlightClauses.length >= 2) break;
+        }
       }
 
-      // Paragraph 3: Current sentiment tendency + external contribution (clean, without RapidMiner boilerplate)
+      const paragraph2 =
+        spotlightClauses.length > 0
+          ? `${spotlightClauses.join('. ')}.`
+          : `Belum ada tajuk tunggal yang mendominasi secara menonjol pada ${shortDate}.`;
+
+      // Paragraph 3: Concise sentiment & external ratio readout
       const tendencyPhrase =
         negCount > posCount && hasImmediateCrisisOrHighNeg
-          ? 'tertekan oleh sentimen kritis'
+          ? 'condong negatif'
           : posCount > negCount
             ? 'cenderung positif'
-            : 'relatif netral-kondusif';
-
-      const p3Variants = [
-        `Sementara ini, sentimen pemberitaan ${tendencyPhrase} (${posCount} positif, ${netCount} netral, ${negCount} negatif) dengan ${overallExternalPct}% kontribusi sumber eksternal BRIN.`,
-        `Saat ini, arus sentimen secara keseluruhan ${tendencyPhrase} (${posCount} positif, ${netCount} netral, ${negCount} negatif) dan ${overallExternalPct}% berasal dari media/akun eksternal BRIN.`,
-      ];
-      const paragraph3 = p3Variants[hashDateSeed(dateISO, 3) % p3Variants.length];
+            : 'relatif netral';
+      const paragraph3 = `Secara keseluruhan, sentimen hari ini ${tendencyPhrase} (${posCount} positif, ${netCount} netral, ${negCount} negatif) dengan ${overallExternalPct}% berasal dari sumber eksternal BRIN.`;
 
       prominentIssueDescription = `${paragraph1}\n${paragraph2}\n${paragraph3}`;
     }
@@ -3229,16 +3192,21 @@ export const generateDailyBriefs = (
     const externalHighlightsBerita = pickDistinctHighlights(beritaList, 5, dateISO);
     const externalHighlightsMedsos = pickDistinctHighlights(medsosList, 5, dateISO);
 
-    const overviewOpeningVariants = [
-      `Fokus pantauan khusus tanggal ${shortDate} merangkum ${relevantItems.length} item relevan BRIN (${beritaList.length} berita, ${medsosList.length} konten medsos; ${externalSharePct}% sumber eksternal) yang berpusat pada ${mainTopicWithScope}.`,
-      `Sorotan tanggal ${shortDate} mencatat ${relevantItems.length} eksposur relevan BRIN (${beritaList.length} berita, ${medsosList.length} konten medsos; ${externalSharePct}% media/akun eksternal) dengan dominasi ${mainTopicWithScope}.`,
-      `Perhatian penting tanggal ${shortDate} mengidentifikasi ${relevantItems.length} eksposur BRIN (${beritaList.length} berita, ${medsosList.length} konten medsos; ${externalSharePct}% media/akun eksternal) pada ${mainTopicWithScope}.`,
-      `Rekap pantauan tanggal ${shortDate} menghimpun ${relevantItems.length} konten relevan BRIN (${beritaList.length} berita, ${medsosList.length} konten medsos; ${externalSharePct}% sumber eksternal) yang mengerucut pada ${mainTopicWithScope}.`,
-    ];
-    const overviewLead =
-      overviewOpeningVariants[hashDateSeed(dateISO, 5) % overviewOpeningVariants.length];
+    const overviewSpotlights = daySpotlights.list
+      .slice(0, 3)
+      .map((s) =>
+        s.count >= 2
+          ? `"${s.headline}" (${s.count} item)`
+          : `"${s.headline}" (${s.sourceLabel})`
+      );
+    const spotlightSummaryText =
+      overviewSpotlights.length > 0
+        ? ` Sorotan utama: ${formatListId(overviewSpotlights)}.`
+        : '';
 
-    const summarySentence = `${overviewLead}${earlyRiskCallout}${activeChannelText}${angleOverviewText}${attentionNote}${noiseNote}`;
+    const overviewLead = `Pantauan ${shortDate} mencatat ${relevantItems.length} item relevan BRIN (${beritaList.length} berita, ${medsosList.length} konten medsos; ${externalSharePct}% sumber eksternal) yang paling banyak berada di ${mainTopicLabel}.`;
+
+    const summarySentence = `${overviewLead}${spotlightSummaryText}${earlyRiskCallout}${activeChannelText}${attentionNote}${noiseNote}`;
 
     const recommendations = buildDailyRecommendations({
       dateISO,

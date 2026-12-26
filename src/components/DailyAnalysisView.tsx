@@ -742,11 +742,6 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                               <div className="font-medium text-slate-800 truncate">
                                 {t.topic}
                               </div>
-                              {t.scope && (
-                                <div className="text-[11px] text-slate-500 leading-snug">
-                                  ({t.scope})
-                                </div>
-                              )}
                             </div>
                             <span className="font-mono-tabular text-slate-500 shrink-0 mt-0.5">
                               {t.uniqueBeritaMediaCount > 0
@@ -859,11 +854,11 @@ export const DailyAnalysisView: React.FC<DailyAnalysisViewProps> = ({
                       className="w-full px-3 py-2 text-xs text-slate-900 bg-white border border-slate-300 rounded-md leading-relaxed focus:outline-none focus:border-slate-900"
                     />
                   ) : (
-                    <div className="space-y-2.5 text-xs text-slate-700 leading-relaxed">
+                    <ol className="list-decimal pl-4 space-y-1.5 text-xs text-slate-700 leading-relaxed">
                       {activeBrief.recommendations.map((rec, idx) => (
-                        <p key={idx}>{rec}</p>
+                        <li key={idx}>{rec}</li>
                       ))}
-                    </div>
+                    </ol>
                   )}
                 </div>
               </div>
