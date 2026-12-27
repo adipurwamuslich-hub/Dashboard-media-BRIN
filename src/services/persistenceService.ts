@@ -89,10 +89,15 @@ export const normalizeToneOverridesMap = (
       }
     } else if (val && typeof val === 'object') {
       const rec = val as Partial<ToneOverrideRecord>;
-      const tone = normalizeLegacyTone(rec.tone);
-      if (tone) {
+      const tone = normalizeLegacyTone(rec.tone) ?? undefined;
+      const relevanceStatus =
+        rec.relevanceStatus === 'excluded' || rec.relevanceStatus === 'restored'
+          ? rec.relevanceStatus
+          : undefined;
+      if (tone || relevanceStatus) {
         out[key] = {
-          tone,
+          ...(tone ? { tone } : {}),
+          ...(relevanceStatus ? { relevanceStatus } : {}),
           updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : '',
         };
       }

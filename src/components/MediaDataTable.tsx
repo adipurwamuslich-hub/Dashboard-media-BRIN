@@ -6,6 +6,7 @@ import {
   ExternalLink,
   RotateCcw,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import { LightweightTone, MediaItem } from '../types/monitoring';
@@ -21,6 +22,8 @@ interface MediaDataTableProps {
   onToggleHideNoise: () => void;
   onUpdateTone: (item: MediaItem, tone: LightweightTone) => void;
   onResetTone: (item: MediaItem) => void;
+  onExcludeItem?: (item: MediaItem) => void;
+  onRestoreItem?: (item: MediaItem) => void;
   readOnly?: boolean;
 }
 
@@ -57,6 +60,8 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
   onToggleHideNoise,
   onUpdateTone,
   onResetTone,
+  onExcludeItem,
+  onRestoreItem,
   readOnly = false,
 }) => {
   const [search, setSearch] = useState('');
@@ -66,6 +71,7 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [confirmResetId, setConfirmResetId] = useState<string | null>(null);
+  const [confirmExcludeId, setConfirmExcludeId] = useState<string | null>(null);
 
   const selectedItem = useMemo(
     () => (selectedItemId ? items.find((i) => i.id === selectedItemId) || null : null),
@@ -74,6 +80,11 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
 
   const noiseCount = useMemo(
     () => items.filter((i) => !i.isRelevantBrin).length,
+    [items]
+  );
+
+  const excludedCount = useMemo(
+    () => items.filter((i) => i.relevanceOverride === 'excluded').length,
     [items]
   );
 
@@ -185,6 +196,64 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
           })}
         </div>
 
+        {!item.isRelevantBrin && onRestoreItem ? (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => {
+                onRestoreItem(item);
+                setConfirmExcludeId(null);
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded hover:bg-emerald-100 whitespace-nowrap"
+              title="Pulihkan item ini ke daftar relevan BRIN"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Pulihkan</span>
+            </button>
+          </div>
+        ) : (
+          onExcludeItem && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
+              {confirmExcludeId === item.id ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="text-red-700 font-medium">Hapus item ini?</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onExcludeItem(item);
+                      setConfirmExcludeId(null);
+                      if (selectedItemId === item.id) setSelectedItemId(null);
+                    }}
+                    className="px-1.5 py-0.5 font-semibold text-white bg-red-600 rounded hover:bg-red-700"
+                  >
+                    Ya
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmExcludeId(null)}
+                    className="text-slate-500 hover:text-slate-800"
+                  >
+                    Batal
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmExcludeId(item.id)}
+                  className="inline-flex items-center gap-1 text-slate-400 hover:text-red-700 whitespace-nowrap"
+                  title="Keluarkan item ini secara manual jika validasi tidak sesuai"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  <span>Hapus</span>
+                </button>
+              )}
+              {item.relevanceOverride === 'restored' && (
+                <span className="text-emerald-700 font-medium">· Dipulihkan</span>
+              )}
+            </div>
+          )
+        )}
+
         {item.isToneVerified && (
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
             <span
@@ -269,7 +338,8 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
                   {' '}
                   <span aria-hidden="true">·</span>{' '}
                   <span>
-                    {noiseCount} noise non-BRIN terdeteksi
+                    {noiseCount} tersaring/noise
+                    {excludedCount > 0 ? ` (${excludedCount} dihapus manual)` : ''}
                     <span className="print:hidden">
                       {' '}(
                       <button
@@ -277,7 +347,7 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
                         onClick={onToggleHideNoise}
                         className="underline hover:text-slate-900 font-medium"
                       >
-                        {hideNoise ? 'tampilkan semua' : 'sembunyikan noise'}
+                        {hideNoise ? 'tampilkan & pulihkan' : 'sembunyikan noise'}
                       </button>
                       )
                     </span>
@@ -429,8 +499,12 @@ export const MediaDataTable: React.FC<MediaDataTableProps> = ({
                       {item.title}
                     </div>
                     {!item.isRelevantBrin && (
-                      <div className="text-xs print:text-[10px] text-slate-500 mt-1">
-                        Terindikasi noise: {item.noiseReason}
+                      <div className="text-xs print:text-[10px] text-slate-500 mt-1 flex flex-wrap items-center gap-2">
+                        <span>
+                          {item.relevanceOverride === 'excluded'
+                            ? 'Dihapus manual (validasi tidak sesuai)'
+                            : `Terindikasi noise: ${item.noiseReason}`}
+                        </span>
                       </div>
                     )}
                   </td>

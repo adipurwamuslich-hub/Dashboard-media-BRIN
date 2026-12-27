@@ -34,8 +34,9 @@ export interface DailySignalStatus {
 }
 
 export interface ToneOverrideRecord {
-  tone: LightweightTone;
+  tone?: LightweightTone;
   updatedAt: string;
+  relevanceStatus?: 'excluded' | 'restored';
 }
 
 export interface CrisisDismissalRecord {
@@ -83,8 +84,11 @@ export interface MediaItem {
   title: string; // Judul berita atau Judul/cuplikan konten
   url: string; // Primary URL (Link Asli Berita / URL Konten)
   secondaryUrl: string; // Link Berita jika berbeda dari Link Asli Berita
-  isRelevantBrin: boolean; // False if detected as false-positive noise (e.g. Sergey Brin)
+  isRelevantBrin: boolean; // False if detected as false-positive noise (e.g. Sergey Brin) or manually excluded
   noiseReason: string;
+  autoIsRelevantBrin?: boolean; // Original automatic relevance classification before manual override
+  autoNoiseReason?: string;
+  relevanceOverride?: 'excluded' | 'restored';
   topic: string; // Auto-classified lightweight topic cluster
   tone: LightweightTone; // Lightweight keyword-based tone or manually verified tone
   isToneVerified?: boolean; // True when manually overridden by user

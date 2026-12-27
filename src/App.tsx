@@ -86,6 +86,7 @@ import {
 import {
   applyCrisisDismissal,
   autoDetectMapping,
+  classifyTopic,
   emptyMapping,
   evaluateDailySignal,
   extractSpreadsheetGid,
@@ -1053,10 +1054,7 @@ export default function App() {
   const handleUpdateTone = useCallback(
     (item: MediaItem, tone: LightweightTone) => {
       if (!canEdit) return;
-      const record: ToneOverrideRecord = {
-        tone,
-        updatedAt: formatSyncTimestamp(),
-      };
+      const updatedAt = formatSyncTimestamp();
       const allKeys =
         item.overrideKeys && item.overrideKeys.length > 0
           ? item.overrideKeys
@@ -1065,7 +1063,15 @@ export default function App() {
       setToneOverrides((prev) => {
         const next = { ...prev };
         for (const k of allKeys) {
-          if (k) next[k] = record;
+          if (!k) continue;
+          const existing = next[k];
+          next[k] = {
+            ...(existing?.relevanceStatus
+              ? { relevanceStatus: existing.relevanceStatus }
+              : {}),
+            tone,
+            updatedAt,
+          };
         }
         scheduleCloudOverridesSave({ toneOverrides: next });
         return next;
@@ -1085,7 +1091,90 @@ export default function App() {
         let changed = false;
         const next = { ...prev };
         for (const k of allKeys) {
-          if (k in next) {
+          if (!(k in next)) continue;
+          const existing = next[k];
+          if (existing?.relevanceStatus) {
+            if (existing.tone !== undefined) {
+              next[k] = {
+                relevanceStatus: existing.relevanceStatus,
+                updatedAt: formatSyncTimestamp(),
+              };
+              changed = true;
+            }
+          } else {
+            delete next[k];
+            changed = true;
+          }
+        }
+        if (changed) {
+          scheduleCloudOverridesSave({ toneOverrides: next });
+          return next;
+        }
+        return prev;
+      });
+    },
+    [canEdit, scheduleCloudOverridesSave]
+  );
+
+  const handleExcludeItem = useCallback(
+    (item: MediaItem) => {
+      if (!canEdit) return;
+      const updatedAt = formatSyncTimestamp();
+      const allKeys =
+        item.overrideKeys && item.overrideKeys.length > 0
+          ? item.overrideKeys
+          : [item.overrideKey];
+
+      setToneOverrides((prev) => {
+        const next = { ...prev };
+        for (const k of allKeys) {
+          if (!k) continue;
+          const existing = next[k];
+          next[k] = {
+            ...(existing?.tone ? { tone: existing.tone } : {}),
+            relevanceStatus: 'excluded',
+            updatedAt,
+          };
+        }
+        scheduleCloudOverridesSave({ toneOverrides: next });
+        return next;
+      });
+    },
+    [canEdit, scheduleCloudOverridesSave]
+  );
+
+  const handleRestoreItem = useCallback(
+    (item: MediaItem) => {
+      if (!canEdit) return;
+      const updatedAt = formatSyncTimestamp();
+      const isAutoNoise = item.autoIsRelevantBrin === false;
+      const allKeys =
+        item.overrideKeys && item.overrideKeys.length > 0
+          ? item.overrideKeys
+          : [item.overrideKey];
+
+      setToneOverrides((prev) => {
+        let changed = false;
+        const next = { ...prev };
+        for (const k of allKeys) {
+          if (!k) continue;
+          const existing = next[k];
+          if (isAutoNoise) {
+            next[k] = {
+              ...(existing?.tone ? { tone: existing.tone } : {}),
+              relevanceStatus: 'restored',
+              updatedAt,
+            };
+            changed = true;
+          } else if (existing?.tone) {
+            if (existing.relevanceStatus !== undefined) {
+              next[k] = {
+                tone: existing.tone,
+                updatedAt,
+              };
+              changed = true;
+            }
+          } else if (k in next) {
             delete next[k];
             changed = true;
           }
@@ -1184,13 +1273,41 @@ export default function App() {
             break;
           }
         }
-        if (!matched) return item;
-        return {
+        const autoIsRelevantBrin =
+          item.autoIsRelevantBrin ?? item.isRelevantBrin;
+        const autoNoiseReason = item.autoNoiseReason ?? item.noiseReason;
+        if (!matched) {
+          return item.autoIsRelevantBrin !== undefined
+            ? item
+            : {
+                ...item,
+                autoIsRelevantBrin,
+                autoNoiseReason,
+              };
+        }
+        const updated: MediaItem = {
           ...item,
-          tone: matched.tone,
-          isToneVerified: true,
-          verifiedAt: matched.updatedAt || undefined,
+          autoIsRelevantBrin,
+          autoNoiseReason,
         };
+        if (matched.tone) {
+          updated.tone = matched.tone;
+          updated.isToneVerified = true;
+          updated.verifiedAt = matched.updatedAt || undefined;
+        }
+        if (matched.relevanceStatus === 'excluded') {
+          updated.isRelevantBrin = false;
+          updated.noiseReason = 'Dihapus manual (validasi tidak sesuai)';
+          updated.relevanceOverride = 'excluded';
+        } else if (matched.relevanceStatus === 'restored') {
+          updated.isRelevantBrin = true;
+          updated.noiseReason = '';
+          updated.relevanceOverride = 'restored';
+          if (updated.topic === 'Non-BRIN (Noise)') {
+            updated.topic = classifyTopic(updated.title);
+          }
+        }
+        return updated;
       }),
     [toneOverrides]
   );
@@ -2567,6 +2684,8 @@ export default function App() {
                   onToggleHideNoise={() => setHideNoise(!hideNoise)}
                   onUpdateTone={handleUpdateTone}
                   onResetTone={handleResetTone}
+                  onExcludeItem={handleExcludeItem}
+                  onRestoreItem={handleRestoreItem}
                   readOnly={isReadOnly}
                 />
               </div>
@@ -2659,6 +2778,8 @@ export default function App() {
                 onToggleHideNoise={() => setHideNoise(!hideNoise)}
                 onUpdateTone={handleUpdateTone}
                 onResetTone={handleResetTone}
+                onExcludeItem={handleExcludeItem}
+                onRestoreItem={handleRestoreItem}
                 readOnly={isReadOnly}
               />
             </div>
@@ -2713,6 +2834,8 @@ export default function App() {
                 onToggleHideNoise={() => setHideNoise(!hideNoise)}
                 onUpdateTone={handleUpdateTone}
                 onResetTone={handleResetTone}
+                onExcludeItem={handleExcludeItem}
+                onRestoreItem={handleRestoreItem}
                 readOnly={isReadOnly}
               />
             </div>
