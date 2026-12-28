@@ -32,6 +32,14 @@ export const OFFICIAL_PERFORMA_SHEETS = {
   },
 };
 
+export const BASELINE_2025_ENGAGEMENT = {
+  year: 2025,
+  likes: 579717,
+  comments: 6871,
+  shares: 50620,
+  saves: 36013,
+} as const;
+
 export interface SocialChannelBrandTheme {
   key: SocialChannelKey;
   label: string;
@@ -282,6 +290,10 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
 
   const colIgPost = findHeaderIndex(headers, ['IG Post'], 4); // E
   const colIgFol = findHeaderIndex(headers, ['IG Follower', 'IG Followers'], 5); // F
+  const colIgLike = findHeaderIndex(headers, ['IG Like', 'IG Likes'], 6); // G
+  const colIgComment = findHeaderIndex(headers, ['IG Comment', 'IG Comments'], 7); // H
+  const colIgShare = findHeaderIndex(headers, ['IG Share', 'IG Shares'], 8); // I
+  const colIgSave = findHeaderIndex(headers, ['IG Save', 'IG Saves'], 9); // J
   const colIgView = findHeaderIndex(headers, ['IG View', 'IG Views'], 10); // K
   const colIgEr = findHeaderIndex(headers, ['IG ER'], 11); // L
 
@@ -291,6 +303,26 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
     ['Tik Follower', 'TikTok Follower', 'Tik Followers'],
     15
   ); // P
+  const colTikLike = findHeaderIndex(
+    headers,
+    ['Tik Like', 'Tik Likes', 'TikTok Like', 'TikTok Likes'],
+    16
+  ); // Q
+  const colTikComment = findHeaderIndex(
+    headers,
+    ['Tik Comment', 'Tik Comments', 'TikTok Comment', 'TikTok Comments'],
+    17
+  ); // R
+  const colTikShare = findHeaderIndex(
+    headers,
+    ['Tik Share', 'Tik Shares', 'TikTok Share', 'TikTok Shares'],
+    18
+  ); // S
+  const colTikSave = findHeaderIndex(
+    headers,
+    ['Tik Save', 'Tik Saves', 'TikTok Save', 'TikTok Saves'],
+    19
+  ); // T
   const colTikView = findHeaderIndex(
     headers,
     ['Tik View', 'Tik Views', 'TikTok View', 'TikTok Views'],
@@ -300,17 +332,37 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
 
   const colXPost = findHeaderIndex(headers, ['X Post'], 24); // Y
   const colXFol = findHeaderIndex(headers, ['X Follower', 'X Followers'], 25); // Z
+  const colXLike = findHeaderIndex(headers, ['X Like', 'X Likes'], 26); // AA
+  const colXComment = findHeaderIndex(headers, ['X Comment', 'X Comments'], 27); // AB
+  const colXShare = findHeaderIndex(headers, ['X Share', 'X Shares'], 28); // AC
+  const colXSave = findHeaderIndex(headers, ['X Save', 'X Saves'], 29); // AD
   const colXView = findHeaderIndex(headers, ['X View', 'X Views'], 30); // AE
   const colXEr = findHeaderIndex(headers, ['X ER'], 31); // AF
 
   const colFbPost = findHeaderIndex(headers, ['FB Post'], 34); // AI
   const colFbFol = findHeaderIndex(headers, ['FB Follower', 'FB Followers'], 35); // AJ
+  const colFbLike = findHeaderIndex(headers, ['FB Like', 'FB Likes'], 36); // AK
+  const colFbComment = findHeaderIndex(headers, ['FB Comment', 'FB Comments'], 37); // AL
+  const colFbShare = findHeaderIndex(headers, ['FB Share', 'FB Shares'], 38); // AM
+  const colFbSave = findHeaderIndex(headers, ['FB Save', 'FB Saves'], 39); // AN
   const colFbView = findHeaderIndex(headers, ['FB View', 'FB Views'], 40); // AO
   const colFbEr = findHeaderIndex(headers, ['FB ER'], 41); // AP
 
   const colTotalFol = findHeaderIndex(headers, ['Total Followers'], 44);
   const colTotalPost = findHeaderIndex(headers, ['Total Post'], 45);
   const colTotalViews = findHeaderIndex(headers, ['Total Views'], 46);
+  const colTotalLikes = findHeaderIndex(headers, ['Total Likes', 'Total Like'], 47); // AV
+  const colTotalComments = findHeaderIndex(
+    headers,
+    ['Total Comments', 'Total Comment'],
+    48
+  ); // AW
+  const colTotalShares = findHeaderIndex(
+    headers,
+    ['Total Share', 'Total Shares'],
+    49
+  ); // AX
+  const colTotalSaves = findHeaderIndex(headers, ['Total Saves', 'Total Save'], 50); // AY
   const colTotalRespon = findHeaderIndex(headers, ['Total Respon'], 51); // AZ
   const colProduksi = findHeaderIndex(headers, ['Produksi'], 56); // BE
   const colKawasan = findHeaderIndex(headers, ['Kawasan'], 57); // BF
@@ -352,6 +404,41 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
     const xEr = parseIdNumber(getCell(row, colXEr));
     const fbEr = parseIdNumber(getCell(row, colFbEr));
 
+    const chLikesSum =
+      (parseIdNumber(getCell(row, colIgLike)) ?? 0) +
+      (parseIdNumber(getCell(row, colTikLike)) ?? 0) +
+      (parseIdNumber(getCell(row, colXLike)) ?? 0) +
+      (parseIdNumber(getCell(row, colFbLike)) ?? 0);
+    const chCommentsSum =
+      (parseIdNumber(getCell(row, colIgComment)) ?? 0) +
+      (parseIdNumber(getCell(row, colTikComment)) ?? 0) +
+      (parseIdNumber(getCell(row, colXComment)) ?? 0) +
+      (parseIdNumber(getCell(row, colFbComment)) ?? 0);
+    const chSharesSum =
+      (parseIdNumber(getCell(row, colIgShare)) ?? 0) +
+      (parseIdNumber(getCell(row, colTikShare)) ?? 0) +
+      (parseIdNumber(getCell(row, colXShare)) ?? 0) +
+      (parseIdNumber(getCell(row, colFbShare)) ?? 0);
+    const chSavesSum =
+      (parseIdNumber(getCell(row, colIgSave)) ?? 0) +
+      (parseIdNumber(getCell(row, colTikSave)) ?? 0) +
+      (parseIdNumber(getCell(row, colXSave)) ?? 0) +
+      (parseIdNumber(getCell(row, colFbSave)) ?? 0);
+
+    const parsedTotalLikes = parseIdNumber(getCell(row, colTotalLikes));
+    const parsedTotalComments = parseIdNumber(getCell(row, colTotalComments));
+    const parsedTotalShares = parseIdNumber(getCell(row, colTotalShares));
+    const parsedTotalSaves = parseIdNumber(getCell(row, colTotalSaves));
+
+    const totalLikes =
+      parsedTotalLikes !== null ? parsedTotalLikes : chLikesSum;
+    const totalComments =
+      parsedTotalComments !== null ? parsedTotalComments : chCommentsSum;
+    const totalShares =
+      parsedTotalShares !== null ? parsedTotalShares : chSharesSum;
+    const totalSaves =
+      parsedTotalSaves !== null ? parsedTotalSaves : chSavesSum;
+
     const totalRespon = parseIdNumber(getCell(row, colTotalRespon)) ?? 0;
     const totalPost =
       parseIdNumber(getCell(row, colTotalPost)) ??
@@ -391,6 +478,10 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
       totalFollowers: parseIdNumber(getCell(row, colTotalFol)),
       totalPost,
       totalViews: parseIdNumber(getCell(row, colTotalViews)) ?? 0,
+      totalLikes,
+      totalComments,
+      totalShares,
+      totalSaves,
       totalRespon,
       produksi: cleanDimCell(colProduksi),
       kawasan: cleanDimCell(colKawasan),

@@ -216,6 +216,10 @@ export interface RawContentRow {
   totalFollowers: number | null;
   totalPost: number;
   totalViews: number;
+  totalLikes: number; // Col AV (fallback: sum of IG/Tik/X/FB Like)
+  totalComments: number; // Col AW (fallback: sum of IG/Tik/X/FB Comment)
+  totalShares: number; // Col AX (fallback: sum of IG/Tik/X/FB Share)
+  totalSaves: number; // Col AY (fallback: sum of IG/Tik/X/FB Save)
   totalRespon: number; // Col AZ
   produksi: string; // Col BE
   kawasan: string; // Col BF

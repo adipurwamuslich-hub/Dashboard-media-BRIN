@@ -1,13 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
+  ArrowUp,
+  Bookmark,
   CheckCircle2,
   FileSpreadsheet,
   Heart,
+  MessageCircle,
+  Minus,
   Printer,
   RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   Smile,
   Upload,
   Users,
@@ -24,6 +30,7 @@ import {
   SentimenPostRow,
 } from '../types/monitoring';
 import {
+  BASELINE_2025_ENGAGEMENT,
   SOCIAL_CHANNEL_BRANDS,
   analyzeDimensiEntries,
   backfillDimensiMonths,
@@ -253,6 +260,39 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     () => filteredRawRows.reduce((acc, r) => acc + r.totalRespon, 0),
     [filteredRawRows]
   );
+
+  const engagementComparison = useMemo(() => {
+    let likes = 0;
+    let comments = 0;
+    let shares = 0;
+    let saves = 0;
+    for (const r of filteredRawRows) {
+      likes += r.totalLikes ?? 0;
+      comments += r.totalComments ?? 0;
+      shares += r.totalShares ?? 0;
+      saves += r.totalSaves ?? 0;
+    }
+
+    const buildMetric = (current: number, baseline: number) => {
+      const diff = current - baseline;
+      const pct = baseline > 0 ? (diff / baseline) * 100 : 0;
+      return { current, baseline, diff, pct };
+    };
+
+    const baselineTotal =
+      BASELINE_2025_ENGAGEMENT.likes +
+      BASELINE_2025_ENGAGEMENT.comments +
+      BASELINE_2025_ENGAGEMENT.shares +
+      BASELINE_2025_ENGAGEMENT.saves;
+
+    return {
+      likes: buildMetric(likes, BASELINE_2025_ENGAGEMENT.likes),
+      comments: buildMetric(comments, BASELINE_2025_ENGAGEMENT.comments),
+      shares: buildMetric(shares, BASELINE_2025_ENGAGEMENT.shares),
+      saves: buildMetric(saves, BASELINE_2025_ENGAGEMENT.saves),
+      combined: buildMetric(likes + comments + shares + saves, baselineTotal),
+    };
+  }, [filteredRawRows]);
 
   const { mostRespondedCategory, leastRespondedCategory } = useMemo(() => {
     if (categoryStats.length === 0) {
@@ -1060,6 +1100,204 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Unified Cross-Channel Engagement Totals vs 2025 Baseline */}
+      {activeSubSection === 'ringkasan' && (
+        <section
+          aria-label="Perbandingan Total Interaksi Semua Kanal vs 2025"
+          className="space-y-3 print-avoid-break"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">
+                Total Interaksi Semua Kanal vs Tahun 2025
+              </h2>
+              <span className="text-xs text-slate-500">
+                Gabungan IG, TikTok, X &amp; FB · {selectedPeriodLabel}
+                {(periodMode === 'bulanan' || periodMode === 'triwulan') &&
+                  ' (vs total penuh 2025)'}
+              </span>
+            </div>
+
+            {(() => {
+              const c = engagementComparison.combined;
+              const isUp = c.diff > 0;
+              const isDown = c.diff < 0;
+              return (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-500">
+                    Total gabungan:{' '}
+                    <span className="font-semibold text-slate-900 font-mono-tabular">
+                      {fmtInt(c.current)}
+                    </span>{' '}
+                    <span className="text-slate-400 font-mono-tabular">
+                      (2025: {fmtInt(c.baseline)})
+                    </span>
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-[11px] border ${
+                      isUp
+                        ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                        : isDown
+                          ? 'text-red-700 bg-red-50 border-red-200'
+                          : 'text-slate-600 bg-slate-50 border-slate-200'
+                    }`}
+                  >
+                    {isUp ? (
+                      <ArrowUp className="w-3 h-3 text-emerald-600" />
+                    ) : isDown ? (
+                      <ArrowDown className="w-3 h-3 text-red-600" />
+                    ) : (
+                      <Minus className="w-3 h-3 text-slate-500" />
+                    )}
+                    <span>
+                      {c.diff > 0 ? '+' : ''}
+                      {fmtDec(c.pct, 1)}%
+                    </span>
+                  </span>
+                </div>
+              );
+            })()}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-2 gap-4 print:gap-3">
+            {[
+              {
+                key: 'likes',
+                label: 'Total Likes',
+                accent: '#E11D48',
+                iconBg: 'bg-rose-600',
+                Icon: Heart,
+                metric: engagementComparison.likes,
+              },
+              {
+                key: 'comments',
+                label: 'Total Comments',
+                accent: '#064CFA',
+                iconBg: 'bg-[#064CFA]',
+                Icon: MessageCircle,
+                metric: engagementComparison.comments,
+              },
+              {
+                key: 'shares',
+                label: 'Total Shares',
+                accent: '#0D9488',
+                iconBg: 'bg-[#0D9488]',
+                Icon: Share2,
+                metric: engagementComparison.shares,
+              },
+              {
+                key: 'saves',
+                label: 'Total Saves',
+                accent: '#D97706',
+                iconBg: 'bg-amber-600',
+                Icon: Bookmark,
+                metric: engagementComparison.saves,
+              },
+            ].map(({ key, label, accent, iconBg, Icon, metric }) => {
+              const isUp = metric.diff > 0;
+              const isDown = metric.diff < 0;
+              const scaleMax = Math.max(1, metric.current, metric.baseline);
+              const curWidth = Math.max(
+                metric.current > 0 ? 4 : 0,
+                Math.round((metric.current / scaleMax) * 100)
+              );
+              const baseWidth = Math.round((metric.baseline / scaleMax) * 100);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => scrollToSection('sec-respon-audiens')}
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer print-avoid-break"
+                  title={`Klik untuk melihat rincian respon audiens · ${label}`}
+                >
+                  <div
+                    className="absolute top-0 left-0 right-0 h-[3px]"
+                    style={{ background: accent }}
+                  />
+                  <div className="space-y-2 w-full">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-500">
+                        {label}
+                      </span>
+                      <span
+                        className={`w-6 h-6 rounded-md ${iconBg} text-white inline-flex items-center justify-center shrink-0`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 font-mono-tabular">
+                        {fmtInt(metric.current)}
+                      </span>
+                      <span
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-[11px] border whitespace-nowrap ${
+                          isUp
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            : isDown
+                              ? 'text-red-700 bg-red-50 border-red-200'
+                              : 'text-slate-600 bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        {isUp ? (
+                          <ArrowUp className="w-3 h-3 text-emerald-600" />
+                        ) : isDown ? (
+                          <ArrowDown className="w-3 h-3 text-red-600" />
+                        ) : (
+                          <Minus className="w-3 h-3 text-slate-500" />
+                        )}
+                        <span>
+                          {metric.diff > 0 ? '+' : ''}
+                          {fmtDec(metric.pct, 1)}%
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] gap-2">
+                      <span className="text-slate-500 font-mono-tabular">
+                        2025: {fmtInt(metric.baseline)}
+                      </span>
+                      <span
+                        className={`font-semibold font-mono-tabular ${
+                          isUp
+                            ? 'text-emerald-700'
+                            : isDown
+                              ? 'text-red-700'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {metric.diff > 0 ? '+' : ''}
+                        {fmtInt(metric.diff)}
+                      </span>
+                    </div>
+                    <div className="relative w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${curWidth}%`,
+                          background: isUp
+                            ? '#059669'
+                            : isDown
+                              ? '#DC2626'
+                              : '#64748B',
+                        }}
+                      />
+                      <div
+                        className="absolute top-0 bottom-0 w-0.5 bg-slate-700/70"
+                        style={{ left: `calc(${Math.min(99, Math.max(1, baseWidth))}% - 1px)` }}
+                        title={`Acuan 2025: ${fmtInt(metric.baseline)}`}
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* 4-Column Dynamic Ringkasan Stack Cards */}
       {activeSubSection === 'ringkasan' && (
