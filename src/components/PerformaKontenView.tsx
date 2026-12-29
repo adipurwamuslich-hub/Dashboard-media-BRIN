@@ -491,11 +491,8 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
-            8. Analisis Komentar Dimensi (Sentimen Medsos 2026 — Worksheet Dimensi)
+            8. Analisis Komentar Dimensi
           </h3>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Sumber khusus worksheet &ldquo;Dimensi&rdquo; ({selectedPeriodLabel}) · {fmtInt(monthFilteredDimensiEntries.length)} komentar positif &amp; negatif yang diperbarui manual
-          </p>
         </div>
 
         <button
@@ -1564,7 +1561,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             <div className="space-y-2 w-full">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-slate-500">
-                  Total Respon Audiens (Kolom AZ)
+                  Total Respon Audiens
                 </span>
                 <span className="w-6 h-6 rounded-md bg-[#0D9488] text-white inline-flex items-center justify-center shrink-0">
                   <Heart className="w-3.5 h-3.5" />
@@ -1722,7 +1719,6 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               <div className="min-w-0 print-avoid-break">
                 <BreakdownPieCard
                   title="3. Produksi Konten per Kategori"
-                  subtitle="Kategorisasi judul konten (Raw kolom C)"
                   items={categoryStats}
                   paletteOffset={0}
                   pngFilename="brin-produksi-kategori-pie.png"
@@ -1731,7 +1727,6 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               <div className="min-w-0 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8 print:pt-4 print:pl-0 print-avoid-break">
                 <BreakdownPieCard
                   title="4. Produksi Konten per Kemasan / Elemen Heuristik"
-                  subtitle="Elemen pengemasan konten (Raw kolom D)"
                   items={heuristicStats}
                   paletteOffset={2}
                   pngFilename="brin-produksi-kemasan-pie.png"
