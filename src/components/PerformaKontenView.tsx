@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -17,6 +17,7 @@ import {
   Smile,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import {
   DailyNarrativeOverrideRecord,
@@ -28,6 +29,7 @@ import {
   PerformaSubSection,
   RawContentRow,
   SentimenPostRow,
+  SocialChannelKey,
 } from '../types/monitoring';
 import {
   BASELINE_2025_ENGAGEMENT,
@@ -125,6 +127,18 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     sourceConfig.sentimenSheetUrl
   );
   const [busyConnector, setBusyConnector] = useState<string | null>(null);
+  const [activeEngagementMetric, setActiveEngagementMetric] = useState<
+    'likes' | 'comments' | 'shares' | 'saves' | null
+  >(null);
+
+  useEffect(() => {
+    if (!activeEngagementMetric) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActiveEngagementMetric(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeEngagementMetric]);
 
   const enrichedDimensiEntries = useMemo(
     () => backfillDimensiMonths(dimensiEntries, sentimenRows, rawRows),
@@ -262,21 +276,71 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   );
 
   const engagementComparison = useMemo(() => {
-    let likes = 0;
-    let comments = 0;
-    let shares = 0;
-    let saves = 0;
+    const sums = {
+      likes: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
+      comments: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
+      shares: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
+      saves: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
+    };
+    const posts = { ig: 0, tiktok: 0, x: 0, fb: 0 };
+
     for (const r of filteredRawRows) {
-      likes += r.totalLikes ?? 0;
-      comments += r.totalComments ?? 0;
-      shares += r.totalShares ?? 0;
-      saves += r.totalSaves ?? 0;
+      sums.likes.total += r.totalLikes ?? 0;
+      sums.likes.ig += r.igLikes ?? 0;
+      sums.likes.tiktok += r.tikLikes ?? 0;
+      sums.likes.x += r.xLikes ?? 0;
+      sums.likes.fb += r.fbLikes ?? 0;
+
+      sums.comments.total += r.totalComments ?? 0;
+      sums.comments.ig += r.igComments ?? 0;
+      sums.comments.tiktok += r.tikComments ?? 0;
+      sums.comments.x += r.xComments ?? 0;
+      sums.comments.fb += r.fbComments ?? 0;
+
+      sums.shares.total += r.totalShares ?? 0;
+      sums.shares.ig += r.igShares ?? 0;
+      sums.shares.tiktok += r.tikShares ?? 0;
+      sums.shares.x += r.xShares ?? 0;
+      sums.shares.fb += r.fbShares ?? 0;
+
+      sums.saves.total += r.totalSaves ?? 0;
+      sums.saves.ig += r.igSaves ?? 0;
+      sums.saves.tiktok += r.tikSaves ?? 0;
+      sums.saves.x += r.xSaves ?? 0;
+      sums.saves.fb += r.fbSaves ?? 0;
+
+      posts.ig += r.igPost ?? 0;
+      posts.tiktok += r.tikPost ?? 0;
+      posts.x += r.xPost ?? 0;
+      posts.fb += r.fbPost ?? 0;
     }
 
-    const buildMetric = (current: number, baseline: number) => {
+    const channelKeys: SocialChannelKey[] = ['ig', 'tiktok', 'x', 'fb'];
+
+    const buildMetric = (
+      bucket: { total: number; ig: number; tiktok: number; x: number; fb: number },
+      baseline: number
+    ) => {
+      const current = bucket.total;
       const diff = current - baseline;
       const pct = baseline > 0 ? (diff / baseline) * 100 : 0;
-      return { current, baseline, diff, pct };
+      const channelSum = bucket.ig + bucket.tiktok + bucket.x + bucket.fb;
+      const denom = channelSum > 0 ? channelSum : current;
+      const channels = channelKeys
+        .map((key) => {
+          const value = bucket[key];
+          const chPosts = posts[key];
+          return {
+            key,
+            label: SOCIAL_CHANNEL_BRANDS[key].label,
+            value,
+            pct: denom > 0 ? (value / denom) * 100 : 0,
+            posts: chPosts,
+            avgPerPost: chPosts > 0 ? value / chPosts : 0,
+          };
+        })
+        .sort((a, b) => b.value - a.value);
+      return { current, baseline, diff, pct, channels };
     };
 
     const baselineTotal =
@@ -285,12 +349,24 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       BASELINE_2025_ENGAGEMENT.shares +
       BASELINE_2025_ENGAGEMENT.saves;
 
+    const combinedCurrent =
+      sums.likes.total +
+      sums.comments.total +
+      sums.shares.total +
+      sums.saves.total;
+    const combinedDiff = combinedCurrent - baselineTotal;
+
     return {
-      likes: buildMetric(likes, BASELINE_2025_ENGAGEMENT.likes),
-      comments: buildMetric(comments, BASELINE_2025_ENGAGEMENT.comments),
-      shares: buildMetric(shares, BASELINE_2025_ENGAGEMENT.shares),
-      saves: buildMetric(saves, BASELINE_2025_ENGAGEMENT.saves),
-      combined: buildMetric(likes + comments + shares + saves, baselineTotal),
+      likes: buildMetric(sums.likes, BASELINE_2025_ENGAGEMENT.likes),
+      comments: buildMetric(sums.comments, BASELINE_2025_ENGAGEMENT.comments),
+      shares: buildMetric(sums.shares, BASELINE_2025_ENGAGEMENT.shares),
+      saves: buildMetric(sums.saves, BASELINE_2025_ENGAGEMENT.saves),
+      combined: {
+        current: combinedCurrent,
+        baseline: baselineTotal,
+        diff: combinedDiff,
+        pct: baselineTotal > 0 ? (combinedDiff / baselineTotal) * 100 : 0,
+      },
     };
   }, [filteredRawRows]);
 
@@ -1161,40 +1237,42 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-2 gap-4 print:gap-3">
-            {[
-              {
-                key: 'likes',
-                label: 'Total Likes',
-                accent: '#E11D48',
-                iconBg: 'bg-rose-600',
-                Icon: Heart,
-                metric: engagementComparison.likes,
-              },
-              {
-                key: 'comments',
-                label: 'Total Comments',
-                accent: '#064CFA',
-                iconBg: 'bg-[#064CFA]',
-                Icon: MessageCircle,
-                metric: engagementComparison.comments,
-              },
-              {
-                key: 'shares',
-                label: 'Total Shares',
-                accent: '#0D9488',
-                iconBg: 'bg-[#0D9488]',
-                Icon: Share2,
-                metric: engagementComparison.shares,
-              },
-              {
-                key: 'saves',
-                label: 'Total Saves',
-                accent: '#D97706',
-                iconBg: 'bg-amber-600',
-                Icon: Bookmark,
-                metric: engagementComparison.saves,
-              },
-            ].map(({ key, label, accent, iconBg, Icon, metric }) => {
+            {(
+              [
+                {
+                  key: 'likes',
+                  label: 'Total Likes',
+                  accent: '#E11D48',
+                  iconBg: 'bg-rose-600',
+                  Icon: Heart,
+                  metric: engagementComparison.likes,
+                },
+                {
+                  key: 'comments',
+                  label: 'Total Comments',
+                  accent: '#064CFA',
+                  iconBg: 'bg-[#064CFA]',
+                  Icon: MessageCircle,
+                  metric: engagementComparison.comments,
+                },
+                {
+                  key: 'shares',
+                  label: 'Total Shares',
+                  accent: '#0D9488',
+                  iconBg: 'bg-[#0D9488]',
+                  Icon: Share2,
+                  metric: engagementComparison.shares,
+                },
+                {
+                  key: 'saves',
+                  label: 'Total Saves',
+                  accent: '#D97706',
+                  iconBg: 'bg-amber-600',
+                  Icon: Bookmark,
+                  metric: engagementComparison.saves,
+                },
+              ] as const
+            ).map(({ key, label, accent, iconBg, Icon, metric }) => {
               const isUp = metric.diff > 0;
               const isDown = metric.diff < 0;
               const scaleMax = Math.max(1, metric.current, metric.baseline);
@@ -1207,9 +1285,9 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 <button
                   key={key}
                   type="button"
-                  onClick={() => scrollToSection('sec-respon-audiens')}
-                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer print-avoid-break"
-                  title={`Klik untuk melihat rincian respon audiens · ${label}`}
+                  onClick={() => setActiveEngagementMetric(key)}
+                  className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-slate-300 cursor-pointer group print-avoid-break"
+                  title={`Klik untuk melihat rincian ${label} per kanal`}
                 >
                   <div
                     className="absolute top-0 left-0 right-0 h-[3px]"
@@ -1290,6 +1368,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                         style={{ left: `calc(${Math.min(99, Math.max(1, baseWidth))}% - 1px)` }}
                         title={`Acuan 2025: ${fmtInt(metric.baseline)}`}
                       />
+                    </div>
+                    <div className="no-print flex items-center justify-between text-[10px] text-slate-400 group-hover:text-slate-600 transition-colors pt-0.5">
+                      <span>Klik untuk rincian per kanal</span>
+                      <span>→</span>
                     </div>
                   </div>
                 </button>
@@ -1731,6 +1813,190 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           readOnly={readOnly}
         />
       )}
+
+      {/* Pop-up Rincian Interaksi per Kanal */}
+      {activeEngagementMetric && (() => {
+        const metaMap = {
+          likes: {
+            label: 'Total Likes',
+            unit: 'likes',
+            accent: '#E11D48',
+            iconBg: 'bg-rose-600',
+            Icon: Heart,
+            metric: engagementComparison.likes,
+          },
+          comments: {
+            label: 'Total Comments',
+            unit: 'comments',
+            accent: '#064CFA',
+            iconBg: 'bg-[#064CFA]',
+            Icon: MessageCircle,
+            metric: engagementComparison.comments,
+          },
+          shares: {
+            label: 'Total Shares',
+            unit: 'shares',
+            accent: '#0D9488',
+            iconBg: 'bg-[#0D9488]',
+            Icon: Share2,
+            metric: engagementComparison.shares,
+          },
+          saves: {
+            label: 'Total Saves',
+            unit: 'saves',
+            accent: '#D97706',
+            iconBg: 'bg-amber-600',
+            Icon: Bookmark,
+            metric: engagementComparison.saves,
+          },
+        } as const;
+        const active = metaMap[activeEngagementMetric];
+        const { Icon, metric } = active;
+        const isUp = metric.diff > 0;
+        const isDown = metric.diff < 0;
+
+        const maxChannelValue = Math.max(
+          1,
+          ...metric.channels.map((ch) => ch.value)
+        );
+
+        return (
+          <div
+            className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-[1px]"
+            onClick={() => setActiveEngagementMetric(null)}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="engagement-modal-title"
+          >
+            <div
+              className="relative overflow-hidden bg-white border border-slate-200 rounded-xl shadow-2xl max-w-md w-full"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                className="h-[3px] w-full"
+                style={{ background: active.accent }}
+              />
+
+              {/* Header */}
+              <div className="px-5 pt-4 pb-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-8 h-8 rounded-md ${active.iconBg} text-white inline-flex items-center justify-center shrink-0`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3
+                      id="engagement-modal-title"
+                      className="text-base font-semibold text-slate-900 truncate"
+                    >
+                      {active.label} per Kanal
+                    </h3>
+                    <p className="text-xs text-slate-500">{selectedPeriodLabel}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveEngagementMetric(null)}
+                  className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+                  aria-label="Tutup pop-up"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-5 space-y-4">
+                {/* Clean Total Summary */}
+                <div className="flex items-baseline justify-between gap-3 pb-3 border-b border-slate-100">
+                  <div>
+                    <div className="text-xs text-slate-500">Total Semua Kanal</div>
+                    <div className="font-display text-3xl font-bold text-slate-900 font-mono-tabular mt-0.5">
+                      {fmtInt(metric.current)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold font-mono-tabular border ${
+                        isUp
+                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                          : isDown
+                            ? 'text-red-700 bg-red-50 border-red-200'
+                            : 'text-slate-600 bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      {isUp ? (
+                        <ArrowUp className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : isDown ? (
+                        <ArrowDown className="w-3.5 h-3.5 text-red-600" />
+                      ) : (
+                        <Minus className="w-3.5 h-3.5 text-slate-500" />
+                      )}
+                      <span>
+                        {isUp ? 'Naik ' : isDown ? 'Turun ' : ''}
+                        {fmtDec(Math.abs(metric.pct), 1)}%
+                      </span>
+                    </span>
+                    <div className="text-[11px] text-slate-500 mt-1 font-mono-tabular">
+                      Tahun 2025: {fmtInt(metric.baseline)}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Simple Per-Channel Numbers */}
+                <div className="space-y-3.5">
+                  {metric.channels.map((ch) => {
+                    const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+                    const barWidth =
+                      ch.value > 0
+                        ? Math.max(4, Math.round((ch.value / maxChannelValue) * 100))
+                        : 0;
+                    return (
+                      <div key={ch.key} className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <SocialPlatformBadge
+                              channel={ch.key}
+                              color={brand.color}
+                              size="sm"
+                            />
+                            <span className="text-sm font-medium text-slate-800 truncate">
+                              {ch.label}
+                            </span>
+                          </div>
+                          <span className="text-lg font-bold text-slate-900 font-mono-tabular shrink-0">
+                            {fmtInt(ch.value)}
+                          </span>
+                        </div>
+                        <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${barWidth}%`,
+                              background: brand.cssGradientOrPattern,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setActiveEngagementMetric(null)}
+                  className="px-4 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
+                >
+                  Tutup
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

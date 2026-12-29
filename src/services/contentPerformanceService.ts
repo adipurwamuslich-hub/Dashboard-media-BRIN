@@ -404,26 +404,30 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
     const xEr = parseIdNumber(getCell(row, colXEr));
     const fbEr = parseIdNumber(getCell(row, colFbEr));
 
-    const chLikesSum =
-      (parseIdNumber(getCell(row, colIgLike)) ?? 0) +
-      (parseIdNumber(getCell(row, colTikLike)) ?? 0) +
-      (parseIdNumber(getCell(row, colXLike)) ?? 0) +
-      (parseIdNumber(getCell(row, colFbLike)) ?? 0);
-    const chCommentsSum =
-      (parseIdNumber(getCell(row, colIgComment)) ?? 0) +
-      (parseIdNumber(getCell(row, colTikComment)) ?? 0) +
-      (parseIdNumber(getCell(row, colXComment)) ?? 0) +
-      (parseIdNumber(getCell(row, colFbComment)) ?? 0);
-    const chSharesSum =
-      (parseIdNumber(getCell(row, colIgShare)) ?? 0) +
-      (parseIdNumber(getCell(row, colTikShare)) ?? 0) +
-      (parseIdNumber(getCell(row, colXShare)) ?? 0) +
-      (parseIdNumber(getCell(row, colFbShare)) ?? 0);
-    const chSavesSum =
-      (parseIdNumber(getCell(row, colIgSave)) ?? 0) +
-      (parseIdNumber(getCell(row, colTikSave)) ?? 0) +
-      (parseIdNumber(getCell(row, colXSave)) ?? 0) +
-      (parseIdNumber(getCell(row, colFbSave)) ?? 0);
+    const igLikes = parseIdNumber(getCell(row, colIgLike)) ?? 0;
+    const igComments = parseIdNumber(getCell(row, colIgComment)) ?? 0;
+    const igShares = parseIdNumber(getCell(row, colIgShare)) ?? 0;
+    const igSaves = parseIdNumber(getCell(row, colIgSave)) ?? 0;
+
+    const tikLikes = parseIdNumber(getCell(row, colTikLike)) ?? 0;
+    const tikComments = parseIdNumber(getCell(row, colTikComment)) ?? 0;
+    const tikShares = parseIdNumber(getCell(row, colTikShare)) ?? 0;
+    const tikSaves = parseIdNumber(getCell(row, colTikSave)) ?? 0;
+
+    const xLikes = parseIdNumber(getCell(row, colXLike)) ?? 0;
+    const xComments = parseIdNumber(getCell(row, colXComment)) ?? 0;
+    const xShares = parseIdNumber(getCell(row, colXShare)) ?? 0;
+    const xSaves = parseIdNumber(getCell(row, colXSave)) ?? 0;
+
+    const fbLikes = parseIdNumber(getCell(row, colFbLike)) ?? 0;
+    const fbComments = parseIdNumber(getCell(row, colFbComment)) ?? 0;
+    const fbShares = parseIdNumber(getCell(row, colFbShare)) ?? 0;
+    const fbSaves = parseIdNumber(getCell(row, colFbSave)) ?? 0;
+
+    const chLikesSum = igLikes + tikLikes + xLikes + fbLikes;
+    const chCommentsSum = igComments + tikComments + xComments + fbComments;
+    const chSharesSum = igShares + tikShares + xShares + fbShares;
+    const chSavesSum = igSaves + tikSaves + xSaves + fbSaves;
 
     const parsedTotalLikes = parseIdNumber(getCell(row, colTotalLikes));
     const parsedTotalComments = parseIdNumber(getCell(row, colTotalComments));
@@ -461,18 +465,34 @@ export const parseRawContentMatrix = (matrix: string[][]): RawContentRow[] => {
       heuristic,
       igPost,
       igFollower,
+      igLikes,
+      igComments,
+      igShares,
+      igSaves,
       igViews,
       igEr,
       tikPost,
       tikFollower,
+      tikLikes,
+      tikComments,
+      tikShares,
+      tikSaves,
       tikViews,
       tikEr,
       xPost,
       xFollower,
+      xLikes,
+      xComments,
+      xShares,
+      xSaves,
       xViews,
       xEr,
       fbPost,
       fbFollower,
+      fbLikes,
+      fbComments,
+      fbShares,
+      fbSaves,
       fbViews,
       fbEr,
       totalFollowers: parseIdNumber(getCell(row, colTotalFol)),

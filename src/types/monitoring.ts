@@ -199,18 +199,34 @@ export interface RawContentRow {
   heuristic: string; // Col D
   igPost: number; // Col E
   igFollower: number | null; // Col F
+  igLikes: number; // Col G
+  igComments: number; // Col H
+  igShares: number; // Col I
+  igSaves: number; // Col J
   igViews: number; // Col K
   igEr: number | null; // Col L
   tikPost: number; // Col O
   tikFollower: number | null; // Col P
+  tikLikes: number; // Col Q
+  tikComments: number; // Col R
+  tikShares: number; // Col S
+  tikSaves: number; // Col T
   tikViews: number; // Col U
   tikEr: number | null; // Col V
   xPost: number; // Col Y
   xFollower: number | null; // Col Z
+  xLikes: number; // Col AA
+  xComments: number; // Col AB
+  xShares: number; // Col AC
+  xSaves: number; // Col AD
   xViews: number; // Col AE
   xEr: number | null; // Col AF
   fbPost: number; // Col AI
   fbFollower: number | null; // Col AJ
+  fbLikes: number; // Col AK
+  fbComments: number; // Col AL
+  fbShares: number; // Col AM
+  fbSaves: number; // Col AN
   fbViews: number; // Col AO
   fbEr: number | null; // Col AP
   totalFollowers: number | null;
