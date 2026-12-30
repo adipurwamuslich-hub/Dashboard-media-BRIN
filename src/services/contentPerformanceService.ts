@@ -664,6 +664,184 @@ const classifyCommentDimension = (
 const PLATFORM_MARKER_ONLY_REGEX =
   /^(?:(?:platform|kanal|media|dari|sumber)\s*[:\-]?\s*)?(?:ig|instagram|tik|tt|tik\s*tok|tiktok|fb|facebook|x|twitter|x\s*\/\s*twitter|all\s*platform)$/i;
 
+const EMOJI_CORE_MAP: Record<string, string> = {
+  clap: '👏',
+  clapping: '👏',
+  applause: '👏',
+  love: '❤️',
+  heart: '❤️',
+  fire: '🔥',
+  laugh: '😂',
+  laughing: '😂',
+  lol: '🤣',
+  rofl: '🤣',
+  lmao: '🤣',
+  praise: '🙏',
+  pray: '🙏',
+  praying: '🙏',
+  smile: '😊',
+  smiling: '😊',
+  sad: '😢',
+  cry: '😭',
+  crying: '😭',
+  sob: '😭',
+  thumb: '👍',
+  thumbs: '👍',
+  thumbsup: '👍',
+  thumbsdown: '👎',
+  flower: '🌸',
+  rose: '🌹',
+  shakehand: '🤝',
+  handshake: '🤝',
+  strong: '💪',
+  muscle: '💪',
+  happy: '😄',
+  wow: '😮',
+  shock: '😱',
+  shocked: '😱',
+};
+
+const EMOJI_CONTEXT_MAP: Record<string, string> = {
+  ...EMOJI_CORE_MAP,
+  good: '👍',
+  cool: '😎',
+  nice: '👌',
+  ok: '👌',
+  okay: '👌',
+  proud: '🥹',
+  thank: '🙏',
+  thanks: '🙏',
+  earth: '🌍',
+  star: '⭐',
+  angry: '😠',
+  mad: '😡',
+  bad: '👎',
+};
+
+const ENGLISH_PRECEDING_WORDS = new Set([
+  'i', 'we', 'you', 'they', 'he', 'she', 'it', 'my', 'our', 'your', 'his', 'her', 'their',
+  'the', 'a', 'an', 'to', 'of', 'in', 'on', 'for', 'with', 'at', 'by', 'from', 'into', 'about',
+  'so', 'very', 'too', 'really', 'always', 'never', 'just', 'much', 'more', 'less', 'still',
+  'is', 'are', 'was', 'were', 'be', 'been', 'being', 'am', 'have', 'has', 'had', 'do', 'does', 'did',
+  'dont', "don't", 'didnt', "didn't", 'cant', "can't", 'wont', "won't", 'not', 'no',
+  'can', 'could', 'will', 'would', 'should', 'must', 'may', 'might',
+  'make', 'makes', 'made', 'give', 'gives', 'gave', 'feel', 'feels', 'felt', 'keep', 'keeps',
+  'that', 'this', 'these', 'those', 'what', 'why', 'how', 'who', 'if', 'when', 'while', 'than',
+  'and', 'or', 'but', 'because', 'as', 'like', 'full', 'such', 'all', 'both', 'some', 'any', 'many', 'one', 'most',
+]);
+
+const ENGLISH_FOLLOWING_WORDS = new Set([
+  'you', 'me', 'us', 'them', 'him', 'her', 'it', 'this', 'that', 'these', 'those',
+  'is', 'are', 'was', 'were', 'for', 'to', 'of', 'in', 'on', 'with', 'at', 'by', 'from', 'about',
+  'the', 'a', 'an', 'my', 'our', 'your', 'his', 'her', 'their', 'and', 'or', 'but', 'not', 'so', 'very',
+  'job', 'work', 'luck', 'idea', 'info', 'news', 'video', 'post', 'content', 'story', 'vibe', 'vibes',
+  'day', 'time', 'one', 'thing', 'way', 'point', 'question', 'answer', 'man', 'guy', 'bro',
+  'people', 'nation', 'country', 'world', 'earth', 'life',
+]);
+
+const ALL_EMOJI_CHARS = new Set(Object.values(EMOJI_CONTEXT_MAP));
+const isEmojiToken = (tok: string): boolean =>
+  ALL_EMOJI_CHARS.has(tok) || /\p{Extended_Pictographic}/u.test(tok);
+
+/**
+ * Converts standalone/repeated English emoticon shortcode words copied from
+ * social platforms (e.g. "( clap )", "Fire Fire", "Love", "Praise", "Sad",
+ * "Laugh", "Thank s", "thumb thumb") into actual Unicode emojis while leaving
+ * real English sentences (e.g. "So Proud of you", "good job", "Nice info") intact.
+ */
+export const replaceEmoticonWordsWithEmoji = (input: string): string => {
+  let s = input;
+
+  // 1. Parenthesized emoticons: ( clap ) -> 👏, ( Fire ) -> 🔥
+  s = s.replace(/\(\s*([a-zA-Z]+(?:\s+up|\s+down)?)\s*\)/g, (m, inner: string) => {
+    const key = inner.trim().toLowerCase().replace(/\s+/g, '');
+    return EMOJI_CONTEXT_MAP[key] ? ` ${EMOJI_CONTEXT_MAP[key]} ` : m;
+  });
+
+  // 2. Separate punctuation directly attached to capitalized emoticon word: "...?Laugh" -> "...? Laugh"
+  s = s.replace(/([?.!,…:;])([A-Z][a-z]{2,12})\b/g, (m, p: string, w: string) => {
+    return EMOJI_CORE_MAP[w.toLowerCase()] ? `${p} ${w}` : m;
+  });
+
+  // 3. "Thank s" artifact (from emoji alt label) & "thumbs up/down"
+  s = s.replace(/\bThank\s+s\b/gi, ' 🙏 ');
+  s = s
+    .replace(/\bthumbs?\s+up\b/gi, ' 👍 ')
+    .replace(/\bthumbs?\s+down\b/gi, ' 👎 ');
+
+  const rawTokens = s.split(/\s+/).filter(Boolean);
+  const parsed = rawTokens.map((t) => {
+    const m = t.match(
+      /^([^a-zA-Z0-9\p{Extended_Pictographic}]*)([a-zA-Z0-9\p{Extended_Pictographic}\uFE0F\u200D]+)([^a-zA-Z0-9\p{Extended_Pictographic}]*)$/u
+    );
+    if (!m) {
+      return { orig: t, pre: '', core: t, post: '', lower: t.toLowerCase(), isAlpha: false };
+    }
+    return {
+      orig: t,
+      pre: m[1],
+      core: m[2],
+      post: m[3],
+      lower: m[2].toLowerCase(),
+      isAlpha: /^[a-z]+$/i.test(m[2]),
+    };
+  });
+
+  const out = parsed.map((tk) => tk.orig);
+  const converted = parsed.map((tk) => isEmojiToken(tk.core));
+
+  // Pass A: high-confidence emoticon words outside English sentence structure
+  for (let i = 0; i < parsed.length; i++) {
+    const tk = parsed[i];
+    if (!tk.isAlpha) continue;
+    const emoji = EMOJI_CORE_MAP[tk.lower];
+    if (!emoji) continue;
+    const prev = parsed[i - 1];
+    const next = parsed[i + 1];
+    const isRepeated =
+      (prev && prev.lower === tk.lower) || (next && next.lower === tk.lower);
+    const inEnglish =
+      !isRepeated &&
+      ((prev && prev.isAlpha && !prev.post && ENGLISH_PRECEDING_WORDS.has(prev.lower)) ||
+        (next && next.isAlpha && !tk.post && ENGLISH_FOLLOWING_WORDS.has(next.lower)));
+    if (isRepeated || !inEnglish) {
+      out[i] = `${tk.pre}${emoji}${tk.post}`;
+      converted[i] = true;
+    }
+  }
+
+  // Pass B: contextual words (good, proud, cool, thank, earth, etc.) only if
+  // repeated or adjacent to an already-converted emoji token
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < parsed.length; i++) {
+      if (converted[i]) continue;
+      const tk = parsed[i];
+      if (!tk.isAlpha) continue;
+      const emoji = EMOJI_CONTEXT_MAP[tk.lower];
+      if (!emoji) continue;
+      const prev = parsed[i - 1];
+      const next = parsed[i + 1];
+      const isRepeated =
+        (prev && prev.lower === tk.lower) || (next && next.lower === tk.lower);
+      const nearEmoji = Boolean(converted[i - 1] || converted[i + 1]);
+      const prevIsEng =
+        prev && prev.isAlpha && !prev.post && ENGLISH_PRECEDING_WORDS.has(prev.lower);
+      const nextIsEng =
+        next && next.isAlpha && !tk.post && ENGLISH_FOLLOWING_WORDS.has(next.lower);
+      if (isRepeated || (nearEmoji && !prevIsEng && !nextIsEng)) {
+        out[i] = `${tk.pre}${emoji}${tk.post}`;
+        converted[i] = true;
+      }
+    }
+  }
+
+  // Collapse redundant spaces between identical consecutive emojis
+  const joined = out.join(' ');
+  const sameEmojiGap =
+    /(❤️|👏|🔥|😂|🤣|🙏|😊|😢|😭|👍|👎|🌸|🌹|🤝|💪|😄|😮|😱|😎|👌|🥹|🌍|⭐|😠|😡)\s+(?=\1)/g;
+  return joined.replace(sameEmojiGap, '$1').replace(/\s+/g, ' ').trim();
+};
+
 export const cleanDimensiCommentText = (raw: string): string | null => {
   let text = (raw || '').replace(/\s+/g, ' ').trim();
   if (!text || text === '-') return null;
@@ -692,7 +870,7 @@ export const cleanDimensiCommentText = (raw: string): string | null => {
     return null;
   }
 
-  return text;
+  return replaceEmoticonWordsWithEmoji(text);
 };
 
 export const parseDimensiMatrix = (matrix: string[][]): DimensiCommentEntry[] => {
