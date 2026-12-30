@@ -1857,6 +1857,691 @@ export const AudienceResponsePanel: React.FC<{
 };
 
 // ---------------------------------------------------------------------------
+// 3 & 4 (Gabungan 5). Perbandingan Alur: Produksi (%) vs Rata-rata Respon / Konten
+// ---------------------------------------------------------------------------
+
+interface FlowBlockRect {
+  name: string;
+  y0: number;
+  y1: number;
+  mid: number;
+  height: number;
+  labelY: number;
+  rank: number;
+  item: CategoryBreakdownItem;
+  color: string;
+}
+
+const resolveFlowLabelYs = (
+  items: Array<{ desiredY: number }>,
+  minY: number,
+  maxY: number,
+  minGap: number
+): number[] => {
+  if (items.length === 0) return [];
+  const ys = items.map((d) => d.desiredY);
+  // Forward pass: push down overlaps
+  for (let i = 1; i < ys.length; i++) {
+    if (ys[i] - ys[i - 1] < minGap) {
+      ys[i] = ys[i - 1] + minGap;
+    }
+  }
+  // If overflowed bottom, shift up
+  if (ys[ys.length - 1] > maxY) {
+    ys[ys.length - 1] = maxY;
+    for (let i = ys.length - 2; i >= 0; i--) {
+      if (ys[i + 1] - ys[i] < minGap) {
+        ys[i] = ys[i + 1] - minGap;
+      }
+    }
+  }
+  // Clamp top
+  if (ys[0] < minY) {
+    ys[0] = minY;
+    for (let i = 1; i < ys.length; i++) {
+      if (ys[i] - ys[i - 1] < minGap) {
+        ys[i] = Math.min(maxY, ys[i - 1] + minGap);
+      }
+    }
+  }
+  return ys;
+};
+
+const computeFlowColumn = (
+  sortedItems: CategoryBreakdownItem[],
+  valueGetter: (item: CategoryBreakdownItem) => number,
+  colorMap: Map<string, string>,
+  topY: number,
+  totalHeight: number,
+  gap: number
+): FlowBlockRect[] => {
+  const n = sortedItems.length;
+  if (n === 0) return [];
+  const effectiveGap = n > 1 ? Math.min(gap, (totalHeight * 0.28) / (n - 1)) : 0;
+  const availH = Math.max(20, totalHeight - effectiveGap * (n - 1));
+  const rawVals = sortedItems.map((i) => Math.max(0, valueGetter(i)));
+  const totalVal = rawVals.reduce((a, b) => a + b, 0);
+
+  // Assign proportional heights with a small floor so every category stays visible & hoverable
+  const minBlockH = Math.min(14, availH / (n * 1.4));
+  let heights: number[];
+  if (totalVal <= 0) {
+    heights = sortedItems.map(() => availH / n);
+  } else {
+    const rawH = rawVals.map((v) => (v / totalVal) * availH);
+    const smallFlags = rawH.map((h) => h < minBlockH);
+    const fixedSum = smallFlags.reduce((acc, f) => acc + (f ? minBlockH : 0), 0);
+    const largeSum = rawH.reduce((acc, h, idx) => acc + (smallFlags[idx] ? 0 : h), 0);
+    const remainH = Math.max(0, availH - fixedSum);
+    heights = rawH.map((h, idx) =>
+      smallFlags[idx]
+        ? minBlockH
+        : largeSum > 0
+          ? (h / largeSum) * remainH
+          : availH / n
+    );
+  }
+
+  const blocks: FlowBlockRect[] = [];
+  let cursorY = topY;
+  for (let i = 0; i < n; i++) {
+    const item = sortedItems[i];
+    const h = heights[i];
+    const y0 = cursorY;
+    const y1 = cursorY + h;
+    blocks.push({
+      name: item.name,
+      y0,
+      y1,
+      mid: (y0 + y1) / 2,
+      height: h,
+      labelY: (y0 + y1) / 2,
+      rank: i + 1,
+      item,
+      color: colorMap.get(item.name) || PIE_PALETTE[i % PIE_PALETTE.length],
+    });
+    cursorY = y1 + effectiveGap;
+  }
+
+  const minLabelGap = Math.min(24, Math.max(17, totalHeight / Math.max(1, n)));
+  const labelYs = resolveFlowLabelYs(
+    blocks.map((b) => ({ desiredY: b.mid })),
+    topY + 6,
+    topY + totalHeight - 6,
+    minLabelGap
+  );
+  for (let i = 0; i < blocks.length; i++) {
+    blocks[i].labelY = labelYs[i];
+  }
+  return blocks;
+};
+
+const truncateLabel = (s: string, maxLen: number): string =>
+  s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
+
+export const ProductionVsResponseFlowChart: React.FC<{
+  title: string;
+  items: CategoryBreakdownItem[];
+  leftColumnLabel?: string;
+  rightColumnLabel?: string;
+  paletteOffset?: number;
+  pngFilename?: string;
+}> = ({
+  title,
+  items,
+  leftColumnLabel = 'Produksi Konten',
+  rightColumnLabel = 'Rata-rata Respon / Konten',
+  paletteOffset = 0,
+  pngFilename = 'brin-produksi-vs-respon-flow.png',
+}) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [activeName, setActiveName] = useState<string | null>(null);
+
+  const prepared = useMemo(() => {
+    const valid = items.filter((i) => i.count > 0);
+    const byProd = [...valid].sort(
+      (a, b) => b.count - a.count || b.avgRespon - a.avgRespon
+    );
+    const byResp = [...valid].sort(
+      (a, b) => b.avgRespon - a.avgRespon || b.count - a.count
+    );
+
+    const colorMap = new Map<string, string>();
+    byProd.forEach((item, idx) => {
+      colorMap.set(
+        item.name,
+        PIE_PALETTE[(idx + paletteOffset) % PIE_PALETTE.length]
+      );
+    });
+
+    const totalCount = byProd.reduce((acc, i) => acc + i.count, 0);
+    const sumAvgRespon = byResp.reduce((acc, i) => acc + Math.max(0, i.avgRespon), 0);
+    const respPctMap = new Map<string, number>();
+    for (const item of byResp) {
+      respPctMap.set(
+        item.name,
+        sumAvgRespon > 0 ? (Math.max(0, item.avgRespon) / sumAvgRespon) * 100 : 0
+      );
+    }
+
+    const topY = 26;
+    const totalH = Math.max(250, Math.min(360, byProd.length * 42 + 40));
+    const gap = 5;
+
+    const leftBlocks = computeFlowColumn(
+      byProd,
+      (i) => i.count,
+      colorMap,
+      topY,
+      totalH,
+      gap
+    );
+    const rightBlocks = computeFlowColumn(
+      byResp,
+      (i) => i.avgRespon,
+      colorMap,
+      topY,
+      totalH,
+      gap
+    );
+
+    const leftMap = new Map<string, FlowBlockRect>();
+    const rightMap = new Map<string, FlowBlockRect>();
+    leftBlocks.forEach((b) => leftMap.set(b.name, b));
+    rightBlocks.forEach((b) => rightMap.set(b.name, b));
+
+    // Identify standout positive rank climber for default highlight insight
+    let topClimber: {
+      name: string;
+      prodRank: number;
+      respRank: number;
+      shift: number;
+      item: CategoryBreakdownItem;
+      color: string;
+    } | null = null;
+    for (const lb of leftBlocks) {
+      const rb = rightMap.get(lb.name);
+      if (!rb) continue;
+      const shift = lb.rank - rb.rank;
+      if (
+        !topClimber ||
+        shift > topClimber.shift ||
+        (shift === topClimber.shift && rb.item.avgRespon > topClimber.item.avgRespon)
+      ) {
+        topClimber = {
+          name: lb.name,
+          prodRank: lb.rank,
+          respRank: rb.rank,
+          shift,
+          item: lb.item,
+          color: lb.color,
+        };
+      }
+    }
+
+    return {
+      byProd,
+      leftBlocks,
+      rightBlocks,
+      leftMap,
+      rightMap,
+      respPctMap,
+      totalCount,
+      topY,
+      totalH,
+      topClimber,
+    };
+  }, [items, paletteOffset]);
+
+  if (prepared.byProd.length === 0) {
+    return (
+      <div className="space-y-2">
+        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        <p className="text-sm text-slate-500 py-8 text-center">
+          Belum ada data pada periode terpilih.
+        </p>
+      </div>
+    );
+  }
+
+  const svgW = 840;
+  const xL0 = 245;
+  const colW = 104;
+  const xL1 = xL0 + colW;
+  const xR0 = 491;
+  const xR1 = xR0 + colW;
+  const mx = (xL1 + xR0) / 2;
+  const bottomY = prepared.topY + prepared.totalH;
+  const svgH = bottomY + 48;
+
+  const focusedName = activeName;
+  const focusedLeft = focusedName ? prepared.leftMap.get(focusedName) : undefined;
+  const focusedRight = focusedName ? prepared.rightMap.get(focusedName) : undefined;
+
+  const spotlightInfo =
+    focusedLeft && focusedRight
+      ? {
+          name: focusedLeft.name,
+          prodRank: focusedLeft.rank,
+          respRank: focusedRight.rank,
+          shift: focusedLeft.rank - focusedRight.rank,
+          item: focusedLeft.item,
+          color: focusedLeft.color,
+          isHover: true,
+        }
+      : prepared.topClimber
+        ? { ...prepared.topClimber, isHover: false }
+        : null;
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        </div>
+        <CopyPngBtn
+          svgRef={svgRef}
+          title={title}
+          subtitle={`${leftColumnLabel} vs ${rightColumnLabel}`}
+          legendLabels={prepared.leftBlocks.map((b) => ({
+            label: `${b.name}: ${fmtDec(b.item.sharePct, 1)}% | ${fmtDec(prepared.respPctMap.get(b.name) ?? 0, 1)}%`,
+            color: b.color,
+          }))}
+          filename={pngFilename}
+        />
+      </div>
+
+      {/* Interactive Comparison Highlight Strip */}
+      {spotlightInfo && (
+        <div className="bg-slate-50/80 border border-slate-200 rounded-md px-3.5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="w-2.5 h-2.5 rounded-xs shrink-0"
+              style={{ background: spotlightInfo.color }}
+            />
+            <span className="text-slate-500 shrink-0">
+              {spotlightInfo.isHover ? 'Detail:' : 'Sorotan:'}
+            </span>
+            <span className="font-semibold text-slate-900 truncate">
+              {spotlightInfo.name}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular">
+            <span className="text-slate-600">
+              Produksi:{' '}
+              <strong className="text-slate-900">
+                {fmtDec(spotlightInfo.item.sharePct, 1)}%
+              </strong>{' '}
+              <span className="text-slate-400">
+                ({fmtInt(spotlightInfo.item.count)})
+              </span>
+            </span>
+            <span className="text-slate-300">→</span>
+            <span className="text-slate-600">
+              Respon:{' '}
+              <strong className="text-slate-900">
+                {fmtDec(prepared.respPctMap.get(spotlightInfo.name) ?? 0, 1)}%
+              </strong>{' '}
+              <span className="text-slate-400">
+                ({fmtInt(spotlightInfo.item.avgRespon)}/konten)
+              </span>
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold text-[11px] border ${
+                spotlightInfo.shift > 0
+                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                  : spotlightInfo.shift < 0
+                    ? 'text-amber-800 bg-amber-50 border-amber-200'
+                    : 'text-slate-600 bg-white border-slate-200'
+              }`}
+            >
+              {spotlightInfo.shift > 0 ? (
+                <>↑ #{spotlightInfo.prodRank} → #{spotlightInfo.respRank}</>
+              ) : spotlightInfo.shift < 0 ? (
+                <>↓ #{spotlightInfo.prodRank} → #{spotlightInfo.respRank}</>
+              ) : (
+                <>= #{spotlightInfo.prodRank}</>
+              )}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Side-by-Side Flow Comparison SVG */}
+      <div className="w-full overflow-x-auto print:overflow-visible">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          className="w-full h-auto min-w-[540px] print:min-w-0 select-none"
+          role="img"
+          aria-label={title}
+          onMouseLeave={() => setActiveName(null)}
+        >
+          {/* Subtle Top Column Labels */}
+          <text
+            x={(xL0 + xL1) / 2}
+            y={14}
+            textAnchor="middle"
+            fontSize="10.5"
+            fontWeight="600"
+            fill="#64748B"
+          >
+            100%
+          </text>
+          <text
+            x={(xR0 + xR1) / 2}
+            y={14}
+            textAnchor="middle"
+            fontSize="10.5"
+            fontWeight="600"
+            fill="#64748B"
+          >
+            100%
+          </text>
+
+          {/* Connecting S-Curve Ribbons (drawn behind hovered ribbon) */}
+          {[...prepared.leftBlocks]
+            .sort((a, b) => {
+              if (a.name === focusedName) return 1;
+              if (b.name === focusedName) return -1;
+              return b.item.count - a.item.count;
+            })
+            .map((lb) => {
+              const rb = prepared.rightMap.get(lb.name);
+              if (!rb) return null;
+              const isFocused = focusedName === lb.name;
+              const isDimmed = focusedName !== null && !isFocused;
+              const d = [
+                `M ${xL1} ${lb.y0.toFixed(1)}`,
+                `C ${mx} ${lb.y0.toFixed(1)}, ${mx} ${rb.y0.toFixed(1)}, ${xR0} ${rb.y0.toFixed(1)}`,
+                `L ${xR0} ${rb.y1.toFixed(1)}`,
+                `C ${mx} ${rb.y1.toFixed(1)}, ${mx} ${lb.y1.toFixed(1)}, ${xL1} ${lb.y1.toFixed(1)}`,
+                'Z',
+              ].join(' ');
+              return (
+                <path
+                  key={`ribbon-${lb.name}`}
+                  d={d}
+                  fill={lb.color}
+                  fillOpacity={isFocused ? 0.72 : isDimmed ? 0.08 : 0.28}
+                  stroke={lb.color}
+                  strokeOpacity={isFocused ? 0.95 : isDimmed ? 0.06 : 0.22}
+                  strokeWidth={isFocused ? 1.25 : 0.6}
+                  className="cursor-pointer transition-all duration-150"
+                  onMouseEnter={() => setActiveName(lb.name)}
+                  onClick={() =>
+                    setActiveName((prev) => (prev === lb.name ? null : lb.name))
+                  }
+                >
+                  <title>
+                    {`${lb.name} — Produksi: ${fmtDec(lb.item.sharePct, 1)}% (${fmtInt(lb.item.count)} konten) · Rata-rata respon: ${fmtDec(prepared.respPctMap.get(lb.name) ?? 0, 1)}% (${fmtInt(lb.item.avgRespon)}/konten)`}
+                  </title>
+                </path>
+              );
+            })}
+
+          {/* Left Column Blocks (Produksi %) */}
+          {prepared.leftBlocks.map((lb) => {
+            const isFocused = focusedName === lb.name;
+            const isDimmed = focusedName !== null && !isFocused;
+            const showInsidePct = lb.height >= 21;
+            const needsTick = Math.abs(lb.labelY - lb.mid) > 3;
+            return (
+              <g
+                key={`left-${lb.name}`}
+                className="cursor-pointer"
+                opacity={isDimmed ? 0.35 : 1}
+                onMouseEnter={() => setActiveName(lb.name)}
+                onClick={() =>
+                  setActiveName((prev) => (prev === lb.name ? null : lb.name))
+                }
+              >
+                <rect
+                  x={xL0}
+                  y={lb.y0}
+                  width={colW}
+                  height={lb.height}
+                  rx={3}
+                  fill={lb.color}
+                  stroke="#FFFFFF"
+                  strokeWidth={1.2}
+                />
+                {showInsidePct && (
+                  <text
+                    x={(xL0 + xL1) / 2}
+                    y={lb.mid + 4}
+                    textAnchor="middle"
+                    fontSize={lb.height >= 34 ? '12.5' : '10.5'}
+                    fontWeight="700"
+                    fill="#FFFFFF"
+                  >
+                    {fmtDec(lb.item.sharePct, 1)}%
+                  </text>
+                )}
+                {/* Leader hairline */}
+                <line
+                  x1={xL0 - 3}
+                  y1={lb.mid}
+                  x2={xL0 - (needsTick ? 11 : 7)}
+                  y2={lb.labelY}
+                  stroke={isFocused ? lb.color : '#CBD5E1'}
+                  strokeWidth={isFocused ? 1.5 : 1}
+                />
+                {/* Outside Left Label */}
+                <text
+                  x={xL0 - (needsTick ? 14 : 10)}
+                  y={lb.labelY + 3.5}
+                  textAnchor="end"
+                  fontSize="11"
+                  fontWeight={isFocused ? '700' : '500'}
+                  fill={isFocused ? '#0F172A' : '#334155'}
+                >
+                  {truncateLabel(lb.name, showInsidePct ? 26 : 19)}
+                  <tspan fill="#64748B" fontWeight="600">
+                    {showInsidePct
+                      ? ` (${fmtInt(lb.item.count)})`
+                      : ` · ${fmtDec(lb.item.sharePct, 1)}% (${fmtInt(lb.item.count)})`}
+                  </tspan>
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Right Column Blocks (Rata-rata Respon / Konten in %) */}
+          {prepared.rightBlocks.map((rb) => {
+            const isFocused = focusedName === rb.name;
+            const isDimmed = focusedName !== null && !isFocused;
+            const showInsideVal = rb.height >= 21;
+            const needsTick = Math.abs(rb.labelY - rb.mid) > 3;
+            const respPct = prepared.respPctMap.get(rb.name) ?? 0;
+            return (
+              <g
+                key={`right-${rb.name}`}
+                className="cursor-pointer"
+                opacity={isDimmed ? 0.35 : 1}
+                onMouseEnter={() => setActiveName(rb.name)}
+                onClick={() =>
+                  setActiveName((prev) => (prev === rb.name ? null : rb.name))
+                }
+              >
+                <rect
+                  x={xR0}
+                  y={rb.y0}
+                  width={colW}
+                  height={rb.height}
+                  rx={3}
+                  fill={rb.color}
+                  stroke="#FFFFFF"
+                  strokeWidth={1.2}
+                />
+                {showInsideVal && (
+                  <text
+                    x={(xR0 + xR1) / 2}
+                    y={rb.mid + 4}
+                    textAnchor="middle"
+                    fontSize={rb.height >= 34 ? '12.5' : '10.5'}
+                    fontWeight="700"
+                    fill="#FFFFFF"
+                  >
+                    {fmtDec(respPct, 1)}%
+                  </text>
+                )}
+                {/* Leader hairline */}
+                <line
+                  x1={xR1 + 3}
+                  y1={rb.mid}
+                  x2={xR1 + (needsTick ? 11 : 7)}
+                  y2={rb.labelY}
+                  stroke={isFocused ? rb.color : '#CBD5E1'}
+                  strokeWidth={isFocused ? 1.5 : 1}
+                />
+                {/* Outside Right Label */}
+                <text
+                  x={xR1 + (needsTick ? 14 : 10)}
+                  y={rb.labelY + 3.5}
+                  textAnchor="start"
+                  fontSize="11"
+                  fontWeight={isFocused ? '700' : '500'}
+                  fill={isFocused ? '#0F172A' : '#334155'}
+                >
+                  {truncateLabel(rb.name, showInsideVal ? 26 : 19)}
+                  <tspan fill="#64748B" fontWeight="600">
+                    {showInsideVal
+                      ? ` (${fmtInt(rb.item.avgRespon)})`
+                      : ` · ${fmtDec(respPct, 1)}% (${fmtInt(rb.item.avgRespon)})`}
+                  </tspan>
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Bottom Column Titles */}
+          <text
+            x={(xL0 + xL1) / 2}
+            y={bottomY + 28}
+            textAnchor="middle"
+            fontSize="12.5"
+            fontWeight="700"
+            fill="#0F172A"
+          >
+            {leftColumnLabel}
+          </text>
+          <text
+            x={(xR0 + xR1) / 2}
+            y={bottomY + 28}
+            textAnchor="middle"
+            fontSize="12.5"
+            fontWeight="700"
+            fill="#0F172A"
+          >
+            {rightColumnLabel}
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+};
+
+export const TopResponPostsTable: React.FC<{
+  topPosts: RawContentRow[];
+}> = ({ topPosts }) => {
+  if (topPosts.length === 0) return null;
+  const maxTopPostRespon = Math.max(1, topPosts[0]?.totalRespon || 1);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Hand className="w-4 h-4 text-[#064CFA] shrink-0" />
+          <h3 className="text-base font-semibold text-slate-900">
+            5. Konten dengan Respon Audiens Tertinggi
+          </h3>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+          <span className="inline-flex items-center gap-1 text-rose-600 font-medium">
+            <Heart className="w-3 h-3" /> Suka
+          </span>
+          <span className="inline-flex items-center gap-1 text-blue-600 font-medium">
+            <MessageCircle className="w-3 h-3" /> Komentar
+          </span>
+          <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+            <Share2 className="w-3 h-3" /> Bagikan
+          </span>
+          <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+            <Bookmark className="w-3 h-3" /> Simpan
+          </span>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-b border-slate-200 text-slate-500 text-left">
+              <th className="py-2 pr-3 font-medium w-8">#</th>
+              <th className="py-2 pr-3 font-medium">Tanggal</th>
+              <th className="py-2 pr-3 font-medium">Judul / Topik</th>
+              <th className="py-2 pr-3 font-medium">Kategori</th>
+              <th className="py-2 pr-3 font-medium">Kemasan</th>
+              <th className="py-2 text-right font-medium min-w-[140px] print:min-w-0">
+                Total Respon
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {topPosts.slice(0, 5).map((p, idx) => {
+              const pctOfTop = Math.max(
+                6,
+                Math.round((p.totalRespon / maxTopPostRespon) * 100)
+              );
+              return (
+                <tr key={p.id} className="hover:bg-slate-50">
+                  <td className="py-2 pr-3 font-mono-tabular font-semibold text-slate-400">
+                    {idx + 1}
+                  </td>
+                  <td className="py-2 pr-3 font-mono-tabular text-slate-500 whitespace-nowrap print:whitespace-normal">
+                    {p.dateRaw}
+                  </td>
+                  <td className="py-2 pr-3 text-slate-900 font-medium max-w-md print:max-w-none">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-slate-400 shrink-0">
+                        {inferContentIcon(p.heuristic || p.category, 'w-3.5 h-3.5')}
+                      </span>
+                      <span className="truncate print:whitespace-normal">{p.topic}</span>
+                    </div>
+                  </td>
+                  <td className="py-2 pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal">
+                    {p.category}
+                  </td>
+                  <td className="py-2 pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal">
+                    {p.heuristic}
+                  </td>
+                  <td className="py-2 text-right font-mono-tabular whitespace-nowrap">
+                    <div className="inline-flex flex-col items-end gap-1 w-28 print:w-20">
+                      <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
+                        <Hand className="w-3 h-3 text-[#064CFA]" />
+                        {fmtInt(p.totalRespon)}
+                      </span>
+                      <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#064CFA] rounded-full"
+                          style={{ width: `${pctOfTop}%` }}
+                        />
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
 // 6. Rata-rata Engagement Rate per Kanal vs Batas Ideal (Speedometer Arc + Target Gauge)
 // ---------------------------------------------------------------------------
 

@@ -50,14 +50,14 @@ import {
 } from '../services/contentPerformanceService';
 import { buildPerformaLaporanBundle } from '../services/performaReportService';
 import {
-  AudienceResponsePanel,
-  BreakdownPieCard,
   ChannelUploadPieChart,
   EngagementRateGaugeGrid,
   FollowerMultiLineChart,
+  ProductionVsResponseFlowChart,
   ProduksiKawasanPanel,
   SentimentMonthlyPanel,
   SocialPlatformBadge,
+  TopResponPostsTable,
   TopViewsByChannelPanel,
 } from './PerformaCharts';
 import { PerformaLaporanView } from './PerformaLaporanView';
@@ -268,6 +268,11 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   const sentimentSummary = useMemo(
     () => computeSentimentSummary(sentimenRows, selectedMonth),
     [sentimenRows, selectedMonth]
+  );
+
+  const totalPostSum = useMemo(
+    () => filteredRawRows.reduce((acc, r) => acc + (r.totalPost ?? 0), 0),
+    [filteredRawRows]
   );
 
   const totalResponSum = useMemo(
@@ -1381,7 +1386,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       {/* 4-Column Dynamic Ringkasan Stack Cards */}
       {activeSubSection === 'ringkasan' && (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-2 gap-4 print:gap-3">
-          {/* Card 1: Unggahan Tertinggi di Salah Satu Kanal (replaces Total Unggahan) */}
+          {/* Card 1: Total Unggahan (Total Post) + Kanal Terbanyak */}
           <button
             type="button"
             onClick={() => scrollToSection('sec-proporsi-kanal')}
@@ -1399,7 +1404,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             <div className="space-y-2 w-full">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-slate-500">
-                  Unggahan Kanal Terbanyak
+                  Total Unggahan
                 </span>
                 {topChannelUpload && (
                   <SocialPlatformBadge
@@ -1412,7 +1417,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
               <div className="flex items-baseline gap-2">
                 <span className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 font-mono-tabular">
-                  {topChannelUpload ? fmtInt(topChannelUpload.posts) : '0'}
+                  {fmtInt(totalPostSum)}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">
                   Unggahan
@@ -1422,7 +1427,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               <div className="text-xs text-slate-600 truncate">
                 {topChannelUpload && topChannelUpload.posts > 0 ? (
                   <>
-                    Terbanyak di{' '}
+                    Unggahan terbanyak di{' '}
                     <span
                       className="font-semibold"
                       style={{
@@ -1432,7 +1437,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       {topChannelUpload.label}
                     </span>{' '}
                     <span className="font-mono-tabular text-slate-500">
-                      ({fmtDec(topChannelUpload.pct, 1)}%)
+                      ({fmtInt(topChannelUpload.posts)})
                     </span>
                   </>
                 ) : (
@@ -1710,41 +1715,40 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         </>
       )}
 
-      {/* SECTION B: Items 3, 4 & 5 (Kategori, Kemasan Heuristik, & Total Respon) */}
+      {/* SECTION B: Items 3, 4 & 5 (Merged Produksi vs Rata-rata Respon Flow Charts + Top Respon) */}
       {(activeSubSection === 'ringkasan' ||
         activeSubSection === 'kategori-respon') && (
         <>
-          <div className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible">
-            <div className="grid grid-cols-1 xl:grid-cols-2 print:grid-cols-1 gap-6 xl:gap-8 print:gap-4 xl:divide-x print:divide-x-0 print:divide-y xl:divide-slate-100">
-              <div className="min-w-0 print-avoid-break">
-                <BreakdownPieCard
-                  title="3. Produksi Konten per Kategori"
-                  items={categoryStats}
-                  paletteOffset={0}
-                  pngFilename="brin-produksi-kategori-pie.png"
-                />
-              </div>
-              <div className="min-w-0 pt-6 border-t border-slate-100 xl:pt-0 xl:border-t-0 xl:pl-8 print:pt-4 print:pl-0 print-avoid-break">
-                <BreakdownPieCard
-                  title="4. Produksi Konten per Kemasan / Elemen Heuristik"
-                  items={heuristicStats}
-                  paletteOffset={2}
-                  pngFilename="brin-produksi-kemasan-pie.png"
-                />
-              </div>
-            </div>
-          </div>
-
           <div
             id="sec-respon-audiens"
-            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible scroll-mt-4"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible scroll-mt-4 print-avoid-break"
           >
-            <AudienceResponsePanel
-              byCategory={categoryStats}
-              byHeuristic={heuristicStats}
-              topPosts={topResponPosts}
+            <ProductionVsResponseFlowChart
+              title="3. Produksi vs Rata-rata Respon per Kategori"
+              items={categoryStats}
+              leftColumnLabel="Produksi Konten"
+              rightColumnLabel="Rata-rata Respon / Konten"
+              paletteOffset={0}
+              pngFilename="brin-produksi-vs-respon-kategori.png"
             />
           </div>
+
+          <div className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible print-avoid-break">
+            <ProductionVsResponseFlowChart
+              title="4. Produksi vs Rata-rata Respon per Kemasan / Elemen Heuristik"
+              items={heuristicStats}
+              leftColumnLabel="Produksi Konten"
+              rightColumnLabel="Rata-rata Respon / Konten"
+              paletteOffset={2}
+              pngFilename="brin-produksi-vs-respon-kemasan.png"
+            />
+          </div>
+
+          {topResponPosts.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible print-avoid-break">
+              <TopResponPostsTable topPosts={topResponPosts} />
+            </div>
+          )}
 
           <div
             id="sec-top-views"
