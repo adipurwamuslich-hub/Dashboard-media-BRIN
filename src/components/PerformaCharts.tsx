@@ -769,11 +769,16 @@ export const FollowerMultiLineChart: React.FC<{
       }
       const delta =
         firstVal !== null && lastVal !== null ? lastVal - firstVal : null;
+      const pctChange =
+        firstVal !== null && firstVal > 0 && lastVal !== null
+          ? ((lastVal - firstVal) / firstVal) * 100
+          : null;
       return {
         ...ch,
         firstVal,
         lastVal,
         delta,
+        pctChange,
       };
     });
   }, [series]);
@@ -813,9 +818,9 @@ export const FollowerMultiLineChart: React.FC<{
   const chartGeom = useMemo(() => {
     const W = 840;
     const H = 268;
-    const padL = 68;
-    const padR = 52; // extra room on right for "Add Friend" endpoint medallions + tags
-    const padT = 22;
+    const padL = 78;
+    const padR = focusedChannel ? 136 : 54; // extra room on right for endpoint badge & clicked % change
+    const padT = 24;
     const padB = 42;
     const plotW = W - padL - padR;
     const plotH = H - padT - padB;
@@ -842,14 +847,23 @@ export const FollowerMultiLineChart: React.FC<{
     let minY = allVals.length ? Math.min(...allVals) : 0;
     let maxY = allVals.length ? Math.max(...allVals) : 100;
     if (scaleMode === 'absolute' && !focusedChannel) minY = 0;
+    if (scaleMode === 'delta') {
+      if (minY > 0) minY = 0;
+      if (maxY < 0) maxY = 0;
+    }
     if (minY === maxY) {
-      minY -= 10;
-      maxY += 10;
+      const pad = Math.max(10, Math.abs(minY) * 0.01);
+      minY -= pad;
+      maxY += pad;
     }
     const span = maxY - minY || 1;
-    const paddedMax = maxY + span * 0.1;
+    const paddedMax = maxY + span * 0.14;
     const paddedMin =
-      scaleMode === 'absolute' && !focusedChannel ? 0 : Math.max(0, minY - span * 0.1);
+      scaleMode === 'absolute'
+        ? !focusedChannel
+          ? 0
+          : Math.max(0, minY - span * 0.14)
+        : minY - span * 0.14;
     const totalSpan = paddedMax - paddedMin || 1;
 
     const xFor = (i: number) =>
@@ -860,7 +874,42 @@ export const FollowerMultiLineChart: React.FC<{
     const yFor = (val: number) =>
       padT + plotH - ((val - paddedMin) / totalSpan) * plotH;
 
-    const paths = CHANNEL_SERIES_META.map((ch) => {
+    const baselineY =
+      scaleMode === 'delta'
+        ? Math.max(padT, Math.min(padT + plotH, yFor(0)))
+        : padT + plotH;
+
+    const formatTick = (val: number): string => {
+      if (scaleMode === 'delta') {
+        const abs = Math.abs(val);
+        const sign = val > 0.5 ? '+' : val < -0.5 ? '-' : '';
+        if (abs < 0.5) return '0';
+        if (abs >= 1_000_000) {
+          return `${sign}${(abs / 1_000_000).toFixed(2).replace('.', ',')} jt`;
+        }
+        if (abs >= 1_000) {
+          const kb = abs / 1_000;
+          const dec = totalSpan < 10_000 ? 1 : 0;
+          return `${sign}${kb.toFixed(dec).replace('.', ',')} rb`;
+        }
+        return `${sign}${fmtInt(Math.round(abs))}`;
+      }
+
+      const abs = Math.abs(val);
+      if (abs >= 1_000_000) {
+        const dec = totalSpan < 80_000 ? 3 : 2;
+        return `${(val / 1_000_000).toFixed(dec).replace('.', ',')} jt`;
+      }
+      if (abs >= 1_000) {
+        if (totalSpan < 12_000) {
+          return `${(val / 1_000).toFixed(1).replace('.', ',')} rb`;
+        }
+        return `${Math.round(val / 1_000).toLocaleString('id-ID')} rb`;
+      }
+      return fmtInt(Math.round(val));
+    };
+
+    const paths = activeChannels.map((ch) => {
       const pts: Array<{ x: number; y: number; val: number; rawVal: number }> = [];
       let d = '';
       series.forEach((pt, idx) => {
@@ -877,7 +926,7 @@ export const FollowerMultiLineChart: React.FC<{
       const firstPt = pts.length > 0 ? pts[0] : null;
       const areaD =
         pts.length >= 2 && firstPt && lastPt
-          ? `${d.trim()} L ${lastPt.x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${firstPt.x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`
+          ? `${d.trim()} L ${lastPt.x.toFixed(1)} ${baselineY.toFixed(1)} L ${firstPt.x.toFixed(1)} ${baselineY.toFixed(1)} Z`
           : '';
       return {
         ...ch,
@@ -895,17 +944,17 @@ export const FollowerMultiLineChart: React.FC<{
       return {
         val,
         y: yFor(val),
-        label:
-          Math.abs(val) >= 1_000_000
-            ? `${(val / 1_000_000).toFixed(2).replace('.', ',')} jt`
-            : Math.abs(val) >= 1_000
-              ? `${Math.round(val / 1_000).toLocaleString('id-ID')} rb`
-              : fmtInt(val),
+        label: formatTick(val),
       };
     });
 
-    return { W, H, padL, padR, padT, padB, plotW, plotH, paths, yTicks, xFor, yFor };
+    return { W, H, padL, padR, padT, padB, plotW, plotH, paths, yTicks, xFor, yFor, baselineY };
   }, [series, scaleMode, baselineValues, focusedChannel]);
+
+  const focusedSummary = useMemo(
+    () => (focusedChannel ? latestSummary.find((c) => c.key === focusedChannel) || null : null),
+    [focusedChannel, latestSummary]
+  );
 
   const labelStep = Math.max(1, Math.ceil(series.length / 8));
   const hoveredPoint = hoveredIdx !== null ? series[hoveredIdx] : null;
@@ -978,17 +1027,25 @@ export const FollowerMultiLineChart: React.FC<{
 
           <CopyPngBtn
             svgRef={svgRef}
-            title="Tren Jumlah Followers 4 Kanal BRIN"
+            title={
+              focusedSummary
+                ? `Tren Jumlah Followers ${focusedSummary.short}`
+                : 'Tren Jumlah Followers 4 Kanal BRIN'
+            }
             subtitle={
               scaleMode === 'absolute'
                 ? 'Angka followers aktual per periode (tanpa akumulasi)'
                 : 'Perubahan jumlah followers relatif terhadap awal periode'
             }
-            legendLabels={CHANNEL_SERIES_META.map((c) => ({
+            legendLabels={(focusedSummary ? [focusedSummary] : CHANNEL_SERIES_META).map((c) => ({
               label: c.short,
               color: c.color,
             }))}
-            filename="brin-tren-followers-4-kanal.png"
+            filename={
+              focusedSummary
+                ? `brin-tren-followers-${focusedSummary.key}.png`
+                : 'brin-tren-followers-4-kanal.png'
+            }
           />
         </div>
       </div>
@@ -1079,9 +1136,10 @@ export const FollowerMultiLineChart: React.FC<{
             {crowdPictogram.map((p, idx) => (
               <span
                 key={`${p.key}-${idx}`}
-                title={`${p.short}`}
-                onMouseEnter={() => setFocusedChannel(p.key)}
-                onMouseLeave={() => setFocusedChannel(null)}
+                title={`${p.short} (klik untuk fokus)`}
+                onClick={() =>
+                  setFocusedChannel((prev) => (prev === p.key ? null : p.key))
+                }
                 className="cursor-pointer transition-transform hover:scale-110"
               >
                 <SvgPersonIcon
@@ -1104,11 +1162,19 @@ export const FollowerMultiLineChart: React.FC<{
           <svg
             ref={svgRef}
             viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`}
-            className="w-full h-auto select-none overflow-visible print:overflow-hidden"
+            className="w-full h-auto select-none overflow-hidden"
             role="img"
-            aria-label="Grafik garis gabungan jumlah followers Instagram, TikTok, X, dan Facebook BRIN"
+            aria-label="Grafik garis jumlah followers Instagram, TikTok, X, dan Facebook BRIN"
           >
             <defs>
+              <clipPath id="follower-plot-clip">
+                <rect
+                  x={chartGeom.padL - 2}
+                  y={chartGeom.padT - 6}
+                  width={chartGeom.plotW + 4}
+                  height={chartGeom.plotH + 12}
+                />
+              </clipPath>
               <linearGradient id="follower-stroke-ig" x1="0%" y1="0%" x2="100%" y2="0%">
                 <stop offset="0%" stopColor="#F58529" />
                 <stop offset="35%" stopColor="#E1306C" />
@@ -1138,8 +1204,8 @@ export const FollowerMultiLineChart: React.FC<{
                   x2={chartGeom.W - chartGeom.padR}
                   y1={t.y}
                   y2={t.y}
-                  stroke={Math.abs(t.val) < 0.001 ? '#CBD5E1' : '#E2E8F0'}
-                  strokeDasharray={Math.abs(t.val) < 0.001 ? undefined : '3 3'}
+                  stroke={Math.abs(t.val) < 0.5 ? '#CBD5E1' : '#E2E8F0'}
+                  strokeDasharray={Math.abs(t.val) < 0.5 ? undefined : '3 3'}
                 />
                 <text
                   x={chartGeom.padL - 8}
@@ -1153,6 +1219,18 @@ export const FollowerMultiLineChart: React.FC<{
               </g>
             ))}
 
+            {/* Zero baseline highlight in delta mode */}
+            {scaleMode === 'delta' && (
+              <line
+                x1={chartGeom.padL}
+                x2={chartGeom.W - chartGeom.padR}
+                y1={chartGeom.baselineY}
+                y2={chartGeom.baselineY}
+                stroke="#94A3B8"
+                strokeWidth="1.2"
+              />
+            )}
+
             {/* Hover vertical guide */}
             {hoveredIdx !== null && (
               <line
@@ -1165,108 +1243,157 @@ export const FollowerMultiLineChart: React.FC<{
               />
             )}
 
-            {/* Subtle area wash under focused or top lines */}
-            {chartGeom.paths.map((p) => {
-              const isActive = !focusedChannel || focusedChannel === p.key;
-              if (!isActive || !p.areaD) return null;
-              return (
-                <path
-                  key={`area-${p.key}`}
-                  d={p.areaD}
-                  fill={`url(#follower-grad-${p.key})`}
-                  opacity={focusedChannel === p.key ? 1 : 0.45}
-                />
-              );
-            })}
+            {/* Clipped curves + area washes */}
+            <g clipPath="url(#follower-plot-clip)">
+              {chartGeom.paths.map((p) => {
+                if (!p.areaD) return null;
+                return (
+                  <path
+                    key={`area-${p.key}`}
+                    d={p.areaD}
+                    fill={`url(#follower-grad-${p.key})`}
+                    opacity={focusedChannel === p.key ? 0.9 : 0.45}
+                  />
+                );
+              })}
 
-            {/* Channel curves + Add Friend endpoint medallions */}
-            {chartGeom.paths.map((p) => {
-              const isActive = !focusedChannel || focusedChannel === p.key;
-              const isIg = p.key === 'ig';
-              const isTikTok = p.key === 'tiktok';
-              const strokePaint = isIg
-                ? 'url(#follower-stroke-ig)'
-                : isTikTok
-                  ? '#000000'
-                  : p.color;
-              return (
-                <g key={p.key} opacity={isActive ? 1 : 0.18}>
-                  {p.d && (
-                    <>
-                      <path
-                        d={p.d}
-                        fill="none"
-                        stroke={strokePaint}
-                        strokeWidth={isTikTok ? (isActive ? 3.2 : 2) : (isActive ? 2.5 : 1.5)}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      {isTikTok && (
+              {chartGeom.paths.map((p) => {
+                const isIg = p.key === 'ig';
+                const isTikTok = p.key === 'tiktok';
+                const strokePaint = isIg
+                  ? 'url(#follower-stroke-ig)'
+                  : isTikTok
+                    ? '#000000'
+                    : p.color;
+                return (
+                  <g key={`curve-${p.key}`}>
+                    {p.d && (
+                      <>
                         <path
                           d={p.d}
                           fill="none"
-                          stroke="#FFFFFF"
-                          strokeWidth={1.3}
-                          strokeDasharray="5 4"
+                          stroke={strokePaint}
+                          strokeWidth={isTikTok ? 3.2 : 2.5}
                           strokeLinecap="round"
                           strokeLinejoin="round"
                         />
-                      )}
-                    </>
-                  )}
-                  {series.length <= 35 &&
-                    p.pts.slice(0, -1).map((pt, idx) => (
-                      <circle
-                        key={idx}
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={2.8}
-                        fill="#FFFFFF"
-                        stroke={isTikTok ? '#000000' : p.color}
-                        strokeWidth={1.8}
-                      />
-                    ))}
+                        {isTikTok && (
+                          <path
+                            d={p.d}
+                            fill="none"
+                            stroke="#FFFFFF"
+                            strokeWidth={1.3}
+                            strokeDasharray="5 4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        )}
+                      </>
+                    )}
+                    {series.length <= 35 &&
+                      p.pts.slice(0, -1).map((pt, idx) => (
+                        <circle
+                          key={idx}
+                          cx={pt.x}
+                          cy={pt.y}
+                          r={2.8}
+                          fill="#FFFFFF"
+                          stroke={isTikTok ? '#000000' : p.color}
+                          strokeWidth={1.8}
+                        />
+                      ))}
 
-                  {/* Hover highlight ring on curve */}
-                  {hoveredIdx !== null && (() => {
-                    const ptVal = series[hoveredIdx]?.[p.key];
-                    if (ptVal === null || ptVal === undefined) return null;
-                    const plotVal =
-                      scaleMode === 'absolute'
-                        ? ptVal
-                        : ptVal - baselineValues[p.key];
-                    return (
-                      <circle
-                        cx={chartGeom.xFor(hoveredIdx)}
-                        cy={chartGeom.yFor(plotVal)}
-                        r={5}
-                        fill={isTikTok ? '#FFFFFF' : p.color}
-                        stroke={isTikTok ? '#000000' : '#FFFFFF'}
-                        strokeWidth={2}
-                      />
-                    );
-                  })()}
+                    {/* Hover highlight ring on curve */}
+                    {hoveredIdx !== null && (() => {
+                      const ptVal = series[hoveredIdx]?.[p.key];
+                      if (ptVal === null || ptVal === undefined) return null;
+                      const plotVal =
+                        scaleMode === 'absolute'
+                          ? ptVal
+                          : ptVal - baselineValues[p.key];
+                      return (
+                        <circle
+                          cx={chartGeom.xFor(hoveredIdx)}
+                          cy={chartGeom.yFor(plotVal)}
+                          r={5}
+                          fill={isTikTok ? '#FFFFFF' : p.color}
+                          stroke={isTikTok ? '#000000' : '#FFFFFF'}
+                          strokeWidth={2}
+                        />
+                      );
+                    })()}
+                  </g>
+                );
+              })}
+            </g>
 
-                  {/* Tip of the line: "Add Friend / +Follow" badge + channel tag */}
-                  {p.lastPt && (
-                    <g>
-                      <SvgAddFriendNode
-                        cx={p.lastPt.x}
-                        cy={p.lastPt.y}
-                        color={p.color}
-                        channel={p.key}
-                        active={isActive}
+            {/* Endpoint medallions + channel tag (+ % change ONLY when channel is clicked) */}
+            {chartGeom.paths.map((p) => {
+              if (!p.lastPt) return null;
+              const isFocused = focusedChannel === p.key;
+              const pctChange = isFocused ? focusedSummary?.pctChange ?? null : null;
+              const isPositive = (pctChange ?? 0) >= 0;
+              const pctText =
+                pctChange !== null
+                  ? `${isPositive ? '+' : ''}${pctChange.toFixed(2).replace('.', ',')}%`
+                  : null;
+              const clampedY = Math.max(
+                chartGeom.padT + (isFocused ? 22 : 10),
+                Math.min(chartGeom.padT + chartGeom.plotH - (isFocused ? 22 : 10), p.lastPt.y)
+              );
+              const badgeX = p.lastPt.x + 16;
+              const pillW = 98;
+              return (
+                <g key={`end-${p.key}`}>
+                  <SvgAddFriendNode
+                    cx={p.lastPt.x}
+                    cy={p.lastPt.y}
+                    color={p.color}
+                    channel={p.key}
+                    active
+                  />
+                  {isFocused && pctText !== null ? (
+                    <g transform={`translate(${badgeX}, ${clampedY})`}>
+                      <rect
+                        x={0}
+                        y={-22}
+                        width={pillW}
+                        height={44}
+                        rx={8}
+                        fill={isPositive ? '#ECFDF5' : '#FEF2F2'}
+                        stroke={isPositive ? '#A7F3D0' : '#FECACA'}
+                        strokeWidth={1}
                       />
                       <text
-                        x={p.lastPt.x + 14}
-                        y={p.lastPt.y + 4}
-                        fontSize="10.5"
+                        x={10}
+                        y={-6}
+                        fontSize="10"
                         fontWeight="700"
                         fill={SOCIAL_CHANNEL_BRANDS[p.key].textColor}
                       >
                         {p.tag}
                       </text>
+                      <text
+                        x={10}
+                        y={12}
+                        fontSize="12.5"
+                        fontWeight="700"
+                        fill={isPositive ? '#047857' : '#B91C1C'}
+                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                      >
+                        {isPositive ? '▲' : '▼'} {pctText}
+                      </text>
                     </g>
+                  ) : (
+                    <text
+                      x={p.lastPt.x + 14}
+                      y={clampedY + 4}
+                      fontSize="10.5"
+                      fontWeight="700"
+                      fill={SOCIAL_CHANNEL_BRANDS[p.key].textColor}
+                    >
+                      {p.tag}
+                    </text>
                   )}
                 </g>
               );
