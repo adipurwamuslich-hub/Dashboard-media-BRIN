@@ -1410,6 +1410,158 @@ export const computeBreakdownStats = (
     .sort((a, b) => b.count - a.count);
 };
 
+export type ContentPillarKey =
+  | 'edukasi_sains'
+  | 'informasi'
+  | 'reputasi'
+  | 'afeksi'
+  | 'lainnya';
+
+export interface PillarCategoryMember extends CategoryBreakdownItem {
+  shareOfPillarPct: number;
+  subColor: string;
+}
+
+export interface PillarBreakdownItem {
+  key: ContentPillarKey;
+  order: number;
+  name: string;
+  color: string;
+  count: number;
+  sharePct: number;
+  totalRespon: number;
+  avgRespon: number;
+  responSharePct: number;
+  categories: PillarCategoryMember[];
+}
+
+const PILLAR_DEFS: Record<
+  ContentPillarKey,
+  { order: number; name: string; color: string; subColors: string[] }
+> = {
+  edukasi_sains: {
+    order: 1,
+    name: 'Edukasi Sains',
+    color: '#064CFA',
+    subColors: ['#064CFA', '#60A5FA', '#93C5FD'],
+  },
+  informasi: {
+    order: 2,
+    name: 'Informasi',
+    color: '#0D9488',
+    subColors: ['#0D9488', '#5EEAD4', '#99F6E4'],
+  },
+  reputasi: {
+    order: 3,
+    name: 'Reputasi',
+    color: '#334155',
+    subColors: ['#334155', '#94A3B8', '#CBD5E1'],
+  },
+  afeksi: {
+    order: 4,
+    name: 'Afeksi',
+    color: '#D97706',
+    subColors: ['#D97706', '#FBBF24', '#FDE68A'],
+  },
+  lainnya: {
+    order: 5,
+    name: 'Lainnya',
+    color: '#64748B',
+    subColors: ['#64748B', '#94A3B8', '#CBD5E1'],
+  },
+};
+
+const mapCategoryToPillarKey = (categoryName: string): ContentPillarKey => {
+  const lower = (categoryName || '').trim().toLowerCase();
+  if (lower.includes('risnov') || lower.includes('penemuan')) {
+    return 'edukasi_sains';
+  }
+  if (lower.includes('pengumuman') || lower.includes('informasi')) {
+    return 'informasi';
+  }
+  if (
+    lower.includes('kelembagaan') ||
+    lower.includes('seremoni') ||
+    lower.includes('ucapan') ||
+    lower.includes('pimpinan')
+  ) {
+    return 'reputasi';
+  }
+  if (lower.includes('ringan') || lower.includes('afeksi')) {
+    return 'afeksi';
+  }
+  return 'lainnya';
+};
+
+export const computePillarBreakdownStats = (
+  categoryItems: CategoryBreakdownItem[]
+): {
+  pillars: PillarBreakdownItem[];
+  totalCount: number;
+  totalRespon: number;
+  overallAvgRespon: number;
+} => {
+  const grandTotalCount = categoryItems.reduce((acc, c) => acc + c.count, 0);
+  const grandTotalRespon = categoryItems.reduce((acc, c) => acc + c.totalRespon, 0);
+
+  const grouped = new Map<ContentPillarKey, CategoryBreakdownItem[]>();
+  for (const item of categoryItems) {
+    if (item.count <= 0) continue;
+    const key = mapCategoryToPillarKey(item.name);
+    const list = grouped.get(key) || [];
+    list.push(item);
+    grouped.set(key, list);
+  }
+
+  const orderedKeys: ContentPillarKey[] = [
+    'edukasi_sains',
+    'informasi',
+    'reputasi',
+    'afeksi',
+    'lainnya',
+  ];
+
+  const pillars: PillarBreakdownItem[] = [];
+  for (const key of orderedKeys) {
+    const members = grouped.get(key);
+    if (!members || members.length === 0) continue;
+    const def = PILLAR_DEFS[key];
+    const sortedMembers = [...members].sort(
+      (a, b) => b.count - a.count || b.avgRespon - a.avgRespon
+    );
+    const count = sortedMembers.reduce((acc, m) => acc + m.count, 0);
+    const totalRespon = sortedMembers.reduce((acc, m) => acc + m.totalRespon, 0);
+
+    const categories: PillarCategoryMember[] = sortedMembers.map((m, idx) => ({
+      ...m,
+      sharePct: grandTotalCount > 0 ? (m.count / grandTotalCount) * 100 : 0,
+      shareOfPillarPct: count > 0 ? (m.count / count) * 100 : 0,
+      subColor: def.subColors[idx % def.subColors.length],
+    }));
+
+    pillars.push({
+      key,
+      order: def.order,
+      name: def.name,
+      color: def.color,
+      count,
+      sharePct: grandTotalCount > 0 ? (count / grandTotalCount) * 100 : 0,
+      totalRespon,
+      avgRespon: count > 0 ? totalRespon / count : 0,
+      responSharePct:
+        grandTotalRespon > 0 ? (totalRespon / grandTotalRespon) * 100 : 0,
+      categories,
+    });
+  }
+
+  return {
+    pillars,
+    totalCount: grandTotalCount,
+    totalRespon: grandTotalRespon,
+    overallAvgRespon: grandTotalCount > 0 ? grandTotalRespon / grandTotalCount : 0,
+  };
+};
+
 export interface TopViewEntry {
   rank: number;
   id: string;

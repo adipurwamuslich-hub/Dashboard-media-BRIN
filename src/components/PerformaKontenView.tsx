@@ -53,6 +53,7 @@ import {
   ChannelUploadPieChart,
   EngagementRateGaugeGrid,
   FollowerMultiLineChart,
+  PillarContentComparisonChart,
   ProductionVsResponseFlowChart,
   ProduksiKawasanPanel,
   SentimentMonthlyPanel,
@@ -1723,13 +1724,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             id="sec-respon-audiens"
             className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 overflow-hidden print:overflow-visible scroll-mt-4 print-avoid-break"
           >
-            <ProductionVsResponseFlowChart
-              title="3. Produksi vs Rata-rata Respon per Kategori"
-              items={categoryStats}
-              leftColumnLabel="Produksi Konten"
-              rightColumnLabel="Rata-rata Respon / Konten"
-              paletteOffset={0}
-              pngFilename="brin-produksi-vs-respon-kategori.png"
+            <PillarContentComparisonChart
+              title="3. Produksi vs Rata-rata Respon per Pilar Konten"
+              categoryItems={categoryStats}
+              pngFilename="brin-produksi-vs-respon-pilar.png"
             />
           </div>
 

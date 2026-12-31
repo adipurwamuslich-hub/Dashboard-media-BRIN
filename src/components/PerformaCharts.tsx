@@ -42,6 +42,7 @@ import {
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
   buildAvailablePeriodOptions,
+  computePillarBreakdownStats,
   matchesPeriodFilter,
 } from '../services/contentPerformanceService';
 import { copyChartSvgToClipboardOrDownload } from '../utils/exportHelpers';
@@ -2106,6 +2107,749 @@ const computeFlowColumn = (
 const truncateLabel = (s: string, maxLen: number): string =>
   s.length > maxLen ? `${s.slice(0, maxLen - 1)}…` : s;
 
+interface PillarFlowSlice {
+  name: string;
+  pillarKey: string;
+  pillarName: string;
+  pillarColor: string;
+  color: string;
+  count: number;
+  sharePct: number;
+  avgRespon: number;
+  respPct: number;
+  y0: number;
+  y1: number;
+  height: number;
+  mid: number;
+  labelY: number;
+  rank: number;
+}
+
+interface PillarFlowGroupRect {
+  pillarKey: string;
+  pillarName: string;
+  color: string;
+  count: number;
+  sharePct: number;
+  avgRespon: number;
+  respPct: number;
+  y0: number;
+  y1: number;
+  mid: number;
+  labelY: number;
+}
+
+const resolveFlowLabels = <T extends { mid: number }>(
+  items: T[],
+  topY: number,
+  bottomY: number,
+  minSpacing: number
+): Array<T & { labelY: number }> => {
+  const result = items.map((it) => ({ ...it, labelY: it.mid }));
+  for (let i = 1; i < result.length; i++) {
+    if (result[i].labelY - result[i - 1].labelY < minSpacing) {
+      result[i].labelY = result[i - 1].labelY + minSpacing;
+    }
+  }
+  const last = result[result.length - 1];
+  if (last && last.labelY > bottomY) {
+    last.labelY = bottomY;
+    for (let i = result.length - 2; i >= 0; i--) {
+      if (result[i + 1].labelY - result[i].labelY < minSpacing) {
+        result[i].labelY = result[i + 1].labelY - minSpacing;
+      }
+    }
+  }
+  if (result[0] && result[0].labelY < topY) {
+    result[0].labelY = topY;
+    for (let i = 1; i < result.length; i++) {
+      if (result[i].labelY - result[i - 1].labelY < minSpacing) {
+        result[i].labelY = result[i - 1].labelY + minSpacing;
+      }
+    }
+  }
+  return result;
+};
+
+export const PillarContentComparisonChart: React.FC<{
+  title: string;
+  categoryItems: CategoryBreakdownItem[];
+  pngFilename?: string;
+}> = ({
+  title,
+  categoryItems,
+  pngFilename = 'brin-produksi-vs-respon-pilar.png',
+}) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [activeTarget, setActiveTarget] = useState<
+    { type: 'pillar'; key: string } | { type: 'cat'; name: string } | null
+  >(null);
+
+  const prepared = useMemo(() => {
+    const grouped = computePillarBreakdownStats(categoryItems);
+    const allCats = grouped.pillars.flatMap((p) =>
+      p.categories.map((c) => ({ ...c, pillarKey: p.key, pillarName: p.name, pillarColor: p.color }))
+    );
+    const sumCatAvgRespon = allCats.reduce((acc, c) => acc + Math.max(0, c.avgRespon), 0);
+
+    const topY = 26;
+    const totalH = 344;
+    const innerGap = 1.8;
+    const pillarGap = 9;
+
+    const globalRespOrder = [...allCats].sort(
+      (a, b) => b.avgRespon - a.avgRespon || b.count - a.count
+    );
+    const respRankMap = new Map<string, number>();
+    globalRespOrder.forEach((c, i) => respRankMap.set(c.name, i + 1));
+
+    const buildGroupedColumn = (
+      side: 'left' | 'right'
+    ): { slices: PillarFlowSlice[]; groups: PillarFlowGroupRect[] } => {
+      const sortedPillars = [...grouped.pillars].sort((a, b) =>
+        side === 'left'
+          ? b.count - a.count || b.avgRespon - a.avgRespon
+          : b.avgRespon - a.avgRespon || b.count - a.count
+      );
+
+      const orderedSlices: Array<{
+        pillar: (typeof grouped.pillars)[number];
+        cat: (typeof grouped.pillars)[number]['categories'][number];
+        val: number;
+      }> = [];
+
+      let totalInnerGaps = 0;
+      for (const p of sortedPillars) {
+        const sortedMembers = [...p.categories].sort((a, b) =>
+          side === 'left'
+            ? b.count - a.count || b.avgRespon - a.avgRespon
+            : b.avgRespon - a.avgRespon || b.count - a.count
+        );
+        totalInnerGaps += Math.max(0, sortedMembers.length - 1) * innerGap;
+        for (const cat of sortedMembers) {
+          orderedSlices.push({
+            pillar: p,
+            cat,
+            val: side === 'left' ? Math.max(0, cat.count) : Math.max(0, cat.avgRespon),
+          });
+        }
+      }
+
+      const totalPillarGaps = Math.max(0, sortedPillars.length - 1) * pillarGap;
+      const availH = Math.max(96, totalH - totalInnerGaps - totalPillarGaps);
+      const valSum = orderedSlices.reduce((acc, s) => acc + s.val, 0) || 1;
+      const minH = 16;
+
+      const rawHeights = orderedSlices.map((s) => (s.val / valSum) * availH);
+      const heights = rawHeights.map((h) => Math.max(minH, h));
+      const hSum = heights.reduce((acc, h) => acc + h, 0) || 1;
+      const scale = availH / hSum;
+      const finalHeights = heights.map((h) => h * scale);
+
+      const slices: PillarFlowSlice[] = [];
+      const groups: PillarFlowGroupRect[] = [];
+      let y = topY;
+      let idx = 0;
+
+      for (let pIdx = 0; pIdx < sortedPillars.length; pIdx++) {
+        const p = sortedPillars[pIdx];
+        const pStartY = y;
+        let pRespPct = 0;
+
+        for (let mIdx = 0; mIdx < p.categories.length; mIdx++) {
+          const entry = orderedSlices[idx];
+          const h = finalHeights[idx];
+          const y0 = y;
+          const y1 = y0 + h;
+          const respPct =
+            sumCatAvgRespon > 0
+              ? (Math.max(0, entry.cat.avgRespon) / sumCatAvgRespon) * 100
+              : 0;
+          pRespPct += respPct;
+
+          slices.push({
+            name: entry.cat.name,
+            pillarKey: p.key,
+            pillarName: p.name,
+            pillarColor: p.color,
+            color: entry.cat.subColor,
+            count: entry.cat.count,
+            sharePct: entry.cat.sharePct,
+            avgRespon: entry.cat.avgRespon,
+            respPct,
+            y0,
+            y1,
+            height: h,
+            mid: (y0 + y1) / 2,
+            labelY: (y0 + y1) / 2,
+            rank: side === 'right' ? (respRankMap.get(entry.cat.name) ?? idx + 1) : idx + 1,
+          });
+
+          y = y1 + (mIdx < p.categories.length - 1 ? innerGap : 0);
+          idx++;
+        }
+
+        groups.push({
+          pillarKey: p.key,
+          pillarName: p.name,
+          color: p.color,
+          count: p.count,
+          sharePct: p.sharePct,
+          avgRespon: p.avgRespon,
+          respPct: pRespPct,
+          y0: pStartY,
+          y1: y,
+          mid: (pStartY + y) / 2,
+          labelY: (pStartY + y) / 2,
+        });
+
+        y += pIdx < sortedPillars.length - 1 ? pillarGap : 0;
+      }
+
+      const adjustedSlices = resolveFlowLabels(slices, topY + 6, topY + totalH - 6, 15.5);
+      const adjustedGroups = resolveFlowLabels(groups, topY + 14, topY + totalH - 14, 30);
+
+      return { slices: adjustedSlices, groups: adjustedGroups };
+    };
+
+    const leftCol = buildGroupedColumn('left');
+    const rightCol = buildGroupedColumn('right');
+
+    const leftMap = new Map<string, PillarFlowSlice>();
+    const rightMap = new Map<string, PillarFlowSlice>();
+    leftCol.slices.forEach((s) => leftMap.set(s.name, s));
+    rightCol.slices.forEach((s) => rightMap.set(s.name, s));
+
+    const leftGroupMap = new Map<string, PillarFlowGroupRect>();
+    const rightGroupMap = new Map<string, PillarFlowGroupRect>();
+    leftCol.groups.forEach((g) => leftGroupMap.set(g.pillarKey, g));
+    rightCol.groups.forEach((g) => rightGroupMap.set(g.pillarKey, g));
+
+    let topClimber: PillarFlowSlice | null = null;
+    for (const ls of leftCol.slices) {
+      const rs = rightMap.get(ls.name);
+      if (!rs) continue;
+      if (
+        !topClimber ||
+        rs.avgRespon > topClimber.avgRespon
+      ) {
+        topClimber = ls;
+      }
+    }
+
+    return {
+      pillars: grouped.pillars,
+      totalCount: grouped.totalCount,
+      leftCol,
+      rightCol,
+      leftMap,
+      rightMap,
+      leftGroupMap,
+      rightGroupMap,
+      topY,
+      totalH,
+      topClimber,
+    };
+  }, [categoryItems]);
+
+  if (prepared.pillars.length === 0) {
+    return (
+      <div className="space-y-2">
+        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        <p className="text-sm text-slate-500 py-8 text-center">
+          Belum ada data pada periode terpilih.
+        </p>
+      </div>
+    );
+  }
+
+  const svgW = 940;
+  const xL0 = 322;
+  const colW = 92;
+  const xL1 = xL0 + colW;
+  const xR0 = 526;
+  const xR1 = xR0 + colW;
+  const mx = (xL1 + xR0) / 2;
+  const leftBracketX = 122;
+  const rightBracketX = 818;
+  const bottomY = prepared.topY + prepared.totalH;
+  const svgH = bottomY + 46;
+
+  const isSliceFocused = (s: PillarFlowSlice): boolean => {
+    if (!activeTarget) return false;
+    if (activeTarget.type === 'cat') return activeTarget.name === s.name;
+    return activeTarget.key === s.pillarKey;
+  };
+  const hasFocus = activeTarget !== null;
+
+  // Compact single-line highlight strip (same style as section 4)
+  const spotlight = (() => {
+    if (activeTarget?.type === 'pillar') {
+      const lg = prepared.leftGroupMap.get(activeTarget.key);
+      const rg = prepared.rightGroupMap.get(activeTarget.key);
+      if (lg && rg) {
+        return {
+          label: `Pilar ${lg.pillarName}`,
+          color: lg.color,
+          prodPct: lg.sharePct,
+          prodCount: lg.count,
+          respPct: rg.respPct,
+          avgRespon: lg.avgRespon,
+          isHover: true,
+        };
+      }
+    }
+    const targetSlice =
+      activeTarget?.type === 'cat'
+        ? prepared.leftMap.get(activeTarget.name)
+        : prepared.topClimber;
+    if (!targetSlice) return null;
+    return {
+      label: `${targetSlice.name} (${targetSlice.pillarName})`,
+      color: targetSlice.color,
+      prodPct: targetSlice.sharePct,
+      prodCount: targetSlice.count,
+      respPct: targetSlice.respPct,
+      avgRespon: targetSlice.avgRespon,
+      isHover: activeTarget !== null,
+    };
+  })();
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        </div>
+        <CopyPngBtn
+          svgRef={svgRef}
+          title={title}
+          subtitle="Produksi Konten vs Rata-rata Respon / Konten"
+          legendLabels={prepared.leftCol.groups.map((g) => ({
+            label: `${g.pillarName}: ${fmtDec(g.sharePct, 1)}% | ${fmtDec(g.respPct, 1)}%`,
+            color: g.color,
+          }))}
+          filename={pngFilename}
+        />
+      </div>
+
+      {/* Single compact interactive highlight strip */}
+      {spotlight && (
+        <div className="bg-slate-50/80 border border-slate-200 rounded-md px-3.5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className="w-2.5 h-2.5 rounded-xs shrink-0"
+              style={{ background: spotlight.color }}
+            />
+            <span className="text-slate-500 shrink-0">
+              {spotlight.isHover ? 'Detail:' : 'Sorotan:'}
+            </span>
+            <span className="font-semibold text-slate-900 truncate">
+              {spotlight.label}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono-tabular">
+            <span className="text-slate-600">
+              Produksi:{' '}
+              <strong className="text-slate-900">
+                {fmtDec(spotlight.prodPct, 1)}%
+              </strong>{' '}
+              <span className="text-slate-400">
+                ({fmtInt(spotlight.prodCount)})
+              </span>
+            </span>
+            <span className="text-slate-300">→</span>
+            <span className="text-slate-600">
+              Respon:{' '}
+              <strong className="text-slate-900">
+                {fmtDec(spotlight.respPct, 1)}%
+              </strong>{' '}
+              <span className="text-slate-400">
+                ({fmtInt(spotlight.avgRespon)}/konten)
+              </span>
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Side-by-Side Grouped Pillar Flow SVG */}
+      <div className="w-full overflow-x-auto print:overflow-visible">
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          className="w-full h-auto min-w-[620px] print:min-w-0 select-none"
+          role="img"
+          aria-label={title}
+          onMouseLeave={() => setActiveTarget(null)}
+        >
+          {/* Top Column 100% Indicators */}
+          <text
+            x={(xL0 + xL1) / 2}
+            y={14}
+            textAnchor="middle"
+            fontSize="10.5"
+            fontWeight="600"
+            fill="#64748B"
+          >
+            100%
+          </text>
+          <text
+            x={(xR0 + xR1) / 2}
+            y={14}
+            textAnchor="middle"
+            fontSize="10.5"
+            fontWeight="600"
+            fill="#64748B"
+          >
+            100%
+          </text>
+
+          {/* Connecting S-Curve Ribbons */}
+          {[...prepared.leftCol.slices]
+            .sort((a, b) => {
+              const fa = isSliceFocused(a) ? 1 : 0;
+              const fb = isSliceFocused(b) ? 1 : 0;
+              if (fa !== fb) return fa - fb;
+              return b.count - a.count;
+            })
+            .map((ls) => {
+              const rs = prepared.rightMap.get(ls.name);
+              if (!rs) return null;
+              const focused = isSliceFocused(ls);
+              const dimmed = hasFocus && !focused;
+              const d = [
+                `M ${xL1} ${ls.y0.toFixed(1)}`,
+                `C ${mx} ${ls.y0.toFixed(1)}, ${mx} ${rs.y0.toFixed(1)}, ${xR0} ${rs.y0.toFixed(1)}`,
+                `L ${xR0} ${rs.y1.toFixed(1)}`,
+                `C ${mx} ${rs.y1.toFixed(1)}, ${mx} ${ls.y1.toFixed(1)}, ${xL1} ${ls.y1.toFixed(1)}`,
+                'Z',
+              ].join(' ');
+              return (
+                <path
+                  key={`ribbon-${ls.name}`}
+                  d={d}
+                  fill={ls.color}
+                  fillOpacity={focused ? 0.72 : dimmed ? 0.08 : 0.3}
+                  stroke={ls.color}
+                  strokeOpacity={focused ? 0.95 : dimmed ? 0.06 : 0.22}
+                  strokeWidth={focused ? 1.2 : 0.6}
+                  className="cursor-pointer transition-all duration-150"
+                  onMouseEnter={() => setActiveTarget({ type: 'cat', name: ls.name })}
+                  onClick={() =>
+                    setActiveTarget((prev) =>
+                      prev?.type === 'cat' && prev.name === ls.name
+                        ? null
+                        : { type: 'cat', name: ls.name }
+                    )
+                  }
+                >
+                  <title>
+                    {`${ls.pillarName} · ${ls.name} — Produksi: ${fmtDec(ls.sharePct, 1)}% (${fmtInt(ls.count)}) · Respon: ${fmtDec(ls.respPct, 1)}% (${fmtInt(ls.avgRespon)}/konten)`}
+                  </title>
+                </path>
+              );
+            })}
+
+          {/* Left Pillar Brackets & Pillar Labels */}
+          {prepared.leftCol.groups.map((g) => {
+            const focused =
+              activeTarget?.type === 'pillar' && activeTarget.key === g.pillarKey;
+            const dimmed =
+              hasFocus &&
+              !(
+                (activeTarget?.type === 'pillar' && activeTarget.key === g.pillarKey) ||
+                (activeTarget?.type === 'cat' &&
+                  prepared.leftMap.get(activeTarget.name)?.pillarKey === g.pillarKey)
+              );
+            const bTop = g.y0 + 1;
+            const bBot = g.y1 - 1;
+            return (
+              <g
+                key={`lg-${g.pillarKey}`}
+                className="cursor-pointer transition-opacity duration-150"
+                opacity={dimmed ? 0.3 : 1}
+                onMouseEnter={() =>
+                  setActiveTarget({ type: 'pillar', key: g.pillarKey })
+                }
+                onClick={() =>
+                  setActiveTarget((prev) =>
+                    prev?.type === 'pillar' && prev.key === g.pillarKey
+                      ? null
+                      : { type: 'pillar', key: g.pillarKey }
+                  )
+                }
+              >
+                <path
+                  d={`M ${leftBracketX + 4} ${bTop} L ${leftBracketX} ${bTop} L ${leftBracketX} ${bBot} L ${leftBracketX + 4} ${bBot}`}
+                  fill="none"
+                  stroke={g.color}
+                  strokeWidth={focused ? 2.2 : 1.5}
+                  strokeLinecap="round"
+                />
+                <text
+                  x={leftBracketX - 8}
+                  y={g.labelY - 2}
+                  textAnchor="end"
+                  fontSize="11.5"
+                  fontWeight="700"
+                  fill={g.color}
+                >
+                  {g.pillarName}
+                </text>
+                <text
+                  x={leftBracketX - 8}
+                  y={g.labelY + 11}
+                  textAnchor="end"
+                  fontSize="9.8"
+                  fontWeight="600"
+                  fill="#64748B"
+                >
+                  {fmtDec(g.sharePct, 1)}% ({fmtInt(g.count)})
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Left Column Slices (Produksi) */}
+          {prepared.leftCol.slices.map((ls) => {
+            const focused = isSliceFocused(ls);
+            const dimmed = hasFocus && !focused;
+            const needsTick = Math.abs(ls.labelY - ls.mid) > 3;
+            return (
+              <g
+                key={`ls-${ls.name}`}
+                className="cursor-pointer transition-opacity duration-150"
+                opacity={dimmed ? 0.32 : 1}
+                onMouseEnter={() => setActiveTarget({ type: 'cat', name: ls.name })}
+                onClick={() =>
+                  setActiveTarget((prev) =>
+                    prev?.type === 'cat' && prev.name === ls.name
+                      ? null
+                      : { type: 'cat', name: ls.name }
+                  )
+                }
+              >
+                <rect
+                  x={xL0}
+                  y={ls.y0}
+                  width={colW}
+                  height={ls.height}
+                  rx={1.5}
+                  fill={ls.color}
+                  stroke={focused ? '#0F172A' : '#FFFFFF'}
+                  strokeWidth={focused ? 1.5 : 0.7}
+                />
+                <text
+                  x={(xL0 + xL1) / 2}
+                  y={ls.mid + (ls.height >= 20 ? 3.8 : 3)}
+                  textAnchor="middle"
+                  fontSize={ls.height >= 34 ? '11.5' : ls.height >= 20 ? '9.5' : '8.5'}
+                  fontWeight="700"
+                  fill="#FFFFFF"
+                  pointerEvents="none"
+                >
+                  {fmtDec(ls.sharePct, 1)}%
+                </text>
+                {needsTick && (
+                  <path
+                    d={`M ${xL0 - 1} ${ls.mid.toFixed(1)} L ${xL0 - 6} ${ls.labelY.toFixed(1)}`}
+                    stroke="#CBD5E1"
+                    strokeWidth={0.9}
+                    fill="none"
+                  />
+                )}
+                <text
+                  x={xL0 - 9}
+                  y={ls.labelY + 3.5}
+                  textAnchor="end"
+                  fontSize="10.2"
+                  fontWeight={focused ? '700' : '500'}
+                  fill={focused ? '#0F172A' : '#334155'}
+                >
+                  {truncateLabel(ls.name, 28)} ({fmtInt(ls.count)})
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Right Column Slices (Rata-rata Respon) */}
+          {prepared.rightCol.slices.map((rs) => {
+            const focused = isSliceFocused(rs);
+            const dimmed = hasFocus && !focused;
+            const showTwoLines = rs.height >= 32;
+            const needsTick = Math.abs(rs.labelY - rs.mid) > 3;
+            return (
+              <g
+                key={`rs-${rs.name}`}
+                className="cursor-pointer transition-opacity duration-150"
+                opacity={dimmed ? 0.32 : 1}
+                onMouseEnter={() => setActiveTarget({ type: 'cat', name: rs.name })}
+                onClick={() =>
+                  setActiveTarget((prev) =>
+                    prev?.type === 'cat' && prev.name === rs.name
+                      ? null
+                      : { type: 'cat', name: rs.name }
+                  )
+                }
+              >
+                <rect
+                  x={xR0}
+                  y={rs.y0}
+                  width={colW}
+                  height={rs.height}
+                  rx={1.5}
+                  fill={rs.color}
+                  stroke={focused ? '#0F172A' : '#FFFFFF'}
+                  strokeWidth={focused ? 1.5 : 0.7}
+                />
+                {showTwoLines ? (
+                  <g pointerEvents="none">
+                    <text
+                      x={(xR0 + xR1) / 2}
+                      y={rs.mid - 1}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="700"
+                      fill="#FFFFFF"
+                    >
+                      Top {rs.rank}
+                    </text>
+                    <text
+                      x={(xR0 + xR1) / 2}
+                      y={rs.mid + 10.5}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="600"
+                      fill="#FFFFFF"
+                      fillOpacity={0.88}
+                    >
+                      {fmtDec(rs.respPct, 1)}%
+                    </text>
+                  </g>
+                ) : (
+                  <text
+                    x={(xR0 + xR1) / 2}
+                    y={rs.mid + (rs.height >= 20 ? 3.5 : 3)}
+                    textAnchor="middle"
+                    fontSize={rs.height >= 20 ? '9.5' : '8.5'}
+                    fontWeight="700"
+                    fill="#FFFFFF"
+                    pointerEvents="none"
+                  >
+                    Top {rs.rank}
+                  </text>
+                )}
+                {needsTick && (
+                  <path
+                    d={`M ${xR1 + 1} ${rs.mid.toFixed(1)} L ${xR1 + 6} ${rs.labelY.toFixed(1)}`}
+                    stroke="#CBD5E1"
+                    strokeWidth={0.9}
+                    fill="none"
+                  />
+                )}
+                <text
+                  x={xR1 + 9}
+                  y={rs.labelY + 3.5}
+                  textAnchor="start"
+                  fontSize="10.2"
+                  fontWeight={focused ? '700' : '500'}
+                  fill={focused ? '#0F172A' : '#334155'}
+                >
+                  {truncateLabel(rs.name, 28)} ({fmtInt(rs.avgRespon)})
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Right Pillar Brackets & Pillar Labels */}
+          {prepared.rightCol.groups.map((g) => {
+            const focused =
+              activeTarget?.type === 'pillar' && activeTarget.key === g.pillarKey;
+            const dimmed =
+              hasFocus &&
+              !(
+                (activeTarget?.type === 'pillar' && activeTarget.key === g.pillarKey) ||
+                (activeTarget?.type === 'cat' &&
+                  prepared.leftMap.get(activeTarget.name)?.pillarKey === g.pillarKey)
+              );
+            const bTop = g.y0 + 1;
+            const bBot = g.y1 - 1;
+            return (
+              <g
+                key={`rg-${g.pillarKey}`}
+                className="cursor-pointer transition-opacity duration-150"
+                opacity={dimmed ? 0.3 : 1}
+                onMouseEnter={() =>
+                  setActiveTarget({ type: 'pillar', key: g.pillarKey })
+                }
+                onClick={() =>
+                  setActiveTarget((prev) =>
+                    prev?.type === 'pillar' && prev.key === g.pillarKey
+                      ? null
+                      : { type: 'pillar', key: g.pillarKey }
+                  )
+                }
+              >
+                <path
+                  d={`M ${rightBracketX - 4} ${bTop} L ${rightBracketX} ${bTop} L ${rightBracketX} ${bBot} L ${rightBracketX - 4} ${bBot}`}
+                  fill="none"
+                  stroke={g.color}
+                  strokeWidth={focused ? 2.2 : 1.5}
+                  strokeLinecap="round"
+                />
+                <text
+                  x={rightBracketX + 8}
+                  y={g.labelY - 2}
+                  textAnchor="start"
+                  fontSize="11.5"
+                  fontWeight="700"
+                  fill={g.color}
+                >
+                  {g.pillarName}
+                </text>
+                <text
+                  x={rightBracketX + 8}
+                  y={g.labelY + 11}
+                  textAnchor="start"
+                  fontSize="9.8"
+                  fontWeight="600"
+                  fill="#64748B"
+                >
+                  {fmtDec(g.respPct, 1)}% ({fmtInt(g.avgRespon)})
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Bottom Column Titles */}
+          <text
+            x={(xL0 + xL1) / 2}
+            y={bottomY + 24}
+            textAnchor="middle"
+            fontSize="11.5"
+            fontWeight="700"
+            fill="#0F172A"
+          >
+            Produksi Konten
+          </text>
+          <text
+            x={(xR0 + xR1) / 2}
+            y={bottomY + 24}
+            textAnchor="middle"
+            fontSize="11.5"
+            fontWeight="700"
+            fill="#0F172A"
+          >
+            Rata-rata Respon / Konten
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+};
+
 export const ProductionVsResponseFlowChart: React.FC<{
   title: string;
   items: CategoryBreakdownItem[];
@@ -2503,16 +3247,41 @@ export const ProductionVsResponseFlowChart: React.FC<{
                   stroke="#FFFFFF"
                   strokeWidth={1.2}
                 />
-                {showInsideVal && (
+                {rb.height >= 32 ? (
+                  <g pointerEvents="none">
+                    <text
+                      x={(xR0 + xR1) / 2}
+                      y={rb.mid - 1}
+                      textAnchor="middle"
+                      fontSize="11.5"
+                      fontWeight="700"
+                      fill="#FFFFFF"
+                    >
+                      Top {rb.rank}
+                    </text>
+                    <text
+                      x={(xR0 + xR1) / 2}
+                      y={rb.mid + 11}
+                      textAnchor="middle"
+                      fontSize="9"
+                      fontWeight="600"
+                      fill="#FFFFFF"
+                      fillOpacity={0.88}
+                    >
+                      {fmtDec(respPct, 1)}%
+                    </text>
+                  </g>
+                ) : (
                   <text
                     x={(xR0 + xR1) / 2}
-                    y={rb.mid + 4}
+                    y={rb.mid + (rb.height >= 20 ? 3.5 : 3)}
                     textAnchor="middle"
-                    fontSize={rb.height >= 34 ? '12.5' : '10.5'}
+                    fontSize={rb.height >= 20 ? '9.5' : '8.5'}
                     fontWeight="700"
                     fill="#FFFFFF"
+                    pointerEvents="none"
                   >
-                    {fmtDec(respPct, 1)}%
+                    Top {rb.rank}
                   </text>
                 )}
                 {/* Leader hairline */}
