@@ -3703,39 +3703,39 @@ export const SentimentMonthlyPanel: React.FC<{
           </h3>
         </div>
 
-        <div className="no-print flex items-center gap-2 shrink-0">
-          <label
-            htmlFor="sentimen-month-select"
-            className="text-xs text-slate-600 whitespace-nowrap"
-          >
-            Pilih Periode:
-          </label>
-          <select
-            id="sentimen-month-select"
-            value={selectedMonth}
-            onChange={(e) => onSelectMonth(e.target.value)}
-            className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
-          >
-            <option value="all">Semua Periode</option>
-            {years.length > 0 && (
-              <optgroup label="Tahunan">
-                {years.map((y) => (
-                  <option key={y.key} value={y.key}>
-                    {y.label}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {quarters.length > 0 && (
-              <optgroup label="Triwulan">
-                {quarters.map((q) => (
-                  <option key={q.key} value={q.key}>
-                    {q.label}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            {availableMonths.length > 0 && (
+        {availableMonths.length > 0 && (
+          <div className="no-print flex items-center gap-2 shrink-0">
+            <label
+              htmlFor="sentimen-month-select"
+              className="text-xs text-slate-600 whitespace-nowrap"
+            >
+              Pilih Periode:
+            </label>
+            <select
+              id="sentimen-month-select"
+              value={selectedMonth}
+              onChange={(e) => onSelectMonth(e.target.value)}
+              className="px-3 py-1.5 text-xs font-medium bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+            >
+              <option value="all">Semua Periode</option>
+              {years.length > 0 && (
+                <optgroup label="Tahunan">
+                  {years.map((y) => (
+                    <option key={y.key} value={y.key}>
+                      {y.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {quarters.length > 0 && (
+                <optgroup label="Triwulan">
+                  {quarters.map((q) => (
+                    <option key={q.key} value={q.key}>
+                      {q.label}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
               <optgroup label="Bulanan">
                 {availableMonths.map((m) => (
                   <option key={m.key} value={m.key}>
@@ -3743,9 +3743,9 @@ export const SentimentMonthlyPanel: React.FC<{
                   </option>
                 ))}
               </optgroup>
-            )}
-          </select>
-        </div>
+            </select>
+          </div>
+        )}
       </div>
 
       {/* 3 Reaction Metric Cards with Social Emoji Motif */}

@@ -7,9 +7,11 @@ import {
   SocialChannelKey,
 } from '../types/monitoring';
 import {
+  BASELINE_2025_ENGAGEMENT,
   CategoryBreakdownItem,
   ChannelTopViewsGroup,
   ChannelUploadShare,
+  PillarBreakdownItem,
   ProduksiKawasanStats,
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
@@ -21,6 +23,7 @@ import {
   computeErBenchmarks,
   computeFollowerSeries,
   computeLatestFollowersSnapshot,
+  computePillarBreakdownStats,
   computeProduksiKawasanStats,
   computeSentimentSummary,
   computeTopViewsByChannel,
@@ -38,7 +41,9 @@ export type ReportSectionId =
   | 'engagementRate'
   | 'sentimenIsi'
   | 'produksiKawasan'
-  | 'monitorEksternal';
+  | 'monitorEksternal'
+  | 'temuanPenting'
+  | 'rekomendasi';
 
 export interface MonthlyChannelSharePoint {
   monthKey: string;
@@ -94,14 +99,30 @@ export interface ExternalMonitorDigest {
 
 export interface PerformaLaporanBundle {
   overrideKey: string;
+  selectedMonth: string;
+  isAnnualReport: boolean;
   periodLabel: string;
   channelShare: { items: ChannelUploadShare[]; totalPosts: number };
   monthlyPostShare: MonthlyChannelSharePoint[];
   followerGrowth: FollowerChannelGrowth[];
   followerSeries: ReturnType<typeof computeFollowerSeries>;
+  dailyFollowerSeries: ReturnType<typeof computeFollowerSeries>;
+  weeklyFollowerSeries: ReturnType<typeof computeFollowerSeries>;
+  monthlyFollowerSeries: ReturnType<typeof computeFollowerSeries>;
   latestFollowersTotal: number;
   latestFollowersDateLabel: string;
   categoryStats: CategoryBreakdownItem[];
+  heuristicStats: CategoryBreakdownItem[];
+  pillarStats: PillarBreakdownItem[];
+  engagementTotals: {
+    likes: number;
+    comments: number;
+    shares: number;
+    saves: number;
+    totalRespon: number;
+    totalViews: number;
+    totalPosts: number;
+  };
   top3Posts: TopResponPostEntry[];
   topViewsByChannel: ChannelTopViewsGroup[];
   erBenchmarks: ChannelErBenchmark[];
@@ -364,14 +385,17 @@ export const buildPerformaLaporanBundle = (params: {
   const channelShare = computeChannelPostShare(filteredRaw);
   const monthlyPostShare = computeMonthlyPostShare(filteredRaw);
 
+  const isAnnualReport =
+    selectedMonth === 'all' || selectedMonth.startsWith('year:');
+
   const followerSeries = computeFollowerSeries(
     filteredRaw,
-    selectedMonth === 'all' || selectedMonth.startsWith('year:')
-      ? 'monthly'
-      : 'daily'
+    isAnnualReport ? 'monthly' : 'daily'
   );
   // Always derive start/end follower growth from daily snapshots so multi-month ranges start at day 1 (e.g. 1 Jan), not month-end
   const dailyFollowerSeries = computeFollowerSeries(filteredRaw, 'daily');
+  const weeklyFollowerSeries = computeFollowerSeries(filteredRaw, 'weekly');
+  const monthlyFollowerSeries = computeFollowerSeries(filteredRaw, 'monthly');
   const latestFollowers = computeLatestFollowersSnapshot(filteredRaw);
 
   const channelKeys: SocialChannelKey[] = ['ig', 'tiktok', 'x', 'fb'];
@@ -405,6 +429,30 @@ export const buildPerformaLaporanBundle = (params: {
   });
 
   const categoryStats = computeBreakdownStats(filteredRaw, 'category');
+  const heuristicStats = computeBreakdownStats(filteredRaw, 'heuristic');
+  const pillarStats = computePillarBreakdownStats(categoryStats).pillars;
+
+  const engagementTotals = filteredRaw.reduce(
+    (acc, r) => {
+      acc.likes += r.totalLikes || 0;
+      acc.comments += r.totalComments || 0;
+      acc.shares += r.totalShares || 0;
+      acc.saves += r.totalSaves || 0;
+      acc.totalRespon += r.totalRespon || 0;
+      acc.totalViews += r.totalViews || 0;
+      acc.totalPosts += r.totalPost || 0;
+      return acc;
+    },
+    {
+      likes: 0,
+      comments: 0,
+      shares: 0,
+      saves: 0,
+      totalRespon: 0,
+      totalViews: 0,
+      totalPosts: 0,
+    }
+  );
 
   const top3Posts: TopResponPostEntry[] = [...filteredRaw]
     .sort((a, b) => b.totalRespon - a.totalRespon)
@@ -462,16 +510,20 @@ export const buildPerformaLaporanBundle = (params: {
   const externalDigest = extractExternalDigest(eksternalItems, selectedMonth);
   const produksiKawasan = computeProduksiKawasanStats(filteredRaw);
 
-  // Build formal, concise, dynamic, non-templated narratives + Insights for all 9 sections
+  // Build formal, concise, dynamic, non-templated narratives + Insights for all sections
   const narratives = buildFormalNarratives({
     periodLabel,
     selectedMonth,
+    isAnnualReport,
     channelShare,
     monthlyPostShare,
     followerGrowth,
     latestFollowersTotal: latestFollowers.total,
     latestFollowersDateLabel: latestFollowers.latestDateLabel,
     categoryStats,
+    heuristicStats,
+    pillarStats,
+    engagementTotals,
     top3Posts,
     topViewsByChannel,
     erBenchmarks,
@@ -484,14 +536,22 @@ export const buildPerformaLaporanBundle = (params: {
 
   return {
     overrideKey: `__performa_report__${selectedMonth || 'all'}`,
+    selectedMonth,
+    isAnnualReport,
     periodLabel,
     channelShare,
     monthlyPostShare,
     followerGrowth,
     followerSeries,
+    dailyFollowerSeries,
+    weeklyFollowerSeries,
+    monthlyFollowerSeries,
     latestFollowersTotal: latestFollowers.total,
     latestFollowersDateLabel: latestFollowers.latestDateLabel,
     categoryStats,
+    heuristicStats,
+    pillarStats,
+    engagementTotals,
     top3Posts,
     topViewsByChannel,
     erBenchmarks,
@@ -668,12 +728,24 @@ const classifyTop3Theme = (
 const buildFormalNarratives = (ctx: {
   periodLabel: string;
   selectedMonth: string;
+  isAnnualReport: boolean;
   channelShare: { items: ChannelUploadShare[]; totalPosts: number };
   monthlyPostShare: MonthlyChannelSharePoint[];
   followerGrowth: FollowerChannelGrowth[];
   latestFollowersTotal: number;
   latestFollowersDateLabel: string;
   categoryStats: CategoryBreakdownItem[];
+  heuristicStats: CategoryBreakdownItem[];
+  pillarStats: PillarBreakdownItem[];
+  engagementTotals: {
+    likes: number;
+    comments: number;
+    shares: number;
+    saves: number;
+    totalRespon: number;
+    totalViews: number;
+    totalPosts: number;
+  };
   top3Posts: TopResponPostEntry[];
   topViewsByChannel: ChannelTopViewsGroup[];
   erBenchmarks: ChannelErBenchmark[];
@@ -686,6 +758,7 @@ const buildFormalNarratives = (ctx: {
   const {
     periodLabel,
     selectedMonth,
+    isAnnualReport,
     channelShare,
     monthlyPostShare,
     followerGrowth,
@@ -1390,6 +1463,152 @@ const buildFormalNarratives = (ctx: {
     produksiKawasanText = `${prodParts.join(' ')}\n\n${prodInsight}`;
   }
 
+  // -------------------------------------------------------------------------
+  // 10. TEMUAN PENTING (PERSPEKTIF KONSULTAN KOMUNIKASI DIGITAL)
+  // -------------------------------------------------------------------------
+  const { heuristicStats, pillarStats, engagementTotals } = ctx;
+  const pctDelta = (curr: number, base: number): number =>
+    base > 0 ? ((curr - base) / base) * 100 : 0;
+
+  const likesYoY = pctDelta(engagementTotals.likes, BASELINE_2025_ENGAGEMENT.likes);
+  const commentsYoY = pctDelta(
+    engagementTotals.comments,
+    BASELINE_2025_ENGAGEMENT.comments
+  );
+  const sharesYoY = pctDelta(
+    engagementTotals.shares,
+    BASELINE_2025_ENGAGEMENT.shares
+  );
+  const savesYoY = pctDelta(engagementTotals.saves, BASELINE_2025_ENGAGEMENT.saves);
+
+  const fmtSignedPct = (val: number): string =>
+    `${val >= 0 ? '+' : ''}${fmtDec(val, 1)}%`;
+
+  const topPillarByAvg = [...pillarStats].sort((a, b) => b.avgRespon - a.avgRespon)[0];
+  const eduPillar = pillarStats.find((p) => p.key === 'edukasi_sains');
+  const infoPillar = pillarStats.find((p) => p.key === 'informasi');
+  const repPillar = pillarStats.find((p) => p.key === 'reputasi');
+
+  const fungsionalHeu = heuristicStats.find((h) =>
+    h.name.toLowerCase().includes('fungsional')
+  );
+  const viralHeu = heuristicStats.find((h) =>
+    h.name.toLowerCase().includes('viral') || h.name.toLowerCase().includes('kritis')
+  );
+  const popHeu = heuristicStats.find((h) =>
+    h.name.toLowerCase().includes('budaya pop') || h.name.toLowerCase().includes('pop')
+  );
+
+  const growingCh = followerGrowth.filter((f) => (f.delta || 0) > 0);
+  const decliningCh = followerGrowth.filter((f) => (f.delta || 0) < 0);
+  const igGrowth = followerGrowth.find((f) => f.key === 'ig');
+  const tiktokGrowth = followerGrowth.find((f) => f.key === 'tiktok');
+  const xGrowth = followerGrowth.find((f) => f.key === 'x');
+  const fbGrowth = followerGrowth.find((f) => f.key === 'fb');
+
+  const intProd = produksiKawasan.produksiItems.find((i) => i.key === 'Internal');
+  const kolProd = produksiKawasan.produksiItems.find((i) => i.key === 'Kolaborasi');
+  const eksProd = produksiKawasan.produksiItems.find((i) => i.key === 'Eksternal');
+  const topProdUnit = produksiKawasan.unitItems[0];
+  const topAvgUnit = produksiKawasan.unitByAvgRespon[0];
+  const topKaw = produksiKawasan.kawasanItems[0];
+
+  const temuanLines: string[] = [];
+
+  if (isAnnualReport) {
+    temuanLines.push(
+      `1. **Lompatan Kualitas Interaksi Melampaui Sekadar Jangkauan**: Dibandingkan baseline 2025, sinyal keterlibatan bernilai tinggi melonjak tajam—Komentar ${fmtSignedPct(commentsYoY)}, Bagikan (Share) ${fmtSignedPct(sharesYoY)}, dan Simpan (Save) ${fmtSignedPct(savesYoY)}, melampaui pertumbuhan Suka (${fmtSignedPct(likesYoY)}). Artinya, audiens tidak hanya melihat lewat, tetapi mulai menjadikan konten BRIN sebagai rujukan yang layak didiskusikan, disimpan, dan disebarkan.`
+    );
+  } else {
+    temuanLines.push(
+      `1. **Kualitas Kedalaman Interaksi Publik**: Pada ${periodText}, akumulasi ${fmtInt(engagementTotals.totalRespon)} respon dari ${fmtInt(engagementTotals.totalPosts)} unggahan (${fmtInt(engagementTotals.totalViews)} penayangan) menunjukkan rasio bagikan dan simpan (${fmtInt(engagementTotals.shares)} share, ${fmtInt(engagementTotals.saves)} save) sebagai indikator utama nilai guna konten di mata audiens.`
+    );
+  }
+
+  if (eduPillar && repPillar) {
+    const gapText =
+      repPillar.avgRespon > 0
+        ? ` (${fmtDec(eduPillar.avgRespon / repPillar.avgRespon, 1)}× lebih tinggi dari Pilar Reputasi)`
+        : '';
+    temuanLines.push(
+      `2. **Ketimpangan Efektivitas Antar-Pilar Konten**: Pilar ${topPillarByAvg?.name || 'Edukasi Sains'} menjadi motor daya tarik utama (rata-rata ${fmtInt(topPillarByAvg?.avgRespon || 0)} respon/konten)${infoPillar ? `, sementara Pilar Informasi mencatat ${fmtInt(infoPillar.avgRespon)} respon/konten` : ''}. Sebaliknya, Pilar Reputasi menyumbang ${fmtDec(repPillar.sharePct, 1)}% porsi produksi namun hanya menghasilkan rata-rata ${fmtInt(repPillar.avgRespon)} respon/konten${gapText}, mengindikasikan kejenuhan audiens terhadap konten seremonial/ucapan konvensional.`
+    );
+  } else if (topPillarByAvg) {
+    temuanLines.push(
+      `2. **Dominasi Pilar Konten Bernilai Edukasi & Informasi**: Pilar ${topPillarByAvg.name} mencatat rata-rata respon tertinggi sebesar ${fmtInt(topPillarByAvg.avgRespon)} respon/konten (${fmtDec(topPillarByAvg.sharePct, 1)}% porsi produksi), menegaskan minat audiens digital BRIN pada substansi pengetahuan yang konkret dan relevan.`
+    );
+  }
+
+  if (viralHeu && fungsionalHeu && fungsionalHeu.avgRespon > 0) {
+    const mult = viralHeu.avgRespon / fungsionalHeu.avgRespon;
+    const popPart =
+      popHeu && popHeu.avgRespon > 0
+        ? ` dan Budaya Pop rata-rata ${fmtInt(popHeu.avgRespon)} respon (${fmtDec(popHeu.avgRespon / fungsionalHeu.avgRespon, 1)}×)`
+        : '';
+    temuanLines.push(
+      `3. **Peluang Besar pada Pengemasan Konten (Kemasan)**: Kemasan Fungsional masih mendominasi produksi sebesar ${fmtDec(fungsionalHeu.sharePct, 1)}% (rata-rata ${fmtInt(fungsionalHeu.avgRespon)} respon/konten). Padahal, kemasan Isu Viral/Sosial Kritis yang hanya ${fmtDec(viralHeu.sharePct, 1)}% produksi mampu memicu rata-rata ${fmtInt(viralHeu.avgRespon)} respon/konten (${fmtDec(mult, 1)}× Fungsional)${popPart}.`
+    );
+  }
+
+  if (growingCh.length > 0 || decliningCh.length > 0) {
+    const growDesc = growingCh
+      .map(
+        (c) =>
+          `${c.label} ${c.delta !== null && c.delta >= 0 ? '+' : ''}${fmtInt(c.delta || 0)} (${c.deltaPct !== null ? fmtSignedPct(c.deltaPct) : '-'})`
+      )
+      .join(', ');
+    const decDesc = decliningCh
+      .map(
+        (c) =>
+          `${c.label} ${fmtInt(c.delta || 0)} (${c.deltaPct !== null ? fmtSignedPct(c.deltaPct) : '-'})`
+      )
+      .join(', ');
+    temuanLines.push(
+      `4. **Divergensi Kinerja Antar-Kanal Digital**: Kanal visual dan video pendek mencatat momentum pertumbuhan kuat${growDesc ? ` (${growDesc})` : ''}, sedangkan kanal berbasis teks/komunitas lama mengalami kontraksi${decDesc ? ` (${decDesc})` : ''}. Hal ini menegaskan pergeseran perilaku audiens sains Indonesia menuju format visual cepat dan story-driven${igGrowth && tiktokGrowth && (tiktokGrowth.deltaPct || 0) > (igGrowth.deltaPct || 0) ? ', dengan TikTok sebagai mesin akuisisi tercepat' : ''}.`
+    );
+  } else if (xGrowth || fbGrowth) {
+    temuanLines.push(
+      `4. **Konsolidasi Basis Audiens Lintas Kanal**: Total pengikut gabungan berada di ${fmtInt(latestFollowersTotal)}. Strategi distribusi lintas platform perlu disesuaikan karakter masing-masing kanal agar pertumbuhan tidak hanya bertumpu pada satu ekosistem.`
+    );
+  }
+
+  if (sentimentSummary.totalComments > 0) {
+    const extNote = externalDigest.hasData
+      ? ` Di ruang eksternal (${externalDigest.periodLabel}), pemberitaan media relatif stabil dengan sentimen positif ${fmtDec(externalDigest.sentimentPct.Positif, 1)}% dan negatif hanya ${fmtDec(externalDigest.sentimentPct.Negatif, 1)}%, menunjukkan tantangan persepsi lebih terkonsentrasi di ruang dialog komentar medsos resmi daripada krisis media massa.`
+      : '';
+    temuanLines.push(
+      `5. **Kesenjangan Persepsi & Ekspektasi Publik**: Proporsi komentar Positif tercatat ${fmtDec(sentimentSummary.posPct, 1)}%, Netral ${fmtDec(sentimentSummary.netPct, 1)}%, dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}%. Tingginya atensi pada isu strategis dan layanan publik sering dibarengi ekspektasi kritis terhadap dampak nyata riset bagi masyarakat.${extNote}`
+    );
+  }
+
+  if (intProd && kolProd && eksProd) {
+    const unitNote =
+      topProdUnit && topAvgUnit && topProdUnit.name !== topAvgUnit.name
+        ? ` Selain itu, volume pasokan konten terbesar datang dari ${topProdUnit.name} (${fmtDec(topProdUnit.sharePct, 1)}%), sedangkan daya respon rata-rata tertinggi dicetak oleh ${topAvgUnit.name} (${fmtInt(topAvgUnit.avgRespon)} respon/konten).`
+        : topAvgUnit
+          ? ` Unit dengan rata-rata respon tertinggi adalah ${topAvgUnit.name} (${fmtInt(topAvgUnit.avgRespon)} respon/konten).`
+          : '';
+    temuanLines.push(
+      `6. **Sentralisasi Produksi & Potensi Ekosistem Unit Riset**: Produksi Internal masih menanggung ${fmtDec(intProd.pct, 1)}% beban konten (Kolaborasi ${fmtDec(kolProd.pct, 1)}%, Eksternal ${fmtDec(eksProd.pct, 1)}%)${topKaw ? `, dengan kontribusi kawasan terkonsentrasi di ${topKaw.name} (${fmtDec(topKaw.pct, 1)}%)` : ''}.${unitNote}`
+    );
+  }
+
+  const temuanPenting = temuanLines.join('\n');
+
+  // -------------------------------------------------------------------------
+  // 11. REKOMENDASI STRATEGIS (PERSPEKTIF KONSULTAN KOMUNIKASI DIGITAL)
+  // -------------------------------------------------------------------------
+  const rekomendasiLines: string[] = [
+    `1. **Rebalancing Portofolio Editorial (Kurangi Seremoni, Perkuat Substansi)**: Pangkas porsi unggahan seremonial/ucapan konvensional pada Pilar Reputasi (arahkan ke kanal sekunder seperti Stories atau ringkasan bulanan), lalu realokasikan slot feed utama ke Pilar Edukasi Sains (${eduPillar ? `Risnov & Penemuan Baru` : 'riset unggulan'}) dan Pilar Informasi yang langsung menjawab kebutuhan publik.`,
+    `2. **Skalakan Kemasan Isu Viral/Sosial Kritis & Budaya Pop dengan Pagar Editorial**: Naikkan porsi konten berkemasan relevan-kontekstual (bukan sekadar Fungsional) menjadi minimal 15–20% dari kalender bulanan—menghubungkan riset BRIN dengan isu hangat, fenomena alam, atau budaya pop. Tetapkan protokol fact-check cepat agar kecepatan respons tetap menjaga wibawa dan akurasi ilmiah.`,
+    `3. **Strategi Kanal Dua Jalur (Akselerasi Visual, Revitalisasi Teks)**: Perkuat produksi video vertikal berorientasi retensi dan simpan/bagikan (Save/Share) untuk Instagram Reels dan TikTok guna mempertahankan laju akuisisi pengikut. Untuk X dan Facebook, hentikan sekadar cross-posting pasif—reposisi X menjadi kanal diskusi cepat/utas berbasis data & klarifikasi isu, serta Facebook untuk konten layanan publik dan cerita berdampak lokal.`,
+    `4. **Konversi Engagement Menjadi Kepercayaan Publik (Impact Storytelling)**: Ubah pendekatan narasi dari "apa yang dilakukan lembaga" menjadi "apa manfaat risetnya bagi warga" (problem–solution–impact). Lengkapi dengan SOP respons komentar kritis yang empatik, berbasis data, dan cepat pada 2–4 jam pertama pasca-unggah untuk meredam eskalasi sentimen negatif.`,
+    `5. **Desentralisasi Produksi lewat Skema Kolaborasi & Humas Kawasan**: Kurangi ketergantungan pada tim inti BKPUK dengan membentuk pipeline produksi bersama Organisasi Riset/Kedeputian berdaya respon tinggi${topAvgUnit ? ` (seperti ${topAvgUnit.name})` : ''} dan memperluas peran humas kawasan di luar kontributor utama. Sediakan panduan template visual/naskah singkat agar kualitas tetap seragam dan mudah direplikasi.`,
+    `6. **Evaluasi KPI Berbasis Nilai, Bukan Volume Posting**: Jadikan rata-rata respon per konten, Share, Save, Engagement Rate terhadap batas ideal kanal, dan pergeseran sentimen komentar sebagai indikator rapat evaluasi bulanan—bukan semata jumlah unggahan. Pertahankan konsistensi pemantauan silang antara kanal resmi dan Monitor Eksternal agar isu strategis dapat diantisipasi lebih dini.`,
+  ];
+
+  const rekomendasi = rekomendasiLines.join('\n');
+
   return {
     proporsiKonten,
     pertumbuhanFollowers,
@@ -1400,5 +1619,7 @@ const buildFormalNarratives = (ctx: {
     sentimenIsi,
     produksiKawasan: produksiKawasanText,
     monitorEksternal,
+    temuanPenting,
+    rekomendasi,
   };
 };
