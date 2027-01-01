@@ -377,12 +377,47 @@ export const formatPerformaLaporanCopyText = (params: {
   };
   positivePointers?: string[];
   negativePointers?: string[];
+  annualEngagement?: {
+    totalPosts: number;
+    totalViews: number;
+    combined: { current: number; baseline: number; diffPct: number; ratioPct: number };
+    items: Array<{
+      label: string;
+      current: number;
+      baseline: number;
+      diffPct: number;
+      ratioPct: number;
+    }>;
+  };
 }): string => {
+  const fmtN = (n: number) => Math.round(n).toLocaleString('id-ID');
+  const fmtP = (n: number) => n.toFixed(1).replace('.', ',');
+  const fmtSignedP = (n: number) => `${n >= 0 ? '+' : ''}${fmtP(n)}%`;
+
   const lines: string[] = [
     `LAPORAN PERFORMA KONTEN & MONITOR EKSTERNAL BRIN`,
     `Periode Analisis: ${params.periodLabel}`,
     '',
   ];
+
+  if (params.annualEngagement) {
+    const ae = params.annualEngagement;
+    lines.push('RINGKASAN CAPAIAN INTERAKSI TAHUNAN (vs 2025)');
+    lines.push(
+      `Total Interaksi: ${fmtN(ae.combined.current)} (${fmtSignedP(ae.combined.diffPct)} vs 2025 | Capaian ${fmtP(ae.combined.ratioPct)}% dari ${fmtN(ae.combined.baseline)})`
+    );
+    for (const item of ae.items) {
+      lines.push(
+        `- ${item.label}: ${fmtN(item.current)} (${fmtSignedP(item.diffPct)} vs 2025 | Capaian ${fmtP(item.ratioPct)}% dari ${fmtN(item.baseline)})`
+      );
+    }
+    if (ae.totalPosts > 0 || ae.totalViews > 0) {
+      lines.push(
+        `Total Unggahan: ${fmtN(ae.totalPosts)} · Total Penayangan: ${fmtN(ae.totalViews)}`
+      );
+    }
+    lines.push('');
+  }
 
   for (const sec of params.sections) {
     lines.push(`${sec.number}. ${sec.title}`);

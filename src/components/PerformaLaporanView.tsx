@@ -16,7 +16,10 @@ import {
   PerformaLaporanBundle,
   ReportSectionId,
 } from '../services/performaReportService';
-import { SOCIAL_CHANNEL_BRANDS } from '../services/contentPerformanceService';
+import {
+  BASELINE_2025_ENGAGEMENT,
+  SOCIAL_CHANNEL_BRANDS,
+} from '../services/contentPerformanceService';
 import {
   ChannelUploadPieChart,
   EngagementRateGaugeGrid,
@@ -220,6 +223,32 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
     setEditingSection(null);
   };
 
+  const annualEngagement = useMemo(() => {
+    if (!bundle.isAnnualReport) return undefined;
+    const t = bundle.engagementTotals;
+    const b = BASELINE_2025_ENGAGEMENT;
+    const makeStat = (label: string, current: number, baseline: number) => {
+      const diff = current - baseline;
+      const diffPct = baseline > 0 ? (diff / baseline) * 100 : 0;
+      const ratioPct = baseline > 0 ? (current / baseline) * 100 : 0;
+      return { label, current, baseline, diff, diffPct, ratioPct };
+    };
+    const combinedCurrent = t.likes + t.comments + t.shares + t.saves;
+    const combinedBaseline = b.likes + b.comments + b.shares + b.saves;
+    return {
+      year: b.year,
+      totalPosts: t.totalPosts,
+      totalViews: t.totalViews,
+      combined: makeStat('Total Interaksi', combinedCurrent, combinedBaseline),
+      items: [
+        makeStat('Likes', t.likes, b.likes),
+        makeStat('Comments', t.comments, b.comments),
+        makeStat('Shares', t.shares, b.shares),
+        makeStat('Saves', t.saves, b.saves),
+      ],
+    };
+  }, [bundle.engagementTotals, bundle.isAnnualReport]);
+
   const handleCopyReport = async () => {
     const text = formatPerformaLaporanCopyText({
       periodLabel: bundle.periodLabel,
@@ -241,6 +270,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
       produksiKawasan: bundle.produksiKawasan,
       positivePointers: bundle.positiveSubstancePointers,
       negativePointers: bundle.negativeSubstancePointers,
+      annualEngagement,
     });
     const ok = await copyTextToClipboard(text);
     if (ok) {
@@ -793,6 +823,103 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
 
         {/* 7 Formal Narrative + Restrained Visual Sections */}
         <div className="divide-y divide-slate-200 print:divide-y-0 print:space-y-8">
+          {/* ANNUAL OPENING: TOTAL INTERAKSI & CAPAIAN VS TAHUN LALU */}
+          {annualEngagement && (
+            <section className="px-6 py-6 sm:px-8 print:px-0 print:pt-1 print:pb-3 print-avoid-break">
+              <div className="border border-slate-200 border-l-4 border-l-[#064CFA] rounded-lg bg-slate-50/60 print:bg-white print:border-slate-300 print:border-l-[#064CFA] p-5 sm:p-6 print:p-5 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 border-b border-slate-200 pb-4">
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[#064CFA]">
+                      Capaian Interaksi Tahunan vs {annualEngagement.year}
+                    </div>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <span className="font-mono-tabular text-3xl sm:text-4xl print:text-[32px] font-bold tracking-tight text-slate-900">
+                        {fmtInt(annualEngagement.combined.current)}
+                      </span>
+                      <span
+                        className={`font-mono-tabular text-sm font-bold ${
+                          annualEngagement.combined.diffPct >= 0
+                            ? 'text-emerald-700'
+                            : 'text-red-700'
+                        }`}
+                      >
+                        {annualEngagement.combined.diffPct >= 0 ? '▲ +' : '▼ '}
+                        {fmtDec(annualEngagement.combined.diffPct, 1)}%
+                      </span>
+                    </div>
+                    <p className="text-xs print:text-[12.5px] text-slate-600">
+                      Total interaksi gabungan (Likes, Comments, Shares, Saves) ·{' '}
+                      <span className="font-semibold text-slate-800">
+                        Capaian {fmtDec(annualEngagement.combined.ratioPct, 1)}%
+                      </span>{' '}
+                      dari {annualEngagement.year} (
+                      <span className="font-mono-tabular">
+                        {fmtInt(annualEngagement.combined.baseline)}
+                      </span>
+                      )
+                    </p>
+                  </div>
+
+                  {(annualEngagement.totalPosts > 0 ||
+                    annualEngagement.totalViews > 0) && (
+                    <div className="flex items-center gap-6 shrink-0 text-xs">
+                      <div>
+                        <div className="text-slate-500">Total Unggahan</div>
+                        <div className="font-mono-tabular text-base font-bold text-slate-900">
+                          {fmtInt(annualEngagement.totalPosts)}
+                        </div>
+                      </div>
+                      <div className="border-l border-slate-200 pl-6">
+                        <div className="text-slate-500">Total Penayangan</div>
+                        <div className="font-mono-tabular text-base font-bold text-slate-900">
+                          {fmtInt(annualEngagement.totalViews)}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-4 sm:gap-5">
+                  {annualEngagement.items.map((item) => {
+                    const isUp = item.diffPct >= 0;
+                    return (
+                      <div
+                        key={item.label}
+                        className="bg-white border border-slate-200/80 print:border-slate-200 rounded-md p-3.5 space-y-1.5"
+                      >
+                        <div className="text-xs font-medium text-slate-500">
+                          {item.label}
+                        </div>
+                        <div className="font-mono-tabular text-lg sm:text-xl print:text-[18px] font-bold text-slate-900">
+                          {fmtInt(item.current)}
+                        </div>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-[11px] font-mono-tabular pt-0.5">
+                          <span
+                            className={`font-bold ${
+                              isUp ? 'text-emerald-700' : 'text-red-700'
+                            }`}
+                          >
+                            {isUp ? '▲ +' : '▼ '}
+                            {fmtDec(item.diffPct, 1)}%
+                          </span>
+                          <span className="text-slate-600 font-sans">
+                            Capaian{' '}
+                            <span className="font-mono-tabular font-semibold text-slate-800">
+                              {fmtDec(item.ratioPct, 1)}%
+                            </span>
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono-tabular">
+                          {annualEngagement.year}: {fmtInt(item.baseline)}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* 1. TREN PROPORSI POSTINGAN */}
           <section className="px-6 py-6 sm:px-8 print:px-0 print:py-1 space-y-4">
             {renderSectionHeader(SECTION_DEFS[0])}
