@@ -423,7 +423,9 @@ export const ChannelUploadPieChart: React.FC<{
   items: ChannelUploadShare[];
   totalPosts: number;
   periodLabel: string;
-}> = ({ items, totalPosts, periodLabel }) => {
+  variant?: 'dashboard' | 'deck';
+}> = ({ items, totalPosts, periodLabel, variant = 'dashboard' }) => {
+  const isDeck = variant === 'deck';
   const svgRef = useRef<SVGSVGElement | null>(null);
 
   const slices = useMemo(() => {
@@ -480,31 +482,33 @@ export const ChannelUploadPieChart: React.FC<{
   const centerSlice = topChannel;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-base font-semibold text-slate-900">
-            1. Proporsi Unggahan per Kanal
-          </h3>
+    <div className={isDeck ? 'space-y-5' : 'space-y-4'}>
+      {!isDeck && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-slate-900">
+              1. Proporsi Unggahan per Kanal
+            </h3>
+          </div>
+          <CopyPngBtn
+            svgRef={svgRef}
+            title="Proporsi Unggahan per Kanal BRIN"
+            subtitle={`Persentase distribusi unggahan 4 kanal · ${periodLabel}`}
+            legendLabels={items.map((i) => ({
+              label: `${i.label} (${fmtDec(i.pct, 1)}%)`,
+              color: i.color,
+            }))}
+            filename="brin-proporsi-unggahan-kanal.png"
+          />
         </div>
-        <CopyPngBtn
-          svgRef={svgRef}
-          title="Proporsi Unggahan per Kanal BRIN"
-          subtitle={`Persentase distribusi unggahan 4 kanal · ${periodLabel}`}
-          legendLabels={items.map((i) => ({
-            label: `${i.label} (${fmtDec(i.pct, 1)}%)`,
-            color: i.color,
-          }))}
-          filename="brin-proporsi-unggahan-kanal.png"
-        />
-      </div>
+      )}
 
-      <div className="flex flex-col sm:flex-row print:flex-row items-center gap-6 print:gap-5">
+      <div className={`flex flex-col sm:flex-row print:flex-row items-center ${isDeck ? 'gap-9' : 'gap-6 print:gap-5'}`}>
         <div className="relative shrink-0">
           <svg
             ref={svgRef}
             viewBox="0 0 260 260"
-            className="w-60 h-60 print:w-52 print:h-52 select-none"
+            className={isDeck ? 'w-[320px] h-[320px] select-none' : 'w-60 h-60 print:w-52 print:h-52 select-none'}
             role="img"
             aria-label="Donut chart proporsi unggahan per kanal media sosial BRIN"
           >
@@ -652,18 +656,18 @@ export const ChannelUploadPieChart: React.FC<{
             return (
               <div
                 key={it.key}
-                className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-sm rounded px-1.5 -mx-1.5"
+                className={`${isDeck ? 'py-4 text-base' : 'py-2.5 text-sm'} first:pt-0 last:pb-0 flex items-center justify-between gap-3 rounded px-1.5 -mx-1.5`}
               >
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <SocialPlatformBadge channel={it.key} color={it.color} size="sm" />
+                <div className="flex items-center gap-3 min-w-0 flex-1">
+                  <SocialPlatformBadge channel={it.key} color={it.color} size={isDeck ? 'md' : 'sm'} />
                   <div className="min-w-0 flex-1">
                     <div
-                      className="font-semibold truncate"
+                      className={`${isDeck ? 'text-[17px]' : ''} font-semibold truncate`}
                       style={{ color: brand.textColor }}
                     >
                       {it.label}
                     </div>
-                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+                    <div className={`w-full ${isDeck ? 'h-2.5 mt-1.5' : 'h-1.5 mt-1'} bg-slate-100 rounded-full overflow-hidden`}>
                       <div
                         className="h-full rounded-full transition-all duration-200"
                         style={{
@@ -679,7 +683,7 @@ export const ChannelUploadPieChart: React.FC<{
                 </div>
                 <div className="shrink-0 font-mono-tabular text-right">
                   <span
-                    className="text-sm font-semibold"
+                    className={`${isDeck ? 'text-[17px]' : 'text-sm'} font-bold`}
                     style={{ color: brand.textColor }}
                   >
                     {fmtInt(it.posts)} unggahan
@@ -688,9 +692,9 @@ export const ChannelUploadPieChart: React.FC<{
               </div>
             );
           })}
-          <div className="pt-2.5 flex items-center justify-between text-xs text-slate-500">
+          <div className={`${isDeck ? 'pt-4 text-[15px]' : 'pt-2.5 text-xs'} flex items-center justify-between text-slate-500`}>
             <span>Total Unggahan Terhitung</span>
-            <span className="font-mono-tabular font-semibold text-slate-900">
+            <span className={`font-mono-tabular font-bold text-slate-900 ${isDeck ? 'text-[17px]' : ''}`}>
               {fmtInt(totalPosts)} unggahan
             </span>
           </div>
@@ -920,15 +924,15 @@ export const FollowerMultiLineChart: React.FC<{
 
   const chartGeom = useMemo(() => {
     const W = 840;
-    const padL = 70;
-    const padR = 46;
-    const padT = 20;
-    const plotH = compact ? 152 : 196;
-    const axisY = padT + plotH + 17;
-    const dividerY = axisY + 9;
-    const deltaRowStep = compact ? 14.5 : 16.5;
-    const deltaStartY = dividerY + (compact ? 14 : 16);
-    const padB = (axisY - (padT + plotH)) + 16 + activeChannels.length * deltaRowStep + 10;
+    const padL = 74;
+    const padR = 48;
+    const padT = 18;
+    const plotH = compact ? 158 : 196;
+    const axisY = padT + plotH + 19;
+    const dividerY = axisY + 10;
+    const deltaRowStep = compact ? 16 : 17;
+    const deltaStartY = dividerY + (compact ? 15.5 : 16.5);
+    const padB = (axisY - (padT + plotH)) + 18 + activeChannels.length * deltaRowStep + 10;
     const H = padT + plotH + padB;
     const plotW = W - padL - padR;
 
@@ -1058,8 +1062,9 @@ export const FollowerMultiLineChart: React.FC<{
     [focusedChannel, latestSummary]
   );
 
-  const deltaFontSize =
-    monthlyDeltaData.length >= 11 ? 8.4 : monthlyDeltaData.length >= 8 ? 9 : 9.6;
+  const deltaFontSize = compact
+    ? (monthlyDeltaData.length >= 11 ? 9.4 : monthlyDeltaData.length >= 8 ? 10 : 10.8)
+    : (monthlyDeltaData.length >= 11 ? 8.4 : monthlyDeltaData.length >= 8 ? 9 : 9.6);
 
   return (
     <div className={compact ? 'space-y-2' : 'space-y-3.5'}>
@@ -1095,7 +1100,7 @@ export const FollowerMultiLineChart: React.FC<{
       )}
 
       {/* Interactive Social Follower Profile Cards (filter channel inside chart, no pop-up) */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${compact ? 'gap-2' : 'gap-3'}`}>
+      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${compact ? 'grid-cols-4 gap-2.5' : 'gap-3'}`}>
         {latestSummary.map((ch) => {
           const isFocused = focusedChannel === ch.key;
           const isDimmed = focusedChannel !== null && !isFocused;
@@ -1107,7 +1112,7 @@ export const FollowerMultiLineChart: React.FC<{
               onClick={() =>
                 setFocusedChannel((prev) => (prev === ch.key ? null : ch.key))
               }
-              className={`text-left border rounded-lg ${compact ? 'px-3 py-1.5' : 'px-3.5 py-2.5'} transition-colors ${
+              className={`text-left border rounded-lg ${compact ? 'px-3.5 py-2' : 'px-3.5 py-2.5'} transition-colors ${
                 isFocused
                   ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900'
                   : 'border-slate-200 bg-white hover:border-slate-300'
@@ -1117,7 +1122,7 @@ export const FollowerMultiLineChart: React.FC<{
                 <div className="flex items-center gap-2 min-w-0">
                   <SocialPlatformBadge channel={ch.key} color={ch.color} size="sm" />
                   <span
-                    className="text-xs font-bold truncate"
+                    className={`${compact ? 'text-[13.5px]' : 'text-xs'} font-bold truncate`}
                     style={{ color: brand.textColor }}
                   >
                     {ch.short}
@@ -1140,24 +1145,24 @@ export const FollowerMultiLineChart: React.FC<{
                 )}
               </div>
 
-              <div className={`${compact ? 'mt-1' : 'mt-2'} flex items-end justify-between gap-2`}>
+              <div className={`${compact ? 'mt-1.5' : 'mt-2'} flex items-end justify-between gap-2`}>
                 <div className="flex items-center gap-1.5">
-                  <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="text-sm font-semibold text-slate-900 font-mono-tabular">
+                  <Users className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span className={`${compact ? 'text-[17px]' : 'text-sm'} font-bold text-slate-900 font-mono-tabular`}>
                     {ch.lastVal !== null ? fmtInt(ch.lastVal) : '-'}
                   </span>
                 </div>
 
                 {ch.delta !== null && (
                   <span
-                    className={`inline-flex items-center gap-0.5 text-xs font-mono-tabular font-semibold ${
+                    className={`inline-flex items-center gap-0.5 ${compact ? 'text-[13px]' : 'text-xs'} font-mono-tabular font-bold ${
                       ch.delta >= 0 ? 'text-emerald-700' : 'text-red-700'
                     }`}
                   >
                     {ch.delta >= 0 ? (
-                      <ArrowUpRight className="w-3 h-3" />
+                      <ArrowUpRight className="w-3.5 h-3.5" />
                     ) : (
-                      <ArrowDownRight className="w-3 h-3" />
+                      <ArrowDownRight className="w-3.5 h-3.5" />
                     )}
                     {ch.delta >= 0 ? '+' : ''}
                     {fmtInt(ch.delta)}
@@ -1171,8 +1176,8 @@ export const FollowerMultiLineChart: React.FC<{
 
       {/* Crowd Pictogram Scale */}
       {crowdPictogram.length > 0 && (
-        <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${compact ? 'px-3 py-1' : 'px-3.5 py-2'} bg-slate-50/70 border border-slate-200/80 rounded-lg`}>
-          <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-600">
+        <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${compact ? 'px-3.5 py-1.5' : 'px-3.5 py-2'} bg-slate-50/70 border border-slate-200/80 rounded-lg`}>
+          <div className={`flex items-center gap-2 ${compact ? 'text-[12.5px]' : 'text-[11px] sm:text-xs'} text-slate-600`}>
             <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             <span>Peta Massa Followers Saat Ini (1 ikon ≈ 5% total audiens):</span>
           </div>
@@ -1204,7 +1209,7 @@ export const FollowerMultiLineChart: React.FC<{
         <svg
           ref={svgRef}
           viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`}
-          className={`w-full h-auto ${compact ? 'max-h-[295px]' : 'max-h-[360px]'} select-none overflow-hidden`}
+          className={`w-full h-auto ${compact ? 'max-h-[305px]' : 'max-h-[360px]'} select-none overflow-hidden`}
           role="img"
           aria-label="Grafik garis akumulasi jumlah followers per bulan beserta angka selisih bulanan tiap kanal"
         >
@@ -1243,9 +1248,10 @@ export const FollowerMultiLineChart: React.FC<{
               />
               <text
                 x={chartGeom.padL - 8}
-                y={t.y + 3.5}
+                y={t.y + 4}
                 textAnchor="end"
-                fontSize="10"
+                fontSize={compact ? '11' : '10'}
+                fontWeight={compact ? '600' : '400'}
                 fill="#64748B"
               >
                 {t.label}
@@ -1351,8 +1357,8 @@ export const FollowerMultiLineChart: React.FC<{
             <text
               key={`tag-${lbl.key}`}
               x={lbl.x}
-              y={lbl.y + 3.5}
-              fontSize="10"
+              y={lbl.y + 4}
+              fontSize={compact ? '11.5' : '10'}
               fontWeight="700"
               fill={lbl.color}
             >
@@ -1367,7 +1373,7 @@ export const FollowerMultiLineChart: React.FC<{
               x={chartGeom.xFor(mIdx)}
               y={chartGeom.axisY}
               textAnchor="middle"
-              fontSize="10"
+              fontSize={compact ? '11.5' : '10'}
               fontWeight="700"
               fill="#334155"
             >
@@ -1380,7 +1386,7 @@ export const FollowerMultiLineChart: React.FC<{
             x={chartGeom.padL - 8}
             y={chartGeom.axisY}
             textAnchor="end"
-            fontSize="8.5"
+            fontSize={compact ? '9.8' : '8.5'}
             fontWeight="600"
             fill="#94A3B8"
           >
@@ -1402,10 +1408,10 @@ export const FollowerMultiLineChart: React.FC<{
             return (
               <g key={`delta-row-${ch.key}`}>
                 <rect
-                  x={chartGeom.padL - 36}
-                  y={rowY - 7}
-                  width={7}
-                  height={7}
+                  x={chartGeom.padL - 38}
+                  y={rowY - 7.5}
+                  width={8}
+                  height={8}
                   rx={1.5}
                   fill={ch.key === 'ig' ? '#E1306C' : ch.color}
                 />
@@ -1413,7 +1419,7 @@ export const FollowerMultiLineChart: React.FC<{
                   x={chartGeom.padL - 8}
                   y={rowY}
                   textAnchor="end"
-                  fontSize="9"
+                  fontSize={compact ? '10.5' : '9'}
                   fontWeight="700"
                   fill={brand.textColor}
                 >
@@ -2378,27 +2384,29 @@ export const PillarContentComparisonChart: React.FC<{
   })();
 
   return (
-    <div className="space-y-4">
+    <div className={compact ? 'space-y-2' : 'space-y-4'}>
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+      {!compact && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+          </div>
+          <CopyPngBtn
+            svgRef={svgRef}
+            title={title}
+            subtitle="Produksi Konten vs Rata-rata Respon / Konten"
+            legendLabels={prepared.leftCol.groups.map((g) => ({
+              label: `${g.pillarName}: ${fmtDec(g.sharePct, 1)}% | ${fmtDec(g.respPct, 1)}%`,
+              color: g.color,
+            }))}
+            filename={pngFilename}
+          />
         </div>
-        <CopyPngBtn
-          svgRef={svgRef}
-          title={title}
-          subtitle="Produksi Konten vs Rata-rata Respon / Konten"
-          legendLabels={prepared.leftCol.groups.map((g) => ({
-            label: `${g.pillarName}: ${fmtDec(g.sharePct, 1)}% | ${fmtDec(g.respPct, 1)}%`,
-            color: g.color,
-          }))}
-          filename={pngFilename}
-        />
-      </div>
+      )}
 
       {/* Single compact interactive highlight strip */}
       {spotlight && (
-        <div className="bg-slate-50/80 border border-slate-200 rounded-md px-3.5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs">
+        <div className={`bg-slate-50/80 border border-slate-200 rounded-md px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 ${compact ? 'text-[13.5px]' : 'text-xs'}`}>
           <div className="flex items-center gap-2 min-w-0">
             <span
               className="w-2.5 h-2.5 rounded-xs shrink-0"
@@ -2443,7 +2451,7 @@ export const PillarContentComparisonChart: React.FC<{
           viewBox={`0 0 ${svgW} ${svgH}`}
           className={
             compact
-              ? 'w-full h-auto max-h-[370px] select-none'
+              ? 'w-full h-auto max-h-[380px] select-none'
               : 'w-full h-auto min-w-[620px] print:min-w-0 select-none'
           }
           role="img"
@@ -2973,27 +2981,29 @@ export const ProductionVsResponseFlowChart: React.FC<{
         : null;
 
   return (
-    <div className="space-y-4">
+    <div className={compact ? 'space-y-2' : 'space-y-4'}>
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+      {!compact && (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+          </div>
+          <CopyPngBtn
+            svgRef={svgRef}
+            title={title}
+            subtitle={`${leftColumnLabel} vs ${rightColumnLabel}`}
+            legendLabels={prepared.leftBlocks.map((b) => ({
+              label: `${b.name}: ${fmtDec(b.item.sharePct, 1)}% | ${fmtDec(prepared.respPctMap.get(b.name) ?? 0, 1)}%`,
+              color: b.color,
+            }))}
+            filename={pngFilename}
+          />
         </div>
-        <CopyPngBtn
-          svgRef={svgRef}
-          title={title}
-          subtitle={`${leftColumnLabel} vs ${rightColumnLabel}`}
-          legendLabels={prepared.leftBlocks.map((b) => ({
-            label: `${b.name}: ${fmtDec(b.item.sharePct, 1)}% | ${fmtDec(prepared.respPctMap.get(b.name) ?? 0, 1)}%`,
-            color: b.color,
-          }))}
-          filename={pngFilename}
-        />
-      </div>
+      )}
 
       {/* Interactive Comparison Highlight Strip */}
       {spotlightInfo && (
-        <div className="bg-slate-50/80 border border-slate-200 rounded-md px-3.5 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 text-xs">
+        <div className={`bg-slate-50/80 border border-slate-200 rounded-md px-4 py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 ${compact ? 'text-[13.5px]' : 'text-xs'}`}>
           <div className="flex items-center gap-2 min-w-0">
             <span
               className="w-2.5 h-2.5 rounded-xs shrink-0"
@@ -3028,7 +3038,7 @@ export const ProductionVsResponseFlowChart: React.FC<{
               </span>
             </span>
             <span
-              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-semibold text-[11px] border ${
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold ${compact ? 'text-[12px]' : 'text-[11px]'} border ${
                 spotlightInfo.shift > 0
                   ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
                   : spotlightInfo.shift < 0
@@ -3055,7 +3065,7 @@ export const ProductionVsResponseFlowChart: React.FC<{
           viewBox={`0 0 ${svgW} ${svgH}`}
           className={
             compact
-              ? 'w-full h-auto max-h-[370px] select-none'
+              ? 'w-full h-auto max-h-[380px] select-none'
               : 'w-full h-auto min-w-[540px] print:min-w-0 select-none'
           }
           role="img"
@@ -3320,40 +3330,40 @@ export const TopResponPostsTable: React.FC<{
   const maxTopPostRespon = Math.max(1, topPosts[0]?.totalRespon || 1);
 
   return (
-    <div className={compact ? 'space-y-2.5' : 'space-y-4'}>
+    <div className={compact ? 'space-y-3' : 'space-y-4'}>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Hand className="w-4 h-4 text-[#064CFA] shrink-0" />
-          <h3 className="text-base font-semibold text-slate-900">
-            5. Konten dengan Respon Audiens Tertinggi
+          <Hand className={`${compact ? 'w-5 h-5' : 'w-4 h-4'} text-[#064CFA] shrink-0`} />
+          <h3 className={`${compact ? 'text-[17px]' : 'text-base'} font-bold text-slate-900`}>
+            {compact ? 'Top 5 Konten dengan Respon Audiens Tertinggi' : '5. Konten dengan Respon Audiens Tertinggi'}
           </h3>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+        <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 ${compact ? 'text-[13px]' : 'text-xs'} text-slate-500`}>
           <span className="inline-flex items-center gap-1 text-rose-600 font-medium">
-            <Heart className="w-3 h-3" /> Suka
+            <Heart className="w-3.5 h-3.5" /> Suka
           </span>
           <span className="inline-flex items-center gap-1 text-blue-600 font-medium">
-            <MessageCircle className="w-3 h-3" /> Komentar
+            <MessageCircle className="w-3.5 h-3.5" /> Komentar
           </span>
           <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-            <Share2 className="w-3 h-3" /> Bagikan
+            <Share2 className="w-3.5 h-3.5" /> Bagikan
           </span>
           <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
-            <Bookmark className="w-3 h-3" /> Simpan
+            <Bookmark className="w-3.5 h-3.5" /> Simpan
           </span>
         </div>
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-xs">
+        <table className={`w-full ${compact ? 'text-[14.5px]' : 'text-xs'}`}>
           <thead>
-            <tr className="border-b border-slate-200 text-slate-500 text-left">
-              <th className="py-2 pr-3 font-medium w-8">#</th>
-              <th className="py-2 pr-3 font-medium">Tanggal</th>
-              <th className="py-2 pr-3 font-medium">Judul / Topik</th>
-              <th className="py-2 pr-3 font-medium">Kategori</th>
-              <th className="py-2 pr-3 font-medium">Kemasan</th>
-              <th className="py-2 text-right font-medium min-w-[140px] print:min-w-0">
+            <tr className="border-b-2 border-slate-200 text-slate-500 text-left">
+              <th className={`${compact ? 'py-2.5' : 'py-2'} pr-3 font-semibold w-9`}>#</th>
+              <th className={`${compact ? 'py-2.5' : 'py-2'} pr-3 font-semibold`}>Tanggal</th>
+              <th className={`${compact ? 'py-2.5' : 'py-2'} pr-3 font-semibold`}>Judul / Topik</th>
+              <th className={`${compact ? 'py-2.5' : 'py-2'} pr-3 font-semibold`}>Kategori</th>
+              <th className={`${compact ? 'py-2.5' : 'py-2'} pr-3 font-semibold`}>Kemasan</th>
+              <th className={`${compact ? 'py-2.5' : 'py-2'} text-right font-semibold min-w-[145px] print:min-w-0`}>
                 Total Respon
               </th>
             </tr>
@@ -3366,33 +3376,33 @@ export const TopResponPostsTable: React.FC<{
               );
               return (
                 <tr key={p.id} className="hover:bg-slate-50">
-                  <td className="py-2 pr-3 font-mono-tabular font-semibold text-slate-400">
+                  <td className={`${compact ? 'py-3.5 text-base' : 'py-2'} pr-3 font-mono-tabular font-bold text-[#064CFA]`}>
                     {idx + 1}
                   </td>
-                  <td className="py-2 pr-3 font-mono-tabular text-slate-500 whitespace-nowrap print:whitespace-normal">
+                  <td className={`${compact ? 'py-3.5' : 'py-2'} pr-3 font-mono-tabular text-slate-500 whitespace-nowrap print:whitespace-normal`}>
                     {p.dateRaw}
                   </td>
-                  <td className="py-2 pr-3 text-slate-900 font-medium max-w-md print:max-w-none">
-                    <div className="flex items-center gap-2 min-w-0">
+                  <td className={`${compact ? 'py-3.5' : 'py-2'} pr-3 text-slate-900 font-semibold max-w-md print:max-w-none`}>
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <span className="text-slate-400 shrink-0">
-                        {inferContentIcon(p.heuristic || p.category, 'w-3.5 h-3.5')}
+                        {inferContentIcon(p.heuristic || p.category, compact ? 'w-4 h-4' : 'w-3.5 h-3.5')}
                       </span>
-                      <span className="truncate print:whitespace-normal">{p.topic}</span>
+                      <span className={compact ? 'line-clamp-2 leading-snug' : 'truncate print:whitespace-normal'}>{p.topic}</span>
                     </div>
                   </td>
-                  <td className="py-2 pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal">
+                  <td className={`${compact ? 'py-3.5' : 'py-2'} pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal`}>
                     {p.category}
                   </td>
-                  <td className="py-2 pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal">
+                  <td className={`${compact ? 'py-3.5' : 'py-2'} pr-3 text-slate-600 whitespace-nowrap print:whitespace-normal`}>
                     {p.heuristic}
                   </td>
-                  <td className="py-2 text-right font-mono-tabular whitespace-nowrap">
-                    <div className="inline-flex flex-col items-end gap-1 w-28 print:w-20">
-                      <span className="font-semibold text-slate-900 inline-flex items-center gap-1">
-                        <Hand className="w-3 h-3 text-[#064CFA]" />
+                  <td className={`${compact ? 'py-3.5' : 'py-2'} text-right font-mono-tabular whitespace-nowrap`}>
+                    <div className={`inline-flex flex-col items-end gap-1.5 ${compact ? 'w-36' : 'w-28 print:w-20'}`}>
+                      <span className={`font-bold text-slate-900 inline-flex items-center gap-1.5 ${compact ? 'text-[16px]' : ''}`}>
+                        <Hand className={`${compact ? 'w-4 h-4' : 'w-3 h-3'} text-[#064CFA]`} />
                         {fmtInt(p.totalRespon)}
                       </span>
-                      <div className="w-full h-1 bg-slate-100 rounded-full overflow-hidden">
+                      <div className={`w-full ${compact ? 'h-1.5' : 'h-1'} bg-slate-100 rounded-full overflow-hidden`}>
                         <div
                           className="h-full bg-[#064CFA] rounded-full"
                           style={{ width: `${pctOfTop}%` }}
@@ -3432,18 +3442,22 @@ const describeArc = (
 
 export const EngagementRateGaugeGrid: React.FC<{
   benchmarks: ChannelErBenchmark[];
-}> = ({ benchmarks }) => {
+  variant?: 'dashboard' | 'deck';
+}> = ({ benchmarks, variant = 'dashboard' }) => {
+  const isDeck = variant === 'deck';
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div>
-          <h3 className="text-base font-semibold text-slate-900">
-            6. Rata-rata Engagement Rate (ER) per Kanal vs Batas Ideal
-          </h3>
+    <div className={isDeck ? 'space-y-3' : 'space-y-4'}>
+      {!isDeck && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">
+              6. Rata-rata Engagement Rate (ER) per Kanal vs Batas Ideal
+            </h3>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3">
+      <div className={`grid ${isDeck ? 'grid-cols-2 gap-3' : 'grid-cols-1 md:grid-cols-2 print:grid-cols-2 gap-4 print:gap-3'}`}>
         {benchmarks.map((b) => {
           const maxScale = Math.max(
             b.idealMax * 1.4,
@@ -3482,19 +3496,19 @@ export const EngagementRateGaugeGrid: React.FC<{
           return (
             <div
               key={b.key}
-              className="border border-slate-200 rounded-lg p-4 bg-white space-y-3 print-avoid-break"
+              className={`border border-slate-200 rounded-xl bg-white print-avoid-break ${isDeck ? 'px-4 py-2.5 space-y-1' : 'p-4 space-y-3'}`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <SocialPlatformBadge channel={b.key} color={b.color} size="sm" />
+                  <SocialPlatformBadge channel={b.key} color={b.color} size={isDeck ? 'md' : 'sm'} />
                   <div>
                     <div
-                      className="text-sm font-semibold"
+                      className={`${isDeck ? 'text-base font-bold leading-tight' : 'text-sm font-semibold'}`}
                       style={{ color: SOCIAL_CHANNEL_BRANDS[b.key].textColor }}
                     >
                       {b.label}
                     </div>
-                    <div className="text-xs text-slate-500 font-mono-tabular">
+                    <div className={`${isDeck ? 'text-[12.5px]' : 'text-xs'} text-slate-500 font-mono-tabular`}>
                       Target Ideal: {b.idealLabel}
                     </div>
                   </div>
@@ -3502,13 +3516,13 @@ export const EngagementRateGaugeGrid: React.FC<{
 
                 <div className="text-right">
                   <div
-                    className={`inline-flex items-center gap-1 text-xs font-medium ${statusTone}`}
+                    className={`inline-flex items-center gap-1 ${isDeck ? 'text-[12.5px] font-semibold' : 'text-xs font-medium'} ${statusTone}`}
                   >
                     {b.status === 'Dalam Batas Ideal' ||
                     b.status === 'Di Atas Batas Ideal' ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
                     ) : b.status === 'Di Bawah Batas Ideal' ? (
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
                     ) : null}
                     <span>{b.status}</span>
                   </div>
@@ -3519,7 +3533,7 @@ export const EngagementRateGaugeGrid: React.FC<{
               <div className="flex flex-col items-center">
                 <svg
                   viewBox="0 0 200 112"
-                  className="w-56 h-auto select-none"
+                  className={isDeck ? 'w-[178px] h-auto select-none' : 'w-56 h-auto select-none'}
                   role="img"
                   aria-label={`Speedometer ER ${b.label}`}
                 >
@@ -3627,13 +3641,13 @@ export const EngagementRateGaugeGrid: React.FC<{
                   </text>
                 </svg>
 
-                <div className="text-[11px] text-slate-500 font-mono-tabular -mt-1">
+                <div className={`${isDeck ? 'text-[13px]' : 'text-[11px]'} text-slate-500 font-mono-tabular -mt-1`}>
                   Zona hijau: {b.idealLabel} · Median:{' '}
                   {b.medianEr !== null ? `${fmtDec(b.medianEr, 2)}%` : '-'}
                 </div>
               </div>
 
-              <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className={`${isDeck ? 'text-[12.5px] pt-1.5' : 'text-[11px] pt-2'} text-slate-500 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100`}>
                 <span className="font-mono-tabular">
                   {b.validErCount} unggahan terukur
                 </span>
@@ -3725,56 +3739,56 @@ export const SentimentMonthlyPanel: React.FC<{
       )}
 
       {/* 3 Reaction Metric Cards with Social Emoji Motif */}
-      <div className={compact ? 'space-y-2' : 'space-y-3'}>
-        <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3">
-          <div className={`border border-slate-200 rounded-md ${compact ? 'p-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
+      <div className={compact ? 'space-y-2.5' : 'space-y-3'}>
+        <div className={`grid ${compact ? 'grid-cols-3 gap-3.5' : 'grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3'}`}>
+          <div className={`border border-slate-200 rounded-lg ${compact ? 'px-4 py-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
             <div>
-              <div className="text-xs text-slate-500">Komentar Positif</div>
-              <div className="mt-0.5 flex items-baseline gap-2">
-                <span className={`${compact ? 'text-lg' : 'text-xl'} font-semibold text-emerald-700 font-mono-tabular`}>
+              <div className={`${compact ? 'text-[13px]' : 'text-xs'} text-slate-500`}>Komentar Positif</div>
+              <div className="mt-0.5 flex items-baseline gap-2.5">
+                <span className={`${compact ? 'text-2xl font-bold' : 'text-xl font-semibold'} text-emerald-700 font-mono-tabular`}>
                   {fmtDec(summary.posPct, 1)}%
                 </span>
-                <span className="text-xs text-slate-500 font-mono-tabular">
+                <span className={`${compact ? 'text-[13px]' : 'text-xs'} text-slate-500 font-mono-tabular`}>
                   {fmtInt(summary.totalPos)} kom
                 </span>
               </div>
             </div>
-            <div className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0`}>
-              <Smile className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
+            <div className={`${compact ? 'w-10 h-10' : 'w-10 h-10'} rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0`}>
+              <Smile className="w-5 h-5" />
             </div>
           </div>
 
-          <div className={`border border-slate-200 rounded-md ${compact ? 'p-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
+          <div className={`border border-slate-200 rounded-lg ${compact ? 'px-4 py-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
             <div>
-              <div className="text-xs text-slate-500">Komentar Netral</div>
-              <div className="mt-0.5 flex items-baseline gap-2">
-                <span className={`${compact ? 'text-lg' : 'text-xl'} font-semibold text-slate-700 font-mono-tabular`}>
+              <div className={`${compact ? 'text-[13px]' : 'text-xs'} text-slate-500`}>Komentar Netral</div>
+              <div className="mt-0.5 flex items-baseline gap-2.5">
+                <span className={`${compact ? 'text-2xl font-bold' : 'text-xl font-semibold'} text-slate-700 font-mono-tabular`}>
                   {fmtDec(summary.netPct, 1)}%
                 </span>
-                <span className="text-xs text-slate-500 font-mono-tabular">
+                <span className={`${compact ? 'text-[13px]' : 'text-xs'} text-slate-500 font-mono-tabular`}>
                   {fmtInt(summary.totalNet)} kom
                 </span>
               </div>
             </div>
-            <div className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0`}>
-              <Meh className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
+            <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
+              <Meh className="w-5 h-5" />
             </div>
           </div>
 
-          <div className={`border border-slate-200 rounded-md ${compact ? 'p-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
+          <div className={`border border-slate-200 rounded-lg ${compact ? 'px-4 py-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
             <div>
-              <div className="text-xs text-slate-500">Komentar Negatif</div>
-              <div className="mt-0.5 flex items-baseline gap-2">
-                <span className={`${compact ? 'text-lg' : 'text-xl'} font-semibold text-red-700 font-mono-tabular`}>
+              <div className={`${compact ? 'text-[13px]' : 'text-xs'} text-slate-500`}>Komentar Negatif</div>
+              <div className="mt-0.5 flex items-baseline gap-2.5">
+                <span className={`${compact ? 'text-2xl font-bold' : 'text-xl font-semibold'} text-red-700 font-mono-tabular`}>
                   {fmtDec(summary.negPct, 1)}%
                 </span>
-                <span className="text-xs text-slate-500 font-mono-tabular">
+                <span className={`${compact ? 'text-[13px]' : 'text-xs'} text-slate-500 font-mono-tabular`}>
                   {fmtInt(summary.totalNeg)} kom
                 </span>
               </div>
             </div>
-            <div className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0`}>
-              <Frown className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
+            <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+              <Frown className="w-5 h-5" />
             </div>
           </div>
         </div>
@@ -3822,13 +3836,13 @@ export const SentimentMonthlyPanel: React.FC<{
       </div>
 
       {/* Breakdown per platform & monthly trend */}
-      <div className={`grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 ${compact ? 'gap-4 pt-2' : 'gap-6 print:gap-4 pt-3'} border-t border-slate-100`}>
+      <div className={`grid ${compact ? 'grid-cols-2 gap-5 pt-2.5' : 'grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-4 pt-3'} border-t border-slate-100`}>
         {/* Per Platform with brand badges */}
-        <div className={compact ? 'space-y-1.5' : 'space-y-3'}>
-          <div className="text-xs font-semibold text-slate-700">
+        <div className={compact ? 'space-y-2' : 'space-y-3'}>
+          <div className={`${compact ? 'text-[13.5px]' : 'text-xs'} font-semibold text-slate-700`}>
             Rincian Komentar per Kanal
           </div>
-          <div className={compact ? 'space-y-1.5' : 'space-y-3'}>
+          <div className={compact ? 'space-y-2' : 'space-y-3'}>
             {summary.byChannel.map((ch) => {
               const lower = ch.label.toLowerCase();
               const chKey: SocialChannelKey = lower.includes('ig') || lower.includes('instagram')
@@ -3839,8 +3853,8 @@ export const SentimentMonthlyPanel: React.FC<{
                     ? 'fb'
                     : 'x';
               return (
-                <div key={ch.label} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs gap-2">
+                <div key={ch.label} className="space-y-1">
+                  <div className={`flex items-center justify-between ${compact ? 'text-[13px]' : 'text-xs'} gap-2`}>
                     <div className="flex items-center gap-2 min-w-0">
                       <SocialPlatformBadge
                         channel={chKey}
@@ -3855,16 +3869,16 @@ export const SentimentMonthlyPanel: React.FC<{
                       </span>
                     </div>
                     <span className="font-mono-tabular text-slate-600 shrink-0">
-                      <span className="text-emerald-700">+{fmtDec(ch.posPct, 1)}%</span>
+                      <span className="text-emerald-700 font-semibold">+{fmtDec(ch.posPct, 1)}%</span>
                       {' · '}
                       <span>{fmtDec(ch.netPct, 1)}%</span>
                       {' · '}
-                      <span className="text-red-700">-{fmtDec(ch.negPct, 1)}%</span>
+                      <span className="text-red-700 font-semibold">-{fmtDec(ch.negPct, 1)}%</span>
                       {' · '}
                       <span className="text-slate-400">({fmtInt(ch.total)})</span>
                     </span>
                   </div>
-                  <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex">
+                  <div className={`w-full ${compact ? 'h-2.5' : 'h-2.5'} bg-slate-100 rounded-full overflow-hidden flex`}>
                     <div style={{ width: `${ch.posPct}%` }} className="bg-emerald-600" />
                     <div style={{ width: `${ch.netPct}%` }} className="bg-slate-400" />
                     <div style={{ width: `${ch.negPct}%` }} className="bg-red-600" />
@@ -3876,9 +3890,9 @@ export const SentimentMonthlyPanel: React.FC<{
         </div>
 
         {/* Monthly stacked bar + Net Positivity Momentum curve */}
-        <div className={compact ? 'space-y-1.5' : 'space-y-3'}>
+        <div className={compact ? 'space-y-2' : 'space-y-3'}>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-700">
+            <span className={`${compact ? 'text-[13.5px]' : 'text-xs'} font-semibold text-slate-700`}>
               {compact ? 'Tren Reaksi Komentar per Bulan' : 'Tren Reaksi Komentar per Bulan (Klik bulan untuk filter)'}
             </span>
             {!compact && (
@@ -3900,7 +3914,7 @@ export const SentimentMonthlyPanel: React.FC<{
             <svg
               ref={svgRef}
               viewBox="0 0 460 178"
-              className={compact ? 'w-full h-auto max-h-[142px] select-none' : 'w-full h-auto select-none'}
+              className={compact ? 'w-full h-auto max-h-[146px] select-none' : 'w-full h-auto select-none'}
               role="img"
               aria-label="Grafik batang proporsi komentar bulanan"
             >
@@ -4029,7 +4043,7 @@ const fmtCompactViews = (n: number): string => {
 export const TopViewsByChannelPanel: React.FC<{
   groups: ChannelTopViewsGroup[];
   periodLabel?: string;
-  variant?: 'dashboard' | 'report';
+  variant?: 'dashboard' | 'report' | 'deck';
 }> = ({ groups, periodLabel, variant = 'dashboard' }) => {
 
   const hasAnyViews = useMemo(
@@ -4038,10 +4052,11 @@ export const TopViewsByChannelPanel: React.FC<{
   );
 
   const isReport = variant === 'report';
+  const isDeck = variant === 'deck';
 
   return (
-    <div className="space-y-4">
-      {!isReport && (
+    <div className={isDeck ? 'space-y-3' : 'space-y-4'}>
+      {!isReport && !isDeck && (
         <div>
           <h3 className="text-base font-semibold text-slate-900">
             Top Views Konten per Kanal
@@ -4054,7 +4069,7 @@ export const TopViewsByChannelPanel: React.FC<{
           Belum tersedia data penayangan (views) konten per kanal pada periode terpilih.
         </p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3.5 print:gap-3 items-stretch">
+        <div className={`grid ${isDeck ? 'grid-cols-4 gap-4' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3.5 print:gap-3'} items-stretch`}>
           {groups.map((g) => {
             const brand = SOCIAL_CHANNEL_BRANDS[g.key];
             const item1 = g.items[0];
@@ -4062,11 +4077,11 @@ export const TopViewsByChannelPanel: React.FC<{
             const item3 = g.items[2];
 
             // Compute stepped podium heights: rank #1 tallest, #2 medium, #3 lowest
-            const h1 = 80;
-            const rawH2 = item2 && item1 ? Math.round((item2.views / item1.views) * 72) : 0;
-            const h2 = item2 ? Math.max(40, Math.min(62, rawH2)) : 0;
-            const rawH3 = item3 && item1 ? Math.round((item3.views / item1.views) * 68) : 0;
-            const h3 = item3 ? Math.max(24, Math.min(h2 ? h2 - 10 : 44, rawH3)) : 0;
+            const h1 = isDeck ? 96 : 80;
+            const rawH2 = item2 && item1 ? Math.round((item2.views / item1.views) * (isDeck ? 84 : 72)) : 0;
+            const h2 = item2 ? Math.max(isDeck ? 46 : 40, Math.min(isDeck ? 74 : 62, rawH2)) : 0;
+            const rawH3 = item3 && item1 ? Math.round((item3.views / item1.views) * (isDeck ? 76 : 68)) : 0;
+            const h3 = item3 ? Math.max(isDeck ? 30 : 24, Math.min(h2 ? h2 - 12 : 44, rawH3)) : 0;
 
             const podiumOrder = [
               { item: item2, rank: 2, heightPx: h2 },
@@ -4084,19 +4099,19 @@ export const TopViewsByChannelPanel: React.FC<{
                 }`}
               >
                 <div
-                  className="h-[3px] w-full shrink-0"
+                  className={`${isDeck ? 'h-[4px]' : 'h-[3px]'} w-full shrink-0`}
                   style={{ background: brand.cssGradientOrPattern }}
                 />
 
                 {/* Channel Title Bar */}
-                <div className="px-3.5 py-2.5 border-b border-slate-100 flex items-center gap-2">
+                <div className={`${isDeck ? 'px-4 py-3' : 'px-3.5 py-2.5'} border-b border-slate-100 flex items-center gap-2.5`}>
                   <SocialPlatformBadge
                     channel={g.key}
                     color={g.color}
-                    size="sm"
+                    size={isDeck ? 'md' : 'sm'}
                   />
                   <span
-                    className="text-sm print:text-[13.5px] font-bold truncate"
+                    className={`${isDeck ? 'text-[16px]' : 'text-sm print:text-[13.5px]'} font-bold truncate`}
                     style={{ color: brand.textColor }}
                   >
                     {g.label}
@@ -4110,8 +4125,8 @@ export const TopViewsByChannelPanel: React.FC<{
                 ) : (
                   <>
                     {/* Visual Podium Stage (2 - 1 - 3) */}
-                    <div className="px-3 pt-4 pb-0 bg-slate-50/75 border-b border-slate-200/80">
-                      <div className="grid grid-cols-3 gap-1.5 items-end h-[112px]">
+                    <div className={`px-3 pt-4 pb-0 bg-slate-50/75 border-b border-slate-200/80`}>
+                      <div className={`grid grid-cols-3 gap-1.5 items-end ${isDeck ? 'h-[132px]' : 'h-[112px]'}`}>
                         {podiumOrder.map((slot) => {
                           if (!slot.item) {
                             return <div key={slot.rank} className="h-full" />;
@@ -4124,7 +4139,7 @@ export const TopViewsByChannelPanel: React.FC<{
                               className="flex flex-col items-center justify-end h-full select-none"
                             >
                               <span
-                                className={`font-mono-tabular text-[10.5px] print:text-[10px] leading-none mb-1.5 whitespace-nowrap ${
+                                className={`font-mono-tabular ${isDeck ? 'text-[12.5px] mb-1.5' : 'text-[10.5px] print:text-[10px] mb-1.5'} leading-none whitespace-nowrap ${
                                   isFirst
                                     ? 'font-bold'
                                     : isSecond
@@ -4150,16 +4165,16 @@ export const TopViewsByChannelPanel: React.FC<{
                                 <span
                                   className={`font-display font-extrabold leading-none font-mono-tabular ${
                                     isFirst
-                                      ? 'text-lg text-white'
+                                      ? isDeck ? 'text-2xl text-white' : 'text-lg text-white'
                                       : isSecond
-                                        ? 'text-sm text-slate-800'
-                                        : 'text-xs text-slate-600'
+                                        ? isDeck ? 'text-lg text-slate-800' : 'text-sm text-slate-800'
+                                        : isDeck ? 'text-sm text-slate-600' : 'text-xs text-slate-600'
                                   }`}
                                 >
                                   {slot.rank}
                                 </span>
                                 {isFirst && (
-                                  <span className="mt-1 text-[8.5px] font-semibold uppercase tracking-wider text-white/85">
+                                  <span className={`mt-1 ${isDeck ? 'text-[10px]' : 'text-[8.5px]'} font-semibold uppercase tracking-wider text-white/85`}>
                                     Top 1
                                   </span>
                                 )}
@@ -4171,17 +4186,17 @@ export const TopViewsByChannelPanel: React.FC<{
                     </div>
 
                     {/* Top 1, 2, 3 Content Names & Views */}
-                    <div className="p-3 divide-y divide-slate-100 flex-1 flex flex-col justify-start">
+                    <div className={`${isDeck ? 'p-3.5' : 'p-3'} divide-y divide-slate-100 flex-1 flex flex-col justify-start`}>
                       {g.items.map((item) => {
                         const isFirst = item.rank === 1;
                         return (
                           <div
                             key={item.id}
-                            className="py-2 first:pt-0 last:pb-0 rounded px-1 -mx-1"
+                            className={`${isDeck ? 'py-2.5' : 'py-2'} first:pt-0 last:pb-0 rounded px-1 -mx-1`}
                           >
                             <div className="flex items-start gap-2">
                               <span
-                                className={`font-mono-tabular text-[11px] print:text-[11.5px] font-bold shrink-0 w-4 pt-0.5 ${
+                                className={`font-mono-tabular ${isDeck ? 'text-[13.5px]' : 'text-[11px] print:text-[11.5px]'} font-bold shrink-0 w-4 pt-0.5 ${
                                   isFirst ? '' : 'text-slate-400'
                                 }`}
                                 style={isFirst ? { color: brand.textColor } : undefined}
@@ -4190,15 +4205,15 @@ export const TopViewsByChannelPanel: React.FC<{
                               </span>
                               <div className="min-w-0 flex-1 space-y-0.5">
                                 <div
-                                  className={`text-[12px] print:text-[12px] leading-snug ${
+                                  className={`${isDeck ? 'text-[13.5px] leading-[1.32]' : 'text-[12px] print:text-[12px] leading-snug'} ${
                                     isFirst
-                                      ? 'font-semibold text-slate-900'
+                                      ? 'font-bold text-slate-900'
                                       : 'font-medium text-slate-800'
                                   }`}
                                 >
                                   {item.topic}
                                 </div>
-                                <div className="text-[10.5px] print:text-[11px] text-slate-500 font-mono-tabular flex flex-wrap items-center gap-x-1.5">
+                                <div className={`${isDeck ? 'text-[12px]' : 'text-[10.5px] print:text-[11px]'} text-slate-500 font-mono-tabular flex flex-wrap items-center gap-x-1.5`}>
                                   <span className="font-semibold text-slate-700">
                                     {fmtInt(item.views)} views
                                   </span>
@@ -4316,16 +4331,16 @@ export const ProduksiKawasanPanel: React.FC<{
   const valueColW = 62;
   const plotLeft = labelW + 8;
   const plotW = barChartW - plotLeft - valueColW - 8;
-  const rowStep = isDeck ? 18 : 24;
+  const rowStep = isDeck ? 20 : 24;
   const truncLabel = (s: string, max = 16) =>
     s.length > max ? `${s.slice(0, max - 1)}…` : s;
 
-  const kawasanSvgH = Math.max(isDeck ? 84 : 120, displayKawasan.length * rowStep + 12);
-  const unitShareSvgH = Math.max(isDeck ? 84 : 120, displayUnitShare.length * rowStep + 12);
-  const unitResponSvgH = Math.max(isDeck ? 84 : 120, displayUnitRespon.length * rowStep + 12);
+  const kawasanSvgH = Math.max(isDeck ? 96 : 120, displayKawasan.length * rowStep + 14);
+  const unitShareSvgH = Math.max(isDeck ? 96 : 120, displayUnitShare.length * rowStep + 14);
+  const unitResponSvgH = Math.max(isDeck ? 96 : 120, displayUnitRespon.length * rowStep + 14);
 
   return (
-    <div className={isDeck ? 'space-y-3.5' : isReport ? 'space-y-6 print:space-y-5' : 'space-y-7'}>
+    <div className={isDeck ? 'space-y-4' : isReport ? 'space-y-6 print:space-y-5' : 'space-y-7'}>
       {!isReport && !isDeck && (
         <div className="border-b border-slate-100 pb-4">
           <h3 className="text-base font-semibold text-slate-900">
@@ -4335,12 +4350,12 @@ export const ProduksiKawasanPanel: React.FC<{
       )}
 
       {/* Row 1: Pie Chart Produksi + Grafik Proporsi Humas Kawasan */}
-      <div className={`grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 ${isDeck ? 'gap-4' : 'gap-6 print:gap-5'} lg:divide-x print:divide-x lg:divide-slate-100 print-avoid-break`}>
+      <div className={`grid ${isDeck ? 'grid-cols-2 gap-6 divide-x' : 'grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-5 lg:divide-x print:divide-x'} divide-slate-100 print-avoid-break`}>
         {/* 1. Pie Chart Proporsi Produksi */}
-        <div className={`${isDeck ? 'space-y-2' : 'space-y-4'} min-w-0`}>
+        <div className={`${isDeck ? 'space-y-2.5' : 'space-y-4'} min-w-0`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h4 className={isDeck ? 'text-xs font-semibold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
+              <h4 className={isDeck ? 'text-[15px] font-bold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
                 Proporsi Skema Produksi Konten
               </h4>
             </div>
@@ -4363,12 +4378,12 @@ export const ProduksiKawasanPanel: React.FC<{
               Belum ada data skema produksi pada periode terpilih.
             </p>
           ) : (
-            <div className={`flex flex-col sm:flex-row print:flex-row items-center ${isDeck ? 'gap-3.5' : 'gap-5'}`}>
+            <div className={`flex flex-col sm:flex-row print:flex-row items-center ${isDeck ? 'gap-5' : 'gap-5'}`}>
               <div className="shrink-0">
                 <svg
                   ref={produksiSvgRef}
                   viewBox="0 0 230 230"
-                  className={isDeck ? 'w-32 h-32 select-none' : 'w-48 h-48 print:w-44 print:h-44 select-none'}
+                  className={isDeck ? 'w-[152px] h-[152px] select-none' : 'w-48 h-48 print:w-44 print:h-44 select-none'}
                   role="img"
                   aria-label="Pie chart proporsi produksi Internal, Kolaborasi, dan Eksternal"
                 >
@@ -4419,11 +4434,11 @@ export const ProduksiKawasanPanel: React.FC<{
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <span
-                          className="w-2.5 h-2.5 rounded-xs shrink-0 mt-1"
+                          className={`${isDeck ? 'w-3 h-3' : 'w-2.5 h-2.5'} rounded-xs shrink-0 mt-1`}
                           style={{ backgroundColor: item.color }}
                         />
                         <div className="min-w-0">
-                          <div className="text-xs font-semibold text-slate-900">
+                          <div className={`${isDeck ? 'text-[14.5px]' : 'text-xs'} font-semibold text-slate-900`}>
                             {item.label}
                           </div>
                           {!isDeck && (
@@ -4434,7 +4449,7 @@ export const ProduksiKawasanPanel: React.FC<{
                         </div>
                       </div>
                       <div className="text-right font-mono-tabular shrink-0">
-                        <div className={`${isDeck ? 'text-xs' : 'text-sm'} font-bold text-slate-900`}>
+                        <div className={`${isDeck ? 'text-[16px]' : 'text-sm'} font-bold text-slate-900`}>
                           {fmtDec(item.pct, 1)}%
                         </div>
                         {!isDeck && (
@@ -4452,10 +4467,10 @@ export const ProduksiKawasanPanel: React.FC<{
         </div>
 
         {/* 2. Kontribusi Humas Kawasan — Hanya Proporsi Persen */}
-        <div className={`${isDeck ? 'space-y-2' : 'space-y-4'} min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5`}>
+        <div className={`${isDeck ? 'space-y-2.5 pl-6' : 'space-y-4 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5'} min-w-0`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h4 className={isDeck ? 'text-xs font-semibold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
+              <h4 className={isDeck ? 'text-[15px] font-bold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
                 Kontribusi Humas Kawasan dalam Produksi
               </h4>
             </div>
@@ -4477,12 +4492,12 @@ export const ProduksiKawasanPanel: React.FC<{
             <svg
               ref={kawasanSvgRef}
               viewBox={`0 0 ${barChartW} ${kawasanSvgH}`}
-              className={isDeck ? 'w-full h-auto max-h-[155px] select-none' : 'w-full h-auto select-none'}
+              className={isDeck ? 'w-full h-auto max-h-[158px] select-none' : 'w-full h-auto select-none'}
               role="img"
               aria-label="Grafik proporsi persentase kontribusi produksi konten per humas kawasan"
             >
               {displayKawasan.map((k, idx) => {
-                const y = (isDeck ? 4 : 10) + idx * rowStep;
+                const y = (isDeck ? 5 : 10) + idx * rowStep;
                 const barW = Math.max(4, (k.pct / maxKawasanPct) * plotW);
                 const isTop = idx === 0;
                 return (
@@ -4491,7 +4506,7 @@ export const ProduksiKawasanPanel: React.FC<{
                       x={labelW}
                       y={y + 13}
                       textAnchor="end"
-                      fontSize="11"
+                      fontSize={isDeck ? '12.5' : '11'}
                       fontWeight={isTop ? '700' : '500'}
                       fill={isTop ? '#0F172A' : '#334155'}
                     >
@@ -4532,13 +4547,13 @@ export const ProduksiKawasanPanel: React.FC<{
       </div>
 
       {/* Row 2: Organisasi Riset & Kedeputian (Kolom BG / BH vs Kolom AZ) */}
-      <div className={`${isDeck ? 'pt-3 space-y-2.5' : 'pt-5 space-y-4'} border-t border-slate-100 print-avoid-break`}>
+      <div className={`${isDeck ? 'pt-3.5 space-y-2.5' : 'pt-5 space-y-4'} border-t border-slate-100 print-avoid-break`}>
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <h4 className={isDeck ? 'text-xs font-semibold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
+            <h4 className={isDeck ? 'text-[15px] font-bold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
               Proporsi Konten &amp; Rata-Rata Respon per Organisasi Riset / Kedeputian
             </h4>
-            <div className={`${isDeck ? 'mt-0' : 'mt-1'} flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500`}>
+            <div className={`${isDeck ? 'mt-0 text-[12.5px]' : 'mt-1 text-[11px]'} flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-500`}>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#064CFA] inline-block" />
                 <span>Organisasi Riset</span>
@@ -4585,12 +4600,12 @@ export const ProduksiKawasanPanel: React.FC<{
             Belum ada data Organisasi Riset atau Kedeputian pada periode terpilih.
           </p>
         ) : (
-          <div className={`grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 ${isDeck ? 'gap-4' : 'gap-6 print:gap-5'} lg:divide-x print:divide-x lg:divide-slate-100`}>
+          <div className={`grid ${isDeck ? 'grid-cols-2 gap-6 divide-x' : 'grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-5 lg:divide-x print:divide-x'} divide-slate-100`}>
             {/* 3A. Jumlah Konten (%) vs OR/Kedeputian */}
             <div className={`${isDeck ? 'space-y-1.5' : 'space-y-3'} min-w-0`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-xs font-semibold text-slate-800">
+                  <div className={`${isDeck ? 'text-[13.5px]' : 'text-xs'} font-semibold text-slate-800`}>
                     Proporsi Produksi Konten vs OR / Kedeputian (%)
                   </div>
                 </div>
@@ -4611,12 +4626,12 @@ export const ProduksiKawasanPanel: React.FC<{
               <svg
                 ref={unitShareSvgRef}
                 viewBox={`0 0 ${barChartW} ${unitShareSvgH}`}
-                className={isDeck ? 'w-full h-auto max-h-[155px] select-none' : 'w-full h-auto select-none'}
+                className={isDeck ? 'w-full h-auto max-h-[158px] select-none' : 'w-full h-auto select-none'}
                 role="img"
                 aria-label="Grafik proporsi persentase produksi konten per OR dan Kedeputian"
               >
                 {displayUnitShare.map((u, idx) => {
-                  const y = (isDeck ? 4 : 8) + idx * rowStep;
+                  const y = (isDeck ? 5 : 8) + idx * rowStep;
                   const barW = Math.max(4, (u.sharePct / maxUnitSharePct) * plotW);
                   const barColor = u.group === 'OR' ? '#064CFA' : '#0D9488';
                   return (
@@ -4625,7 +4640,7 @@ export const ProduksiKawasanPanel: React.FC<{
                         x={labelW}
                         y={y + 13}
                         textAnchor="end"
-                        fontSize="10.5"
+                        fontSize={isDeck ? '12' : '10.5'}
                         fontWeight={idx === 0 ? '700' : '500'}
                         fill={idx === 0 ? '#0F172A' : '#334155'}
                       >
@@ -4651,7 +4666,7 @@ export const ProduksiKawasanPanel: React.FC<{
                         x={barChartW - 4}
                         y={y + 13}
                         textAnchor="end"
-                        fontSize="10.5"
+                        fontSize={isDeck ? '12' : '10.5'}
                         fontWeight="700"
                         fill="#0F172A"
                       >
@@ -4664,10 +4679,10 @@ export const ProduksiKawasanPanel: React.FC<{
             </div>
 
             {/* 3B. Rata-rata Respon vs OR/Kedeputian */}
-            <div className={`${isDeck ? 'space-y-1.5' : 'space-y-3'} min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5`}>
+            <div className={`${isDeck ? 'space-y-1.5 pl-6' : 'space-y-3 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5'} min-w-0`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-xs font-semibold text-slate-800">
+                  <div className={`${isDeck ? 'text-[13.5px]' : 'text-xs'} font-semibold text-slate-800`}>
                     Rata-Rata Respon Audiens vs OR / Kedeputian
                   </div>
                 </div>
@@ -4688,12 +4703,12 @@ export const ProduksiKawasanPanel: React.FC<{
               <svg
                 ref={unitResponSvgRef}
                 viewBox={`0 0 ${barChartW} ${unitResponSvgH}`}
-                className={isDeck ? 'w-full h-auto max-h-[155px] select-none' : 'w-full h-auto select-none'}
+                className={isDeck ? 'w-full h-auto max-h-[158px] select-none' : 'w-full h-auto select-none'}
                 role="img"
                 aria-label="Grafik rata-rata respon audiens per OR dan Kedeputian"
               >
                 {displayUnitRespon.map((u, idx) => {
-                  const y = (isDeck ? 4 : 8) + idx * rowStep;
+                  const y = (isDeck ? 5 : 8) + idx * rowStep;
                   const barW = Math.max(4, (u.avgRespon / maxUnitAvgRespon) * plotW);
                   const barColor = u.group === 'OR' ? '#064CFA' : '#0D9488';
                   return (
@@ -4702,7 +4717,7 @@ export const ProduksiKawasanPanel: React.FC<{
                         x={labelW}
                         y={y + 13}
                         textAnchor="end"
-                        fontSize="10.5"
+                        fontSize={isDeck ? '12' : '10.5'}
                         fontWeight={idx === 0 ? '700' : '500'}
                         fill={idx === 0 ? '#0F172A' : '#334155'}
                       >
@@ -4728,7 +4743,7 @@ export const ProduksiKawasanPanel: React.FC<{
                         x={barChartW - 4}
                         y={y + 13}
                         textAnchor="end"
-                        fontSize="10.5"
+                        fontSize={isDeck ? '12' : '10.5'}
                         fontWeight="700"
                         fill="#0F172A"
                       >

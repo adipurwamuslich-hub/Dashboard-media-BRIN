@@ -306,13 +306,13 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
       <div
         className={`flex flex-col rounded-xl bg-[#F4F8FE] border border-[#DCEAFE] ${
           layout === 'strip'
-            ? 'px-4 py-2.5'
-            : 'p-5 sm:p-6 h-full'
+            ? forPrint ? 'px-5 py-3' : 'px-4 py-2.5'
+            : forPrint ? 'p-6 h-full justify-center' : 'p-5 sm:p-6 h-full'
         }`}
       >
-        <div className={`flex items-center justify-between gap-2 ${layout === 'strip' ? 'mb-1.5' : 'mb-3'}`}>
+        <div className={`flex items-center justify-between gap-2 ${layout === 'strip' ? 'mb-2' : 'mb-3.5'}`}>
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold tracking-wide text-[#064CFA]">
+            <span className={`${layout === 'strip' ? 'text-[13px]' : 'text-[15px]'} font-bold tracking-wide text-[#064CFA] uppercase`}>
               {heading}
             </span>
             {customized && !forPrint && (
@@ -351,7 +351,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
               value={draftText}
               onChange={(e) => setDraftText(e.target.value)}
               rows={layout === 'strip' ? 4 : layout === 'tall' ? 9 : 7}
-              className="w-full px-3.5 py-2.5 text-[14px] leading-relaxed text-[#0B1F3A] bg-white border border-[#93C5FD] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/40 focus:border-[#064CFA]"
+              className="w-full px-3.5 py-2.5 text-[15px] leading-relaxed text-[#0B1F3A] bg-white border border-[#93C5FD] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#38BDF8]/40 focus:border-[#064CFA]"
               placeholder="Satu poin per baris (awalan • opsional)"
             />
             <div className="flex items-center justify-end gap-2">
@@ -377,8 +377,10 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
           <ul
             className={
               layout === 'strip'
-                ? 'grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2.5'
-                : 'space-y-3'
+                ? forPrint
+                  ? 'grid grid-cols-3 gap-x-6 gap-y-2'
+                  : 'grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-2.5'
+                : 'space-y-4'
             }
           >
             {lines.map((line, i) => (
@@ -386,14 +388,20 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                 key={i}
                 className={`flex items-start gap-2.5 ${
                   layout === 'strip'
-                    ? 'text-[12.5px] leading-[1.4]'
+                    ? forPrint
+                      ? 'text-[13.5px] leading-[1.38]'
+                      : 'text-[13.5px] leading-[1.4]'
                     : layout === 'tall'
-                      ? 'text-[14px] leading-[1.55]'
-                      : 'text-[14.5px] leading-[1.55]'
+                      ? forPrint
+                        ? 'text-[18px] leading-[1.5]'
+                        : 'text-[16.5px] leading-[1.52]'
+                      : forPrint
+                        ? 'text-[17px] leading-[1.48]'
+                        : 'text-[16px] leading-[1.5]'
                 } text-[#1E293B]`}
               >
                 <span
-                  className={`font-mono-tabular text-[11px] font-bold mt-0.5 shrink-0 ${
+                  className={`font-mono-tabular ${layout === 'strip' ? 'text-[12px]' : 'text-[13px]'} font-bold mt-0.5 shrink-0 ${
                     heading === 'Rekomendasi Strategis'
                       ? 'text-[#0284C7]'
                       : 'text-[#064CFA]'
@@ -432,31 +440,31 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
     return (
       <div
-        className={`rounded-xl border p-3 gap-1.5 flex flex-col ${
+        className={`rounded-xl border px-4 py-3 gap-1.5 flex flex-col ${
           tone === 'pos'
-            ? 'bg-emerald-50/30 border-emerald-100'
-            : 'bg-rose-50/30 border-rose-100'
+            ? 'bg-emerald-50/35 border-emerald-200/80'
+            : 'bg-rose-50/35 border-rose-200/80'
         }`}
       >
         <div
-          className={`text-xs font-semibold tracking-wide ${
+          className={`text-[13.5px] font-bold tracking-wide ${
             tone === 'pos' ? 'text-emerald-800' : 'text-red-800'
           }`}
         >
           {title}
         </div>
         {words.length === 0 ? (
-          <p className="text-xs text-slate-400 py-4 text-center">
+          <p className="text-sm text-slate-400 py-5 text-center">
             Belum ada kata kunci pada periode ini.
           </p>
         ) : (
-          <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 min-h-[88px] max-h-[105px] overflow-hidden content-center px-1">
+          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 min-h-[90px] max-h-[108px] overflow-hidden content-center px-1">
             {arranged.map((w) => {
               const norm = (w.count - minCount) / span;
-              const fontSize = forPrint ? 10 + norm * 13 : 10.5 + norm * 14;
+              const fontSize = forPrint ? 12.5 + norm * 14.5 : 12.5 + norm * 15;
               const color = palette[w.rank % palette.length];
               const weight = w.rank < 4 ? 800 : w.rank < 9 ? 600 : 500;
-              const opacity = 0.68 + norm * 0.32;
+              const opacity = 0.72 + norm * 0.28;
               return (
                 <span
                   key={w.word}
@@ -520,56 +528,56 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                 <img
                   src="/logo-brin.svg"
                   alt="Logo BRIN"
-                  className="h-11 sm:h-12 w-auto object-contain shrink-0"
+                  className={forPrint ? 'h-16 w-auto object-contain shrink-0' : 'h-12 sm:h-14 w-auto object-contain shrink-0'}
                   referrerPolicy="no-referrer"
                 />
-                <div className="h-8 w-px bg-[#BFDBFE]" />
-                <div className="text-xs sm:text-[13px] font-medium text-[#334155] leading-snug">
+                <div className="h-10 w-px bg-[#BFDBFE]" />
+                <div className={`${forPrint ? 'text-base' : 'text-sm sm:text-[15px]'} font-semibold text-[#334155] leading-snug`}>
                   Badan Riset dan Inovasi Nasional
                   <div className="text-slate-500 font-normal">
                     Tim Produksi Media Sosial
                   </div>
                 </div>
               </div>
-              <div className="hidden sm:block text-xs font-medium text-[#064CFA] font-mono-tabular">
+              <div className={`${forPrint ? 'block text-sm' : 'hidden sm:block text-[13px]'} font-semibold text-[#064CFA] font-mono-tabular uppercase tracking-wide`}>
                 {bundle.isAnnualReport ? 'Laporan Tahunan' : 'Ringkasan Kinerja'}
               </div>
             </div>
 
-            <div className="relative z-10 max-w-3xl space-y-5 my-auto py-8">
-              <div className="text-sm font-semibold tracking-wide text-[#0284C7]">
+            <div className="relative z-10 max-w-4xl space-y-6 my-auto py-8">
+              <div className={`${forPrint ? 'text-lg' : 'text-base'} font-bold tracking-wide text-[#0284C7]`}>
                 Ringkasan Eksekutif Media Sosial
               </div>
               <h1
-                className="font-display text-3xl sm:text-5xl lg:text-[56px] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#0B1F3A]"
+                className={`font-display ${forPrint ? 'text-[72px]' : 'text-4xl sm:text-5xl lg:text-[64px]'} font-extrabold leading-[1.03] tracking-[-0.03em] text-[#0B1F3A]`}
                 style={{ textWrap: 'balance' }}
               >
                 Laporan Performa Media Sosial
               </h1>
-              <div className="w-16 h-1 rounded-full bg-gradient-to-r from-[#064CFA] to-[#38BDF8]" />
-              <p className="text-lg sm:text-2xl font-display font-semibold text-[#2563EB]">
+              <div className="w-24 h-1.5 rounded-full bg-gradient-to-r from-[#064CFA] to-[#38BDF8]" />
+              <p className={`${forPrint ? 'text-[34px]' : 'text-xl sm:text-[28px]'} font-display font-bold text-[#2563EB]`}>
                 {bundle.periodLabel}
               </p>
             </div>
 
-            <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 pt-5 border-t border-[#DBEAFE]">
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-[#334155]">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 pt-6 border-t border-[#DBEAFE]">
+              <div className={`flex flex-wrap items-center gap-x-6 gap-y-1 ${forPrint ? 'text-[18px]' : 'text-base'} text-[#334155]`}>
                 <span>
-                  <span className="font-mono-tabular font-semibold text-[#0B1F3A]">
+                  <span className="font-mono-tabular font-bold text-[#0B1F3A]">
                     {fmtInt(bundle.channelShare.totalPosts)}
                   </span>{' '}
                   unggahan
                 </span>
                 <span className="text-[#93C5FD]" aria-hidden="true">·</span>
                 <span>
-                  <span className="font-mono-tabular font-semibold text-[#0B1F3A]">
+                  <span className="font-mono-tabular font-bold text-[#0B1F3A]">
                     {fmtInt(bundle.engagementTotals.totalViews)}
                   </span>{' '}
                   penayangan
                 </span>
                 <span className="text-[#93C5FD]" aria-hidden="true">·</span>
                 <span>
-                  <span className="font-mono-tabular font-semibold text-[#0B1F3A]">
+                  <span className="font-mono-tabular font-bold text-[#0B1F3A]">
                     {fmtInt(bundle.latestFollowersTotal)}
                   </span>{' '}
                   pengikut
@@ -577,9 +585,9 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
               </div>
 
               {bundle.isAnnualReport && (
-                <div className="text-sm font-medium text-[#064CFA]">
+                <div className={`${forPrint ? 'text-[18px]' : 'text-base'} font-semibold text-[#064CFA]`}>
                   Interaksi{' '}
-                  <span className="font-mono-tabular font-bold">
+                  <span className="font-mono-tabular font-extrabold">
                     {fmtSignedPct(annualTotals.combined.diffPct)}
                   </span>{' '}
                   vs {BASELINE_2025_ENGAGEMENT.year}
@@ -592,18 +600,18 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'interaksiTahunan': {
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-stretch">
-            <div className="lg:col-span-7 flex flex-col justify-center space-y-6">
-              <div className="space-y-1.5">
-                <div className="text-xs font-medium text-[#0284C7]">
+          <div className={`grid ${forPrint ? 'grid-cols-12' : 'grid-cols-1 lg:grid-cols-12'} gap-7 items-stretch h-full`}>
+            <div className={`${forPrint ? 'col-span-7' : 'lg:col-span-7'} flex flex-col justify-center space-y-6`}>
+              <div className="space-y-2">
+                <div className={`${forPrint ? 'text-[15px]' : 'text-sm'} font-semibold text-[#0284C7]`}>
                   Gabungan Likes, Comments, Shares &amp; Saves
                 </div>
                 <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                  <span className="font-display font-extrabold font-mono-tabular text-4xl sm:text-5xl lg:text-[54px] tracking-tight text-[#0B1F3A]">
+                  <span className={`font-display font-extrabold font-mono-tabular ${forPrint ? 'text-[72px]' : 'text-5xl lg:text-[62px]'} leading-none tracking-tight text-[#0B1F3A]`}>
                     {fmtInt(annualTotals.combined.curr)}
                   </span>
                   <span
-                    className={`font-mono-tabular text-lg font-bold ${
+                    className={`font-mono-tabular ${forPrint ? 'text-2xl' : 'text-xl'} font-extrabold ${
                       annualTotals.combined.diffPct >= 0
                         ? 'text-emerald-600'
                         : 'text-red-600'
@@ -613,40 +621,40 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                     {BASELINE_2025_ENGAGEMENT.year}
                   </span>
                 </div>
-                <p className="text-sm text-slate-500">
+                <p className={`${forPrint ? 'text-[16px]' : 'text-[15px]'} text-slate-600`}>
                   Capaian{' '}
-                  <span className="font-semibold text-[#064CFA] font-mono-tabular">
+                  <span className="font-bold text-[#064CFA] font-mono-tabular">
                     {fmtDec(annualTotals.combined.ratioPct, 1)}%
                   </span>{' '}
                   dari tahun {BASELINE_2025_ENGAGEMENT.year} (
-                  <span className="font-mono-tabular">
+                  <span className="font-mono-tabular font-medium">
                     {fmtInt(annualTotals.combined.base)}
                   </span>
                   )
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+              <div className={`grid ${forPrint ? 'grid-cols-4' : 'grid-cols-2 sm:grid-cols-4'} gap-4`}>
                 {annualTotals.items.map((item) => {
                   const isUp = item.diffPct >= 0;
                   return (
                     <div
                       key={item.label}
-                      className="rounded-xl border border-[#DCEAFE] bg-white p-3.5 space-y-1"
+                      className="rounded-xl border border-[#DCEAFE] bg-white p-4 space-y-1"
                     >
-                      <div className="text-xs text-slate-500">{item.label}</div>
-                      <div className="font-display font-extrabold font-mono-tabular text-xl text-[#0B1F3A]">
+                      <div className="text-sm font-medium text-slate-500">{item.label}</div>
+                      <div className={`font-display font-extrabold font-mono-tabular ${forPrint ? 'text-[26px]' : 'text-2xl'} text-[#0B1F3A]`}>
                         {fmtInt(item.curr)}
                       </div>
                       <div
-                        className={`text-xs font-mono-tabular font-bold ${
+                        className={`text-sm font-mono-tabular font-bold ${
                           isUp ? 'text-emerald-600' : 'text-red-600'
                         }`}
                       >
                         {isUp ? '▲ ' : '▼ '}
                         {fmtSignedPct(item.diffPct)}
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono-tabular">
+                      <div className="text-[12.5px] text-slate-500 font-mono-tabular">
                         Capaian {fmtDec(item.ratioPct, 1)}%
                       </div>
                     </div>
@@ -654,15 +662,15 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                 })}
               </div>
 
-              <div className="space-y-3 pt-2 border-t border-[#E2E8F0]">
+              <div className="space-y-3.5 pt-3 border-t border-[#E2E8F0]">
                 {annualTotals.items.map((item) => {
                   const maxVal = Math.max(item.curr, item.base, 1);
                   const currW = (item.curr / maxVal) * 100;
                   const baseW = (item.base / maxVal) * 100;
                   return (
-                    <div key={item.label} className="space-y-1">
-                      <div className="flex justify-between text-xs text-slate-600 font-mono-tabular">
-                        <span className="font-sans font-semibold text-[#0B1F3A]">
+                    <div key={item.label} className="space-y-1.5">
+                      <div className="flex justify-between text-[14px] text-slate-600 font-mono-tabular">
+                        <span className="font-sans font-bold text-[#0B1F3A]">
                           {item.label}
                         </span>
                         <span>
@@ -671,13 +679,13 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                         </span>
                       </div>
                       <div className="space-y-1">
-                        <div className="h-2.5 w-full bg-[#EFF6FF] rounded-full overflow-hidden">
+                        <div className="h-3.5 w-full bg-[#EFF6FF] rounded-full overflow-hidden">
                           <div
                             className="h-full rounded-full bg-gradient-to-r from-[#064CFA] to-[#38BDF8]"
                             style={{ width: `${Math.max(4, currW)}%` }}
                           />
                         </div>
-                        <div className="h-1.5 w-full overflow-hidden">
+                        <div className="h-2 w-full overflow-hidden">
                           <div
                             className="h-full rounded-full bg-[#CBD5E1]"
                             style={{ width: `${Math.max(4, baseW)}%` }}
@@ -690,7 +698,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-5">
+            <div className={forPrint ? 'col-span-5' : 'lg:col-span-5'}>
               {renderInsightPanel('interaksiTahunan', 'Insight Utama', 'side', forPrint)}
             </div>
           </div>
@@ -699,17 +707,18 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'proporsiKonten': {
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-8 bg-white rounded-xl border border-slate-200/90 p-5 flex items-center">
+          <div className={`grid ${forPrint ? 'grid-cols-12' : 'grid-cols-1 lg:grid-cols-12'} gap-7 items-stretch h-full`}>
+            <div className={`${forPrint ? 'col-span-8' : 'lg:col-span-8'} bg-white rounded-xl border border-slate-200/90 p-7 flex items-center`}>
               <div className="w-full">
                 <ChannelUploadPieChart
                   items={bundle.channelShare.items}
                   totalPosts={bundle.channelShare.totalPosts}
                   periodLabel={bundle.periodLabel}
+                  variant="deck"
                 />
               </div>
             </div>
-            <div className="lg:col-span-4">
+            <div className={forPrint ? 'col-span-4' : 'lg:col-span-4'}>
               {renderInsightPanel('proporsiKonten', 'Insight Utama', 'side', forPrint)}
             </div>
           </div>
@@ -718,8 +727,8 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'pertumbuhanFollowers': {
         return (
-          <div className="space-y-3">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-3.5">
+          <div className="flex flex-col gap-3 h-full justify-center">
+            <div className="bg-white rounded-xl border border-slate-200/90 p-4">
               <FollowerMultiLineChart
                 series={bundle.monthlyFollowerSeries}
                 dailySeries={bundle.dailyFollowerSeries}
@@ -733,8 +742,8 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'pilarKonten': {
         return (
-          <div className="space-y-3">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 overflow-hidden">
+          <div className="flex flex-col gap-3 h-full justify-center">
+            <div className="bg-white rounded-xl border border-slate-200/90 p-4 overflow-hidden">
               <PillarContentComparisonChart
                 title="Produksi vs Rata-rata Respon per Pilar Konten"
                 categoryItems={bundle.categoryStats}
@@ -749,8 +758,8 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'kemasanKonten': {
         return (
-          <div className="space-y-3">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 overflow-hidden">
+          <div className="flex flex-col gap-3 h-full justify-center">
+            <div className="bg-white rounded-xl border border-slate-200/90 p-4 overflow-hidden">
               <ProductionVsResponseFlowChart
                 title="Produksi vs Rata-rata Respon per Kemasan / Elemen Heuristik"
                 items={bundle.heuristicStats}
@@ -768,8 +777,8 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'topRespon': {
         return (
-          <div className="space-y-3">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-4 overflow-hidden">
+          <div className="flex flex-col gap-3.5 h-full justify-center">
+            <div className="bg-white rounded-xl border border-slate-200/90 p-5 overflow-hidden">
               <TopResponPostsTable topPosts={bundle.topResponPosts} compact />
             </div>
             {renderInsightPanel('topRespon', 'Insight Utama', 'strip', forPrint)}
@@ -779,12 +788,12 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'topViews': {
         return (
-          <div className="space-y-3">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 overflow-hidden">
+          <div className="flex flex-col gap-3 h-full justify-center">
+            <div className="bg-white rounded-xl border border-slate-200/90 p-4 overflow-hidden">
               <TopViewsByChannelPanel
                 groups={bundle.topViewsByChannel}
                 periodLabel={bundle.periodLabel}
-                variant="dashboard"
+                variant="deck"
               />
             </div>
             {renderInsightPanel('topViews', 'Insight Utama', 'strip', forPrint)}
@@ -794,9 +803,9 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'engagementRate': {
         return (
-          <div className="space-y-3">
+          <div className="flex flex-col gap-3 h-full justify-center">
             <div className="bg-white rounded-xl border border-slate-200/90 p-4">
-              <EngagementRateGaugeGrid benchmarks={bundle.erBenchmarks} />
+              <EngagementRateGaugeGrid benchmarks={bundle.erBenchmarks} variant="deck" />
             </div>
             {renderInsightPanel('engagementRate', 'Insight Utama', 'strip', forPrint)}
           </div>
@@ -805,8 +814,8 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'sentimenIsi': {
         return (
-          <div className="space-y-2.5">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-3.5">
+          <div className="flex flex-col gap-2.5 h-full justify-center">
+            <div className="bg-white rounded-xl border border-slate-200/90 p-4">
               <SentimentMonthlyPanel
                 summary={bundle.sentimentSummary}
                 availableMonths={[]}
@@ -816,7 +825,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className={`grid ${forPrint ? 'grid-cols-2' : 'grid-cols-1 md:grid-cols-2'} gap-3.5`}>
               {renderWordCloudCard(
                 'Awan Kata Apresiasi (Positif)',
                 bundle.dimensiSummary.topPositiveWords,
@@ -838,8 +847,8 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'produksiKawasan': {
         return (
-          <div className="space-y-3">
-            <div className="bg-white rounded-xl border border-slate-200/90 p-3.5 overflow-hidden">
+          <div className="flex flex-col gap-3 h-full justify-center">
+            <div className="bg-white rounded-xl border border-slate-200/90 p-4 overflow-hidden">
               <ProduksiKawasanPanel
                 stats={bundle.produksiKawasan}
                 periodLabel={bundle.periodLabel}
@@ -854,35 +863,35 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
       case 'monitorEksternal': {
         const ext = bundle.externalDigest;
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            <div className="lg:col-span-8 flex flex-col justify-center space-y-5">
+          <div className={`grid ${forPrint ? 'grid-cols-12' : 'grid-cols-1 lg:grid-cols-12'} gap-7 items-stretch h-full`}>
+            <div className={`${forPrint ? 'col-span-8' : 'lg:col-span-8'} flex flex-col justify-center space-y-5`}>
               {ext.hasData ? (
                 <>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-1">
-                      <div className="text-xs text-slate-500">Total Eksposur</div>
-                      <div className="font-display font-extrabold font-mono-tabular text-3xl text-[#0B1F3A]">
+                  <div className={`grid ${forPrint ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3'} gap-4`}>
+                    <div className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-1.5">
+                      <div className="text-sm font-medium text-slate-500">Total Eksposur</div>
+                      <div className={`font-display font-extrabold font-mono-tabular ${forPrint ? 'text-[42px]' : 'text-4xl'} leading-none text-[#0B1F3A]`}>
                         {fmtInt(ext.totalRelevant)}
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-[13px] text-slate-500">
                         {fmtInt(ext.beritaCount)} berita · {fmtInt(ext.medsosCount)} medsos
                       </div>
                     </div>
-                    <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] p-4 space-y-1">
-                      <div className="text-xs text-slate-500">Sumber Eksternal</div>
-                      <div className="font-display font-extrabold font-mono-tabular text-3xl text-[#064CFA]">
+                    <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FBFF] p-5 space-y-1.5">
+                      <div className="text-sm font-medium text-slate-500">Sumber Eksternal</div>
+                      <div className={`font-display font-extrabold font-mono-tabular ${forPrint ? 'text-[42px]' : 'text-4xl'} leading-none text-[#064CFA]`}>
                         {ext.externalSourcePct}%
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-[13px] text-slate-500">
                         di luar kanal resmi BRIN
                       </div>
                     </div>
-                    <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-4 space-y-1">
-                      <div className="text-xs text-slate-500">Sentimen Positif</div>
-                      <div className="font-display font-extrabold font-mono-tabular text-3xl text-emerald-600">
+                    <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-5 space-y-1.5">
+                      <div className="text-sm font-medium text-slate-500">Sentimen Positif</div>
+                      <div className={`font-display font-extrabold font-mono-tabular ${forPrint ? 'text-[42px]' : 'text-4xl'} leading-none text-emerald-600`}>
                         {fmtDec(ext.sentimentPct.Positif, 1)}%
                       </div>
-                      <div className="text-xs text-slate-500">
+                      <div className="text-[13px] text-slate-500">
                         netral {fmtDec(ext.sentimentPct.Netral, 1)}% · negatif{' '}
                         {fmtDec(ext.sentimentPct.Negatif, 1)}%
                       </div>
@@ -890,14 +899,14 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                   </div>
 
                   {/* Sentiment tri-color strip */}
-                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                  <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2.5">
+                    <div className="flex items-center justify-between text-sm font-semibold text-slate-700">
                       <span>Komposisi Sentimen Ruang Eksternal</span>
                       <span className="font-mono-tabular text-slate-500">
                         {ext.periodLabel}
                       </span>
                     </div>
-                    <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-slate-100">
+                    <div className="h-4.5 w-full rounded-full overflow-hidden flex bg-slate-100">
                       <div
                         style={{ width: `${ext.sentimentPct.Positif}%` }}
                         className="bg-emerald-500"
@@ -913,22 +922,22 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2.5">
-                      <div className="text-xs font-semibold text-[#0284C7]">
+                  <div className={`grid ${forPrint ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'} gap-4`}>
+                    <div className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-3">
+                      <div className="text-sm font-bold text-[#0284C7]">
                         Topik Terbanyak
                       </div>
                       {ext.topTopics.slice(0, 5).map((t) => (
-                        <div key={t.topic} className="space-y-1 text-xs">
+                        <div key={t.topic} className="space-y-1 text-[13.5px]">
                           <div className="flex justify-between gap-2">
                             <span className="text-[#0B1F3A] truncate font-medium">
                               {t.topic}
                             </span>
-                            <span className="font-mono-tabular font-semibold text-slate-700">
+                            <span className="font-mono-tabular font-bold text-slate-700">
                               {fmtDec(t.pct, 0)}%
                             </span>
                           </div>
-                          <div className="h-2 bg-[#EFF6FF] rounded-full overflow-hidden">
+                          <div className="h-2.5 bg-[#EFF6FF] rounded-full overflow-hidden">
                             <div
                               className="h-full bg-[#38BDF8] rounded-full"
                               style={{ width: `${Math.max(5, t.pct)}%` }}
@@ -938,11 +947,11 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                       ))}
                     </div>
 
-                    <div className="rounded-xl border border-slate-200/90 bg-white p-4 space-y-2">
-                      <div className="text-xs font-semibold text-[#0284C7]">
+                    <div className="rounded-xl border border-slate-200/90 bg-white p-5 space-y-2.5">
+                      <div className="text-sm font-bold text-[#0284C7]">
                         Media &amp; Kanal Teraktif
                       </div>
-                      <div className="divide-y divide-slate-100 text-xs">
+                      <div className="divide-y divide-slate-100 text-[13.5px]">
                         {ext.topMedia.slice(0, 4).map((m) => (
                           <div
                             key={m.name}
@@ -972,13 +981,13 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                   </div>
                 </>
               ) : (
-                <div className="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-500 text-center">
+                <div className="rounded-xl border border-slate-200 bg-white p-8 text-base text-slate-500 text-center">
                   Belum tersedia data Monitor Eksternal untuk periode ini.
                 </div>
               )}
             </div>
 
-            <div className="lg:col-span-4">
+            <div className={forPrint ? 'col-span-4' : 'lg:col-span-4'}>
               {renderInsightPanel('monitorEksternal', 'Insight Utama', 'side', forPrint)}
             </div>
           </div>
@@ -987,7 +996,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
       case 'temuanRekomendasi': {
         return (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+          <div className={`grid ${forPrint ? 'grid-cols-2' : 'grid-cols-1 lg:grid-cols-2'} gap-7 items-stretch h-full`}>
             {renderInsightPanel('temuanPenting', 'Temuan Penting', 'tall', forPrint)}
             {renderInsightPanel('rekomendasi', 'Rekomendasi Strategis', 'tall', forPrint)}
           </div>
@@ -1079,15 +1088,15 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
             {isCover ? (
               <div className="flex-1 min-h-0">{renderSlideBody('cover', false)}</div>
             ) : (
-              <div className="flex-1 min-h-0 flex flex-col justify-between p-5 sm:px-7 sm:py-5 gap-3">
+              <div className="flex-1 min-h-0 flex flex-col justify-between p-6 sm:px-8 sm:py-5 gap-3">
                 {/* Slide Header */}
                 <div className="flex items-start justify-between gap-4 shrink-0">
                   <div className="space-y-0.5">
-                    <div className="text-[11px] font-semibold tracking-wide text-[#0284C7]">
+                    <div className="text-[13px] font-bold tracking-wide text-[#0284C7] uppercase">
                       {currentSlide.kicker}
                     </div>
                     <h2
-                      className="font-display text-xl sm:text-2xl font-extrabold tracking-[-0.025em] text-[#0B1F3A] leading-tight"
+                      className="font-display text-2xl sm:text-[31px] font-extrabold tracking-[-0.03em] text-[#0B1F3A] leading-tight"
                       style={{ textWrap: 'balance' }}
                     >
                       {currentSlide.title}
@@ -1096,7 +1105,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                   <img
                     src="/logo-brin.svg"
                     alt="BRIN"
-                    className="hidden sm:block h-6 w-auto object-contain opacity-90 shrink-0"
+                    className="hidden sm:block h-7 w-auto object-contain opacity-90 shrink-0"
                     referrerPolicy="no-referrer"
                   />
                 </div>
@@ -1107,9 +1116,9 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                 </div>
 
                 {/* Quiet Slide Footer */}
-                <div className="flex items-center justify-between gap-4 pt-2 border-t border-[#F1F5F9] text-[11px] text-slate-400 shrink-0">
+                <div className="flex items-center justify-between gap-4 pt-2 border-t border-[#F1F5F9] text-xs text-slate-400 shrink-0">
                   <span>BRIN Media Monitoring · {bundle.periodLabel}</span>
-                  <span className="font-mono-tabular font-medium text-slate-500">
+                  <span className="font-mono-tabular font-semibold text-slate-500">
                     {String(activeIdx + 1).padStart(2, '0')} /{' '}
                     {String(slides.length).padStart(2, '0')}
                   </span>
@@ -1168,20 +1177,20 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                       {renderSlideBody('cover', true)}
                     </div>
                   ) : (
-                    <div className="flex-1 min-h-0 flex flex-col justify-between p-5 px-7 gap-3">
+                    <div className="flex-1 min-h-0 flex flex-col justify-between px-8 py-5 gap-3">
                       <div className="flex items-start justify-between gap-4 shrink-0">
                         <div className="space-y-0.5">
-                          <div className="text-[11px] font-semibold tracking-wide text-[#0284C7]">
+                          <div className="text-[13px] font-bold tracking-wide text-[#0284C7] uppercase">
                             {s.kicker}
                           </div>
-                          <h2 className="font-display text-2xl font-extrabold tracking-[-0.025em] text-[#0B1F3A] leading-tight">
+                          <h2 className="font-display text-[34px] font-extrabold tracking-[-0.03em] text-[#0B1F3A] leading-[1.12]">
                             {s.title}
                           </h2>
                         </div>
                         <img
                           src="/logo-brin.svg"
                           alt="BRIN"
-                          className="h-6 w-auto object-contain opacity-90 shrink-0"
+                          className="h-8 w-auto object-contain opacity-95 shrink-0"
                           referrerPolicy="no-referrer"
                         />
                       </div>
@@ -1190,9 +1199,9 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                         {renderSlideBody(s.id, true)}
                       </div>
 
-                      <div className="flex items-center justify-between gap-4 pt-2.5 border-t border-[#F1F5F9] text-[11px] text-slate-400 shrink-0">
+                      <div className="flex items-center justify-between gap-4 pt-2 border-t border-[#E2E8F0] text-[13px] text-slate-400 shrink-0">
                         <span>BRIN Media Monitoring · {bundle.periodLabel}</span>
-                        <span className="font-mono-tabular font-medium text-slate-500">
+                        <span className="font-mono-tabular font-semibold text-slate-600">
                           {String(idx + 1).padStart(2, '0')} /{' '}
                           {String(slides.length).padStart(2, '0')}
                         </span>

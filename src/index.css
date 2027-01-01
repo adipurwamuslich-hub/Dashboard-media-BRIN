@@ -200,7 +200,19 @@
     widows: 3;
   }
 
-  /* Deck Presentasi Landscape PDF Mode (activated strictly via data-print-mode="deck") */
+  /* Deck Presentasi 16:9 Widescreen PDF Mode (activated strictly via data-print-mode="deck") */
+  html[data-print-mode="deck"],
+  html[data-print-mode="deck"] body {
+    font-size: 16px !important;
+    width: 338.67mm !important;
+    max-width: 338.67mm !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   html[data-print-mode="deck"] header,
   html[data-print-mode="deck"] .formal-print-only-hide {
     display: none !important;
@@ -208,7 +220,7 @@
 
   html[data-print-mode="deck"] .deck-print-root {
     display: block !important;
-    width: 100% !important;
+    width: 338.67mm !important;
     margin: 0 !important;
     padding: 0 !important;
     background: #FFFFFF !important;
@@ -216,14 +228,16 @@
 
   html[data-print-mode="deck"] .deck-print-slide {
     page: deck_page;
-    width: 281mm !important;
-    height: 194mm !important;
-    max-height: 194mm !important;
+    width: 338.67mm !important;
+    height: 189.5mm !important;
+    max-height: 189.5mm !important;
     overflow: hidden !important;
     box-sizing: border-box !important;
     background: #FFFFFF !important;
-    border: 1px solid #DBEAFE !important;
-    border-radius: 10px !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
     break-inside: avoid !important;
     page-break-inside: avoid !important;
     break-after: page !important;
@@ -238,7 +252,7 @@
   }
 
   html[data-print-mode="deck"] .deck-print-scale {
-    zoom: 0.79;
+    zoom: 1 !important;
     width: 100% !important;
     height: 100% !important;
     display: flex !important;
@@ -249,7 +263,7 @@
 }
 
 @page deck_page {
-  size: A4 landscape;
-  margin: 7mm 8mm;
+  size: 338.67mm 190.5mm;
+  margin: 0mm;
 }
 
