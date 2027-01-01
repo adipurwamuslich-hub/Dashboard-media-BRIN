@@ -11,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { PerformaLaporanBundle } from '../services/performaReportService';
-import { BASELINE_2025_ENGAGEMENT } from '../services/contentPerformanceService';
 import {
   DeckInsightKey,
   DeckSlideId,
@@ -84,12 +83,17 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
         title: 'Laporan Performa Media Sosial',
       },
     ];
+    const isBaselineYear = bundle.selectedYear === '2025';
     if (bundle.isAnnualReport) {
       list.push({
         id: 'interaksiTahunan',
-        shortLabel: 'Interaksi YoY',
-        kicker: `Capaian vs ${BASELINE_2025_ENGAGEMENT.year}`,
-        title: 'Total Interaksi Tahunan',
+        shortLabel: isBaselineYear ? 'Interaksi 2025' : 'Interaksi YoY',
+        kicker: isBaselineYear
+          ? 'Total Interaksi 2025'
+          : `Capaian vs ${bundle.baseline2025.year}`,
+        title: isBaselineYear
+          ? 'Total Interaksi Tahunan 2025'
+          : 'Total Interaksi Tahunan',
       });
     }
     list.push(
@@ -161,7 +165,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
       }
     );
     return list;
-  }, [bundle.isAnnualReport]);
+  }, [bundle.isAnnualReport, bundle.selectedYear, bundle.baseline2025.year]);
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -266,7 +270,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
   }, []);
 
   const annualTotals = useMemo(() => {
-    const b25 = BASELINE_2025_ENGAGEMENT;
+    const b25 = bundle.baseline2025;
     const t = bundle.engagementTotals;
     const combinedCurr = t.likes + t.comments + t.shares + t.saves;
     const combinedBase = b25.likes + b25.comments + b25.shares + b25.saves;
@@ -286,7 +290,7 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
         mk('Saves', t.saves, b25.saves),
       ],
     };
-  }, [bundle.engagementTotals]);
+  }, [bundle.engagementTotals, bundle.baseline2025]);
 
   const currentSlide = slides[activeIdx] || slides[0];
   const progressPct =
@@ -584,13 +588,13 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                 </span>
               </div>
 
-              {bundle.isAnnualReport && (
+              {bundle.isAnnualReport && bundle.selectedYear !== '2025' && (
                 <div className={`${forPrint ? 'text-[18px]' : 'text-base'} font-semibold text-[#064CFA]`}>
                   Interaksi{' '}
                   <span className="font-mono-tabular font-extrabold">
                     {fmtSignedPct(annualTotals.combined.diffPct)}
                   </span>{' '}
-                  vs {BASELINE_2025_ENGAGEMENT.year}
+                  vs {bundle.baseline2025.year}
                 </div>
               )}
             </div>
@@ -599,6 +603,11 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
       }
 
       case 'interaksiTahunan': {
+        const isBaselineYear = bundle.selectedYear === '2025';
+        const maxCurrOnly = Math.max(
+          ...annualTotals.items.map((i) => i.curr),
+          1
+        );
         return (
           <div className={`grid ${forPrint ? 'grid-cols-12' : 'grid-cols-1 lg:grid-cols-12'} gap-7 items-stretch h-full`}>
             <div className={`${forPrint ? 'col-span-7' : 'lg:col-span-7'} flex flex-col justify-center space-y-6`}>
@@ -610,28 +619,36 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                   <span className={`font-display font-extrabold font-mono-tabular ${forPrint ? 'text-[72px]' : 'text-5xl lg:text-[62px]'} leading-none tracking-tight text-[#0B1F3A]`}>
                     {fmtInt(annualTotals.combined.curr)}
                   </span>
-                  <span
-                    className={`font-mono-tabular ${forPrint ? 'text-2xl' : 'text-xl'} font-extrabold ${
-                      annualTotals.combined.diffPct >= 0
-                        ? 'text-emerald-600'
-                        : 'text-red-600'
-                    }`}
-                  >
-                    {fmtSignedPct(annualTotals.combined.diffPct)} vs{' '}
-                    {BASELINE_2025_ENGAGEMENT.year}
-                  </span>
+                  {!isBaselineYear && (
+                    <span
+                      className={`font-mono-tabular ${forPrint ? 'text-2xl' : 'text-xl'} font-extrabold ${
+                        annualTotals.combined.diffPct >= 0
+                          ? 'text-emerald-600'
+                          : 'text-red-600'
+                      }`}
+                    >
+                      {fmtSignedPct(annualTotals.combined.diffPct)} vs{' '}
+                      {bundle.baseline2025.year}
+                    </span>
+                  )}
                 </div>
-                <p className={`${forPrint ? 'text-[16px]' : 'text-[15px]'} text-slate-600`}>
-                  Capaian{' '}
-                  <span className="font-bold text-[#064CFA] font-mono-tabular">
-                    {fmtDec(annualTotals.combined.ratioPct, 1)}%
-                  </span>{' '}
-                  dari tahun {BASELINE_2025_ENGAGEMENT.year} (
-                  <span className="font-mono-tabular font-medium">
-                    {fmtInt(annualTotals.combined.base)}
-                  </span>
-                  )
-                </p>
+                {!isBaselineYear ? (
+                  <p className={`${forPrint ? 'text-[16px]' : 'text-[15px]'} text-slate-600`}>
+                    Capaian{' '}
+                    <span className="font-bold text-[#064CFA] font-mono-tabular">
+                      {fmtDec(annualTotals.combined.ratioPct, 1)}%
+                    </span>{' '}
+                    dari tahun {bundle.baseline2025.year} (
+                    <span className="font-mono-tabular font-medium">
+                      {fmtInt(annualTotals.combined.base)}
+                    </span>
+                    )
+                  </p>
+                ) : (
+                  <p className={`${forPrint ? 'text-[16px]' : 'text-[15px]'} text-slate-600`}>
+                    Akumulasi seluruh kanal resmi tahun 2025 sebagai acuan dasar evaluasi tahunan
+                  </p>
+                )}
               </div>
 
               <div className={`grid ${forPrint ? 'grid-cols-4' : 'grid-cols-2 sm:grid-cols-4'} gap-4`}>
@@ -646,17 +663,21 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                       <div className={`font-display font-extrabold font-mono-tabular ${forPrint ? 'text-[26px]' : 'text-2xl'} text-[#0B1F3A]`}>
                         {fmtInt(item.curr)}
                       </div>
-                      <div
-                        className={`text-sm font-mono-tabular font-bold ${
-                          isUp ? 'text-emerald-600' : 'text-red-600'
-                        }`}
-                      >
-                        {isUp ? '▲ ' : '▼ '}
-                        {fmtSignedPct(item.diffPct)}
-                      </div>
-                      <div className="text-[12.5px] text-slate-500 font-mono-tabular">
-                        Capaian {fmtDec(item.ratioPct, 1)}%
-                      </div>
+                      {!isBaselineYear && (
+                        <>
+                          <div
+                            className={`text-sm font-mono-tabular font-bold ${
+                              isUp ? 'text-emerald-600' : 'text-red-600'
+                            }`}
+                          >
+                            {isUp ? '▲ ' : '▼ '}
+                            {fmtSignedPct(item.diffPct)}
+                          </div>
+                          <div className="text-[12.5px] text-slate-500 font-mono-tabular">
+                            Capaian {fmtDec(item.ratioPct, 1)}%
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })}
@@ -664,7 +685,9 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
 
               <div className="space-y-3.5 pt-3 border-t border-[#E2E8F0]">
                 {annualTotals.items.map((item) => {
-                  const maxVal = Math.max(item.curr, item.base, 1);
+                  const maxVal = isBaselineYear
+                    ? maxCurrOnly
+                    : Math.max(item.curr, item.base, 1);
                   const currW = (item.curr / maxVal) * 100;
                   const baseW = (item.base / maxVal) * 100;
                   return (
@@ -673,10 +696,14 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                         <span className="font-sans font-bold text-[#0B1F3A]">
                           {item.label}
                         </span>
-                        <span>
-                          {fmtInt(item.base)} →{' '}
+                        {isBaselineYear ? (
                           <strong className="text-[#064CFA]">{fmtInt(item.curr)}</strong>
-                        </span>
+                        ) : (
+                          <span>
+                            {fmtInt(item.base)} →{' '}
+                            <strong className="text-[#064CFA]">{fmtInt(item.curr)}</strong>
+                          </span>
+                        )}
                       </div>
                       <div className="space-y-1">
                         <div className="h-3.5 w-full bg-[#EFF6FF] rounded-full overflow-hidden">
@@ -685,12 +712,14 @@ export const PerformaDeckView: React.FC<PerformaDeckViewProps> = ({
                             style={{ width: `${Math.max(4, currW)}%` }}
                           />
                         </div>
-                        <div className="h-2 w-full overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#CBD5E1]"
-                            style={{ width: `${Math.max(4, baseW)}%` }}
-                          />
-                        </div>
+                        {!isBaselineYear && (
+                          <div className="h-2 w-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#CBD5E1]"
+                              style={{ width: `${Math.max(4, baseW)}%` }}
+                            />
+                          </div>
+                        )}
                       </div>
                     </div>
                   );

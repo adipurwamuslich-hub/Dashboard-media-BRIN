@@ -119,7 +119,9 @@ import {
   parseDimensiMatrix,
   parseRawContentMatrix,
   parseSentimenMatrix,
+  PerformaYear,
   SOCIAL_CHANNEL_BRANDS,
+  syncBahan2025Spreadsheet,
   syncBahanSpreadsheet,
   syncDimensiSpreadsheet,
 } from './services/contentPerformanceService';
@@ -334,10 +336,17 @@ export default function App() {
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
   // Performa Konten state (Bahan Dasbor Medsos BRIN_2026 & Sentimen Medsos 2026)
+  const [performaYear, setPerformaYear] = useState<PerformaYear>('2026');
   const [rawContentRows, setRawContentRows] = useState<RawContentRow[]>([]);
   const [sentimenPostRows, setSentimenPostRows] = useState<SentimenPostRow[]>([]);
   const [dimensiEntries, setDimensiEntries] = useState<DimensiCommentEntry[]>([]);
   const [isPerformaSyncing, setIsPerformaSyncing] = useState<boolean>(false);
+  // Lazy-loaded 2025 Google Sheet state (fetched only when user toggles to 2025)
+  const [rawContentRows2025, setRawContentRows2025] = useState<RawContentRow[]>([]);
+  const [sentimenPostRows2025, setSentimenPostRows2025] = useState<SentimenPostRow[]>([]);
+  const [is2025Loading, setIs2025Loading] = useState<boolean>(false);
+  const [error2025, setError2025] = useState<string | null>(null);
+  const loaded2025Ref = useRef<boolean>(false);
   const [performaSourceConfig, setPerformaSourceConfig] =
     useState<PerformaSourceConfig>(() => ({
       bahanSheetUrl:
@@ -783,6 +792,40 @@ export default function App() {
   useEffect(() => {
     void syncPerformaSources();
   }, [syncPerformaSources]);
+
+  const load2025PerformaData = useCallback(async (force = false) => {
+    if (loaded2025Ref.current && !force) return;
+    setIs2025Loading(true);
+    setError2025(null);
+    try {
+      const synced = await syncBahan2025Spreadsheet();
+      setRawContentRows2025(synced.rawRows);
+      setSentimenPostRows2025(synced.sentimenRows);
+      loaded2025Ref.current = true;
+    } catch (err) {
+      setError2025(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data Google Sheets tahun 2025.'
+      );
+    } finally {
+      setIs2025Loading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load2025PerformaData(false);
+  }, [load2025PerformaData]);
+
+  const handleChangePerformaYear = useCallback(
+    (nextYear: PerformaYear) => {
+      setPerformaYear(nextYear);
+      if (nextYear === '2025') {
+        void load2025PerformaData(false);
+      }
+    },
+    [load2025PerformaData]
+  );
 
   const handleConnectBahanSheet = async (urlInput: string) => {
     if (!canEdit) return;
@@ -2001,20 +2044,33 @@ export default function App() {
             <PerformaKontenView
               activeSubSection={performaSub}
               onChangeSubSection={setPerformaSub}
-              rawRows={rawContentRows}
-              sentimenRows={sentimenPostRows}
-              dimensiEntries={dimensiEntries}
+              selectedYear={performaYear}
+              onChangeYear={handleChangePerformaYear}
+              isYearLoading={performaYear === '2025' && is2025Loading}
+              yearError={performaYear === '2025' ? error2025 : null}
+              onRetryYearLoad={() => load2025PerformaData(true)}
+              rawRows={performaYear === '2025' ? rawContentRows2025 : rawContentRows}
+              baselineRows2025={rawContentRows2025}
+              baselineSentimenRows2025={sentimenPostRows2025}
+              sentimenRows={
+                performaYear === '2025' ? sentimenPostRows2025 : sentimenPostRows
+              }
+              dimensiEntries={performaYear === '2025' ? [] : dimensiEntries}
               eksternalItems={allCombinedRaw}
               narrativeOverrides={narrativeOverrides}
               onSaveNarrativeOverride={handleSaveNarrativeOverride}
               onResetNarrativeOverride={handleResetNarrativeOverride}
               sourceConfig={performaSourceConfig}
-              isSyncing={isPerformaSyncing}
+              isSyncing={performaYear === '2025' ? is2025Loading : isPerformaSyncing}
               onConnectBahanSheet={handleConnectBahanSheet}
               onConnectDimensiSheet={handleConnectDimensiSheet}
               onUploadCsv={handleUploadPerformaCsv}
               onResetToBundled={handleResetPerformaToBundled}
-              onSyncPerforma={syncPerformaSources}
+              onSyncPerforma={
+                performaYear === '2025'
+                  ? () => load2025PerformaData(true)
+                  : syncPerformaSources
+              }
               readOnly={isReadOnly}
             />
           )}

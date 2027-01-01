@@ -32,7 +32,7 @@ import {
   SocialChannelKey,
 } from '../types/monitoring';
 import {
-  BASELINE_2025_ENGAGEMENT,
+  PerformaYear,
   SOCIAL_CHANNEL_BRANDS,
   analyzeDimensiEntries,
   backfillDimensiMonths,
@@ -40,11 +40,13 @@ import {
   cleanDimensiCommentText,
   computeBreakdownStats,
   computeChannelPostShare,
+  computeEngagementBaselineFromRows,
   computeErBenchmarks,
   computeFollowerSeries,
   computeLatestFollowersSnapshot,
   computeProduksiKawasanStats,
   computeSentimentSummary,
+  computeSummaryBaseline2025,
   computeTopViewsByChannel,
   matchesPeriodFilter,
 } from '../services/contentPerformanceService';
@@ -66,7 +68,14 @@ import { PerformaLaporanView } from './PerformaLaporanView';
 interface PerformaKontenViewProps {
   activeSubSection: PerformaSubSection;
   onChangeSubSection: (sub: PerformaSubSection) => void;
+  selectedYear: PerformaYear;
+  onChangeYear: (year: PerformaYear) => void;
+  isYearLoading?: boolean;
+  yearError?: string | null;
+  onRetryYearLoad?: () => Promise<void>;
   rawRows: RawContentRow[];
+  baselineRows2025?: RawContentRow[];
+  baselineSentimenRows2025?: SentimenPostRow[];
   sentimenRows: SentimenPostRow[];
   dimensiEntries: DimensiCommentEntry[];
   eksternalItems: MediaItem[];
@@ -93,7 +102,14 @@ const fmtDec = (n: number, digits = 1): string =>
 export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   activeSubSection,
   onChangeSubSection,
+  selectedYear,
+  onChangeYear,
+  isYearLoading = false,
+  yearError = null,
+  onRetryYearLoad,
   rawRows,
+  baselineRows2025,
+  baselineSentimenRows2025,
   sentimenRows,
   dimensiEntries,
   eksternalItems,
@@ -109,9 +125,14 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   onSyncPerforma,
   readOnly = false,
 }) => {
+  const isBaselineYear = selectedYear === '2025';
   const [selectedMonth, setSelectedMonth] = useState<string>('all');
   const [followerGranularity, setFollowerGranularity] =
     useState<FollowerGranularity>('daily');
+
+  useEffect(() => {
+    setSelectedMonth('all');
+  }, [selectedYear]);
 
   // Dimensi interactive filters
   const [dimensiFilter, setDimensiFilter] = useState<string>('all');
@@ -196,7 +217,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   }, [selectedMonth]);
 
   const selectedPeriodLabel = useMemo(() => {
-    if (selectedMonth === 'all') return 'Semua Periode 2026';
+    if (selectedMonth === 'all') return `Semua Periode ${selectedYear}`;
     if (selectedMonth.startsWith('year:')) {
       return (
         availableYears.find((y) => y.key === selectedMonth)?.label ||
@@ -213,7 +234,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       availableMonths.find((m) => m.key === selectedMonth)?.label ||
       selectedMonth
     );
-  }, [selectedMonth, availableMonths, availableYears, availableQuarters]);
+  }, [selectedMonth, selectedYear, availableMonths, availableYears, availableQuarters]);
 
   const filteredRawRows = useMemo(
     () =>
@@ -221,6 +242,20 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         ? rawRows
         : rawRows.filter((r) => matchesPeriodFilter(r.monthKey, selectedMonth)),
     [rawRows, selectedMonth]
+  );
+
+  const baseline2025 = useMemo(
+    () => computeEngagementBaselineFromRows(baselineRows2025 ?? [], 2025),
+    [baselineRows2025]
+  );
+
+  const summary2025 = useMemo(
+    () =>
+      computeSummaryBaseline2025(
+        baselineRows2025 ?? [],
+        baselineSentimenRows2025 ?? []
+      ),
+    [baselineRows2025, baselineSentimenRows2025]
   );
 
   const uploadShare = useMemo(
@@ -355,10 +390,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     };
 
     const baselineTotal =
-      BASELINE_2025_ENGAGEMENT.likes +
-      BASELINE_2025_ENGAGEMENT.comments +
-      BASELINE_2025_ENGAGEMENT.shares +
-      BASELINE_2025_ENGAGEMENT.saves;
+      baseline2025.likes +
+      baseline2025.comments +
+      baseline2025.shares +
+      baseline2025.saves;
 
     const combinedCurrent =
       sums.likes.total +
@@ -368,10 +403,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     const combinedDiff = combinedCurrent - baselineTotal;
 
     return {
-      likes: buildMetric(sums.likes, BASELINE_2025_ENGAGEMENT.likes),
-      comments: buildMetric(sums.comments, BASELINE_2025_ENGAGEMENT.comments),
-      shares: buildMetric(sums.shares, BASELINE_2025_ENGAGEMENT.shares),
-      saves: buildMetric(sums.saves, BASELINE_2025_ENGAGEMENT.saves),
+      likes: buildMetric(sums.likes, baseline2025.likes),
+      comments: buildMetric(sums.comments, baseline2025.comments),
+      shares: buildMetric(sums.shares, baseline2025.shares),
+      saves: buildMetric(sums.saves, baseline2025.saves),
       combined: {
         current: combinedCurrent,
         baseline: baselineTotal,
@@ -379,7 +414,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         pct: baselineTotal > 0 ? (combinedDiff / baselineTotal) * 100 : 0,
       },
     };
-  }, [filteredRawRows]);
+  }, [filteredRawRows, baseline2025]);
 
   const { mostRespondedCategory, leastRespondedCategory } = useMemo(() => {
     if (categoryStats.length === 0) {
@@ -415,16 +450,20 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         sentimenRows,
         dimensiEntries,
         eksternalItems,
+        selectedYear,
         selectedMonth,
         periodLabel: selectedPeriodLabel,
+        baseline2025,
       }),
     [
       rawRows,
       sentimenRows,
       dimensiEntries,
       eksternalItems,
+      selectedYear,
       selectedMonth,
       selectedPeriodLabel,
+      baseline2025,
     ]
   );
 
@@ -532,7 +571,16 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         </div>
       )}
 
-      {dimensiEntries.length === 0 ? (
+      {isBaselineYear ? (
+        <div className="border border-dashed border-slate-200 rounded-lg p-5 bg-slate-50/60 space-y-1">
+          <div className="text-sm font-semibold text-slate-900">
+            Tab “Dimensi” Tidak Tersedia pada Data Tahun 2025
+          </div>
+          <p className="text-xs text-slate-600 leading-relaxed max-w-3xl">
+            File Google Sheets performa tahun 2025 hanya memuat data kuantitas konten (<span className="font-medium">Raw</span>) dan kuantitas sentimen (<span className="font-medium">Sentimen start Agt</span> mulai Agustus 2025). Pilih tahun <span className="font-medium">2026</span> untuk melihat analisis komentar dimensi.
+          </p>
+        </div>
+      ) : dimensiEntries.length === 0 ? (
         <div className="border border-dashed border-slate-300 rounded-lg p-5 bg-slate-50/70 space-y-4">
           <div className="space-y-1">
             <div className="text-sm font-semibold text-slate-900">
@@ -1031,6 +1079,27 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       {/* Top Period Filter (Bulanan / Triwulan / Tahunan) & Source Context Strip */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3 bg-white border border-slate-200 rounded-lg px-4 py-3">
         <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            className="inline-flex items-center p-0.5 bg-blue-50 border border-blue-200 rounded-md"
+            role="group"
+            aria-label="Pilih Tahun Data"
+          >
+            {(['2026', '2025'] as const).map((yr) => (
+              <button
+                key={yr}
+                type="button"
+                onClick={() => onChangeYear(yr)}
+                className={`px-2.5 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
+                  selectedYear === yr
+                    ? 'bg-[#064CFA] text-white shadow-xs'
+                    : 'text-[#064CFA] hover:bg-blue-100/70'
+                }`}
+              >
+                {yr}
+              </button>
+            ))}
+          </div>
+
           <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
             Filter Periode:
           </span>
@@ -1160,7 +1229,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             onClick={() => onChangeSubSection('sumber-performa')}
             className="text-xs font-medium text-slate-700 hover:text-slate-900 underline whitespace-nowrap mr-1"
           >
-            Sumber: {sourceConfig.rawSourceLabel}
+            Sumber:{' '}
+            {isBaselineYear
+              ? 'Google Sheet 2025 (Raw · Sentimen start Agt)'
+              : sourceConfig.rawSourceLabel}
           </button>
 
           <button
@@ -1185,20 +1257,52 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         </div>
       </div>
 
+      {isYearLoading && (
+        <div className="no-print flex items-center gap-2.5 px-4 py-3 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900">
+          <RefreshCw className="w-4 h-4 animate-spin shrink-0 text-[#064CFA]" />
+          <span>Memuat data Google Sheets performa tahun {selectedYear}...</span>
+        </div>
+      )}
+
+      {yearError && !isYearLoading && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-800">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{yearError}</span>
+          </div>
+          {onRetryYearLoad && (
+            <button
+              type="button"
+              onClick={() => void onRetryYearLoad()}
+              className="px-3 py-1 font-medium text-red-800 bg-white border border-red-200 rounded hover:bg-red-50 whitespace-nowrap"
+            >
+              Coba Lagi
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Unified Cross-Channel Engagement Totals vs 2025 Baseline */}
       {activeSubSection === 'ringkasan' && (
         <section
-          aria-label="Perbandingan Total Interaksi Semua Kanal vs 2025"
+          aria-label={
+            isBaselineYear
+              ? 'Total Interaksi Semua Kanal Tahun 2025'
+              : 'Perbandingan Total Interaksi Semua Kanal vs 2025'
+          }
           className="space-y-3 print-avoid-break"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
             <div className="flex flex-wrap items-baseline gap-2">
               <h2 className="text-sm font-semibold text-slate-900">
-                Total Interaksi Semua Kanal vs Tahun 2025
+                {isBaselineYear
+                  ? 'Total Interaksi Semua Kanal (2025)'
+                  : 'Total Interaksi Semua Kanal vs Tahun 2025'}
               </h2>
               <span className="text-xs text-slate-500">
                 Gabungan IG, TikTok, X &amp; FB · {selectedPeriodLabel}
-                {(periodMode === 'bulanan' || periodMode === 'triwulan') &&
+                {!isBaselineYear &&
+                  (periodMode === 'bulanan' || periodMode === 'triwulan') &&
                   ' (vs total penuh 2025)'}
               </span>
             </div>
@@ -1213,32 +1317,39 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                     Total gabungan:{' '}
                     <span className="font-semibold text-slate-900 font-mono-tabular">
                       {fmtInt(c.current)}
-                    </span>{' '}
-                    <span className="text-slate-400 font-mono-tabular">
-                      (2025: {fmtInt(c.baseline)})
                     </span>
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-[11px] border ${
-                      isUp
-                        ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                        : isDown
-                          ? 'text-red-700 bg-red-50 border-red-200'
-                          : 'text-slate-600 bg-slate-50 border-slate-200'
-                    }`}
-                  >
-                    {isUp ? (
-                      <ArrowUp className="w-3 h-3 text-emerald-600" />
-                    ) : isDown ? (
-                      <ArrowDown className="w-3 h-3 text-red-600" />
-                    ) : (
-                      <Minus className="w-3 h-3 text-slate-500" />
+                    {!isBaselineYear && (
+                      <>
+                        {' '}
+                        <span className="text-slate-400 font-mono-tabular">
+                          (2025: {fmtInt(c.baseline)})
+                        </span>
+                      </>
                     )}
-                    <span>
-                      {c.diff > 0 ? '+' : ''}
-                      {fmtDec(c.pct, 1)}%
-                    </span>
                   </span>
+                  {!isBaselineYear && (
+                    <span
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-[11px] border ${
+                        isUp
+                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                          : isDown
+                            ? 'text-red-700 bg-red-50 border-red-200'
+                            : 'text-slate-600 bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      {isUp ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-600" />
+                      ) : isDown ? (
+                        <ArrowDown className="w-3 h-3 text-red-600" />
+                      ) : (
+                        <Minus className="w-3 h-3 text-slate-500" />
+                      )}
+                      <span>
+                        {c.diff > 0 ? '+' : ''}
+                        {fmtDec(c.pct, 1)}%
+                      </span>
+                    </span>
+                  )}
                 </div>
               );
             })()}
@@ -1313,71 +1424,77 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-display text-2xl sm:text-[26px] font-bold tracking-tight text-slate-900 font-mono-tabular">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                      <span className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-slate-900 font-mono-tabular">
                         {fmtInt(metric.current)}
                       </span>
-                      <span
-                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-[11px] border whitespace-nowrap ${
-                          isUp
-                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                            : isDown
-                              ? 'text-red-700 bg-red-50 border-red-200'
-                              : 'text-slate-600 bg-slate-50 border-slate-200'
-                        }`}
-                      >
-                        {isUp ? (
-                          <ArrowUp className="w-3 h-3 text-emerald-600" />
-                        ) : isDown ? (
-                          <ArrowDown className="w-3 h-3 text-red-600" />
-                        ) : (
-                          <Minus className="w-3 h-3 text-slate-500" />
-                        )}
-                        <span>
-                          {metric.diff > 0 ? '+' : ''}
-                          {fmtDec(metric.pct, 1)}%
+                      {!isBaselineYear && (
+                        <span
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                            isUp
+                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                              : isDown
+                                ? 'text-red-700 bg-red-50 border-red-200'
+                                : 'text-slate-600 bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          {isUp ? (
+                            <ArrowUp className="w-3 h-3 text-emerald-600" />
+                          ) : isDown ? (
+                            <ArrowDown className="w-3 h-3 text-red-600" />
+                          ) : (
+                            <Minus className="w-3 h-3 text-slate-500" />
+                          )}
+                          <span>
+                            {metric.diff > 0 ? '+' : ''}
+                            {fmtDec(metric.pct, 1)}%
+                          </span>
                         </span>
-                      </span>
+                      )}
                     </div>
                   </div>
 
-                  <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] gap-2">
-                      <span className="text-slate-500 font-mono-tabular">
-                        2025: {fmtInt(metric.baseline)}
-                      </span>
-                      <span
-                        className={`font-semibold font-mono-tabular ${
-                          isUp
-                            ? 'text-emerald-700'
-                            : isDown
-                              ? 'text-red-700'
-                              : 'text-slate-500'
-                        }`}
-                      >
-                        {metric.diff > 0 ? '+' : ''}
-                        {fmtInt(metric.diff)}
-                      </span>
-                    </div>
-                    <div className="relative w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className="h-full rounded-full transition-all duration-300"
-                        style={{
-                          width: `${curWidth}%`,
-                          background: isUp
-                            ? '#059669'
-                            : isDown
-                              ? '#DC2626'
-                              : '#64748B',
-                        }}
-                      />
-                      <div
-                        className="absolute top-0 bottom-0 w-0.5 bg-slate-700/70"
-                        style={{ left: `calc(${Math.min(99, Math.max(1, baseWidth))}% - 1px)` }}
-                        title={`Acuan 2025: ${fmtInt(metric.baseline)}`}
-                      />
-                    </div>
-                    <div className="no-print flex items-center justify-between text-[10px] text-slate-400 group-hover:text-slate-600 transition-colors pt-0.5">
+                  <div className="w-full pt-2.5 border-t border-slate-100 space-y-2">
+                    {!isBaselineYear && (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
+                          <span className="text-slate-600">
+                            2025: {fmtInt(metric.baseline)}
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              isUp
+                                ? 'text-emerald-700'
+                                : isDown
+                                  ? 'text-red-700'
+                                  : 'text-slate-500'
+                            }`}
+                          >
+                            {metric.diff > 0 ? '+' : ''}
+                            {fmtInt(metric.diff)}
+                          </span>
+                        </div>
+                        <div className="relative w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full transition-all duration-300"
+                            style={{
+                              width: `${curWidth}%`,
+                              background: isUp
+                                ? '#059669'
+                                : isDown
+                                  ? '#DC2626'
+                                  : '#64748B',
+                            }}
+                          />
+                          <div
+                            className="absolute top-0 bottom-0 w-0.5 bg-slate-700/70"
+                            style={{ left: `calc(${Math.min(99, Math.max(1, baseWidth))}% - 1px)` }}
+                            title={`Acuan 2025: ${fmtInt(metric.baseline)}`}
+                          />
+                        </div>
+                      </>
+                    )}
+                    <div className="no-print flex items-center justify-between text-[11px] text-slate-500 group-hover:text-slate-700 transition-colors pt-0.5">
                       <span>Klik untuk rincian per kanal</span>
                       <span>→</span>
                     </div>
@@ -1421,19 +1538,70 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 )}
               </div>
 
-              <div className="flex items-baseline gap-2">
-                <span className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-slate-900 font-mono-tabular">
-                  {fmtInt(totalPostSum)}
-                </span>
-                <span className="text-xs font-semibold text-slate-500">
-                  Unggahan
-                </span>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-slate-900 font-mono-tabular">
+                    {fmtInt(totalPostSum)}
+                  </span>
+                  <span className="text-xs font-medium text-slate-500">
+                    unggahan
+                  </span>
+                </div>
+                {!isBaselineYear && summary2025.posts > 0 && (() => {
+                  const diff = totalPostSum - summary2025.posts;
+                  const pct = (diff / summary2025.posts) * 100;
+                  const isUp = diff > 0;
+                  const isDown = diff < 0;
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                        isUp
+                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                          : isDown
+                            ? 'text-red-700 bg-red-50 border-red-200'
+                            : 'text-slate-600 bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      {isUp ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-600" />
+                      ) : isDown ? (
+                        <ArrowDown className="w-3 h-3 text-red-600" />
+                      ) : (
+                        <Minus className="w-3 h-3 text-slate-500" />
+                      )}
+                      <span>
+                        {diff > 0 ? '+' : ''}
+                        {fmtDec(pct, 1)}%
+                      </span>
+                    </span>
+                  );
+                })()}
               </div>
 
-              <div className="text-xs text-slate-600 truncate">
+              {!isBaselineYear && (
+                <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
+                  <span className="text-slate-600">
+                    2025: {fmtInt(summary2025.posts)}
+                  </span>
+                  <span
+                    className={`font-semibold ${
+                      totalPostSum > summary2025.posts
+                        ? 'text-emerald-700'
+                        : totalPostSum < summary2025.posts
+                          ? 'text-red-700'
+                          : 'text-slate-500'
+                    }`}
+                  >
+                    {totalPostSum > summary2025.posts ? '+' : ''}
+                    {fmtInt(totalPostSum - summary2025.posts)}
+                  </span>
+                </div>
+              )}
+
+              <div className="text-xs text-slate-600 leading-snug">
                 {topChannelUpload && topChannelUpload.posts > 0 ? (
                   <>
-                    Unggahan terbanyak di{' '}
+                    Terbanyak:{' '}
                     <span
                       className="font-semibold"
                       style={{
@@ -1453,7 +1621,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             </div>
 
             {/* Dynamic 4-channel comparison mini-bars */}
-            <div className="w-full pt-2 border-t border-slate-100 grid grid-cols-4 gap-1.5 items-end">
+            <div className="w-full pt-2.5 border-t border-slate-100 grid grid-cols-4 gap-2 items-end">
               {uploadShare.items.map((ch) => {
                 const maxPosts = Math.max(1, topChannelUpload?.posts || 1);
                 const hPct = ch.posts > 0 ? Math.max(20, Math.round((ch.posts / maxPosts) * 100)) : 8;
@@ -1470,14 +1638,23 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                         }}
                       />
                     </div>
-                    <span
-                      className={`text-[10px] font-mono-tabular leading-none ${
-                        isWinner ? 'font-bold' : 'text-slate-400'
-                      }`}
-                      style={isWinner ? { color: brand.textColor } : undefined}
-                    >
-                      {brand.tag} {fmtInt(ch.posts)}
-                    </span>
+                    <div className="text-center leading-tight">
+                      <div
+                        className={`text-[10px] font-semibold ${
+                          isWinner ? '' : 'text-slate-500'
+                        }`}
+                        style={isWinner ? { color: brand.textColor } : undefined}
+                      >
+                        {brand.tag}
+                      </div>
+                      <div
+                        className={`text-[11px] font-mono-tabular ${
+                          isWinner ? 'font-bold text-slate-900' : 'text-slate-600'
+                        }`}
+                      >
+                        {fmtInt(ch.posts)}
+                      </div>
+                    </div>
                   </div>
                 );
               })}
@@ -1494,20 +1671,71 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-[#064CFA]" />
             <div className="space-y-2 w-full">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-500">
-                  Total Followers Terbaru (4 Kanal)
+                <span className="text-xs font-medium text-slate-500 leading-snug">
+                  Total Followers (4 Kanal)
                 </span>
                 <span className="w-6 h-6 rounded-md bg-[#064CFA] text-white inline-flex items-center justify-center shrink-0">
                   <Users className="w-3.5 h-3.5" />
                 </span>
               </div>
 
-              <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-[#064CFA] font-mono-tabular">
-                {fmtInt(latestFollowers.total)}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-[#064CFA] font-mono-tabular">
+                  {fmtInt(latestFollowers.total)}
+                </div>
+                {!isBaselineYear && summary2025.followers > 0 && latestFollowers.total > 0 && (() => {
+                  const diff = latestFollowers.total - summary2025.followers;
+                  const pct = (diff / summary2025.followers) * 100;
+                  const isUp = diff > 0;
+                  const isDown = diff < 0;
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                        isUp
+                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                          : isDown
+                            ? 'text-red-700 bg-red-50 border-red-200'
+                            : 'text-slate-600 bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      {isUp ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-600" />
+                      ) : isDown ? (
+                        <ArrowDown className="w-3 h-3 text-red-600" />
+                      ) : (
+                        <Minus className="w-3 h-3 text-slate-500" />
+                      )}
+                      <span>
+                        {diff > 0 ? '+' : ''}
+                        {fmtDec(pct, 1)}%
+                      </span>
+                    </span>
+                  );
+                })()}
               </div>
 
-              <div className="text-xs text-slate-600 truncate">
-                Posisi terakhir 4 kanal ({latestFollowers.latestDateLabel})
+              {!isBaselineYear && summary2025.followers > 0 && (
+                <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
+                  <span className="text-slate-600">
+                    Akhir 2025: {fmtInt(summary2025.followers)}
+                  </span>
+                  <span
+                    className={`font-semibold ${
+                      latestFollowers.total > summary2025.followers
+                        ? 'text-emerald-700'
+                        : latestFollowers.total < summary2025.followers
+                          ? 'text-red-700'
+                          : 'text-slate-500'
+                    }`}
+                  >
+                    {latestFollowers.total > summary2025.followers ? '+' : ''}
+                    {fmtInt(latestFollowers.total - summary2025.followers)}
+                  </span>
+                </div>
+              )}
+
+              <div className="text-xs text-slate-600 leading-snug">
+                Posisi terakhir: {latestFollowers.latestDateLabel}
               </div>
             </div>
 
@@ -1533,7 +1761,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 },
               ];
               return (
-                <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
+                <div className="w-full pt-2.5 border-t border-slate-100 space-y-2">
                   <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
                     {segs.map((s) => (
                       <div
@@ -1546,14 +1774,19 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       />
                     ))}
                   </div>
-                  <div className="flex items-center justify-between text-[10px] font-semibold font-mono-tabular">
+                  <div className="grid grid-cols-4 gap-1 text-center leading-tight">
                     {segs.map((s) => (
-                      <span
-                        key={s.brand.key}
-                        style={{ color: s.brand.textColor }}
-                      >
-                        {s.brand.tag} {fmtDec((s.val / tot) * 100, 0)}%
-                      </span>
+                      <div key={s.brand.key}>
+                        <div
+                          className="text-[10px] font-semibold"
+                          style={{ color: s.brand.textColor }}
+                        >
+                          {s.brand.tag}
+                        </div>
+                        <div className="text-[11px] font-bold font-mono-tabular text-slate-800">
+                          {fmtDec((s.val / tot) * 100, 0)}%
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -1579,24 +1812,75 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 </span>
               </div>
 
-              <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-[#0D9488] font-mono-tabular">
-                {fmtInt(totalResponSum)}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-[#0D9488] font-mono-tabular">
+                  {fmtInt(totalResponSum)}
+                </div>
+                {!isBaselineYear && summary2025.respon > 0 && (() => {
+                  const diff = totalResponSum - summary2025.respon;
+                  const pct = (diff / summary2025.respon) * 100;
+                  const isUp = diff > 0;
+                  const isDown = diff < 0;
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                        isUp
+                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                          : isDown
+                            ? 'text-red-700 bg-red-50 border-red-200'
+                            : 'text-slate-600 bg-slate-50 border-slate-200'
+                      }`}
+                    >
+                      {isUp ? (
+                        <ArrowUp className="w-3 h-3 text-emerald-600" />
+                      ) : isDown ? (
+                        <ArrowDown className="w-3 h-3 text-red-600" />
+                      ) : (
+                        <Minus className="w-3 h-3 text-slate-500" />
+                      )}
+                      <span>
+                        {diff > 0 ? '+' : ''}
+                        {fmtDec(pct, 1)}%
+                      </span>
+                    </span>
+                  );
+                })()}
               </div>
+
+              {!isBaselineYear && summary2025.respon > 0 && (
+                <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
+                  <span className="text-slate-600">
+                    2025: {fmtInt(summary2025.respon)}
+                  </span>
+                  <span
+                    className={`font-semibold ${
+                      totalResponSum > summary2025.respon
+                        ? 'text-emerald-700'
+                        : totalResponSum < summary2025.respon
+                          ? 'text-red-700'
+                          : 'text-slate-500'
+                    }`}
+                  >
+                    {totalResponSum > summary2025.respon ? '+' : ''}
+                    {fmtInt(totalResponSum - summary2025.respon)}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Dynamic high vs low category average response comparison */}
-            <div className="w-full pt-2 border-t border-slate-100 space-y-1.5 text-[11px]">
+            <div className="w-full pt-2.5 border-t border-slate-100 space-y-2 text-xs">
               {(() => {
                 const topAvg = Math.max(1, mostRespondedCategory?.avgRespon || 1);
                 const lowAvg = leastRespondedCategory?.avgRespon || 0;
                 const lowPct = Math.max(8, Math.round((lowAvg / topAvg) * 100));
                 return (
                   <>
-                    <div className="space-y-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 truncate">
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2 leading-snug">
+                        <span className="text-slate-600">
                           Tertinggi:{' '}
-                          <span className="font-semibold text-slate-800">
+                          <span className="font-semibold text-slate-900">
                             {mostRespondedCategory ? mostRespondedCategory.name : '-'}
                           </span>
                         </span>
@@ -1609,15 +1893,15 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="space-y-0.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 truncate">
+                    <div className="space-y-1">
+                      <div className="flex items-start justify-between gap-2 leading-snug">
+                        <span className="text-slate-600">
                           Terendah:{' '}
-                          <span className="font-semibold text-slate-700">
+                          <span className="font-semibold text-slate-800">
                             {leastRespondedCategory ? leastRespondedCategory.name : '-'}
                           </span>
                         </span>
-                        <span className="font-mono-tabular font-medium text-slate-600 shrink-0">
+                        <span className="font-mono-tabular font-medium text-slate-700 shrink-0">
                           {leastRespondedCategory ? fmtInt(leastRespondedCategory.avgRespon) : '-'}
                         </span>
                       </div>
@@ -1634,7 +1918,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             </div>
           </button>
 
-          {/* Card 4: Proporsi Sentimen Positif & Netral */}
+          {/* Card 4 (Kartu ke-8): Proporsi Sentimen Positif & Netral */}
           <button
             type="button"
             onClick={() => scrollToSection('sec-sentimen-komentar')}
@@ -1644,7 +1928,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             <div className="absolute top-0 left-0 right-0 h-[3px] bg-emerald-600" />
             <div className="space-y-2 w-full">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-500">
+                <span className="text-xs font-medium text-slate-500 leading-snug">
                   Komentar Positif &amp; Netral
                 </span>
                 <span className="w-6 h-6 rounded-md bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
@@ -1652,17 +1936,25 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 </span>
               </div>
 
-              <div className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-emerald-700 font-mono-tabular">
+              <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-emerald-700 font-mono-tabular">
                 {fmtDec(sentimentSummary.posPct + sentimentSummary.netPct, 1)}%
               </div>
 
-              <div className="text-xs text-slate-600 font-mono-tabular truncate">
-                {fmtInt(sentimentSummary.totalComments)} komentar · {selectedPeriodLabel}
+              <div className="text-xs leading-snug text-slate-600">
+                <span className="font-mono-tabular font-semibold text-slate-800">
+                  {fmtInt(sentimentSummary.totalComments)}
+                </span>{' '}
+                komentar · {selectedPeriodLabel}
+                {isBaselineYear && (
+                  <span className="block text-slate-500 mt-0.5">
+                    Periode data: mulai Agustus 2025
+                  </span>
+                )}
               </div>
             </div>
 
-            {/* Dynamic tri-color sentiment spectrum bar */}
-            <div className="w-full pt-2 border-t border-slate-100 space-y-1.5">
+            {/* Dynamic tri-color sentiment spectrum bar + clear labeled 3-column breakdown */}
+            <div className="w-full pt-2.5 border-t border-slate-100 space-y-2">
               <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
                 <div
                   style={{ width: `${sentimentSummary.posPct}%` }}
@@ -1677,16 +1969,28 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                   className="bg-red-600 h-full"
                 />
               </div>
-              <div className="flex items-center justify-between text-[10px] font-mono-tabular">
-                <span className="text-emerald-700 font-semibold">
-                  +{fmtDec(sentimentSummary.posPct, 1)}%
-                </span>
-                <span className="text-slate-500">
-                  ={fmtDec(sentimentSummary.netPct, 1)}%
-                </span>
-                <span className="text-red-700 font-semibold">
-                  -{fmtDec(sentimentSummary.negPct, 1)}%
-                </span>
+
+              <div className="grid grid-cols-3 gap-1.5 text-center leading-tight">
+                <div className="space-y-0.5">
+                  <div className="text-[11px] font-medium text-emerald-700">Positif</div>
+                  <div className="text-xs font-bold font-mono-tabular text-emerald-700">
+                    {fmtDec(sentimentSummary.posPct, 1)}%
+                  </div>
+                </div>
+
+                <div className="space-y-0.5">
+                  <div className="text-[11px] font-medium text-slate-600">Netral</div>
+                  <div className="text-xs font-bold font-mono-tabular text-slate-800">
+                    {fmtDec(sentimentSummary.netPct, 1)}%
+                  </div>
+                </div>
+
+                <div className="space-y-0.5">
+                  <div className="text-[11px] font-medium text-red-700">Negatif</div>
+                  <div className="text-xs font-bold font-mono-tabular text-red-700">
+                    {fmtDec(sentimentSummary.negPct, 1)}%
+                  </div>
+                </div>
               </div>
             </div>
           </button>
@@ -1777,8 +2081,18 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
 
           <div
             id="sec-sentimen-komentar"
-            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break space-y-4"
           >
+            {isBaselineYear && (
+              <div className="flex items-start gap-2 px-3.5 py-2.5 bg-blue-50/70 border border-blue-200 rounded-md text-xs text-blue-900">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#064CFA]" />
+                <span>
+                  Data kuantitas sentimen tahun 2025 bersumber dari worksheet{' '}
+                  <strong className="font-semibold">Sentimen start Agt</strong> dan tersedia mulai bulan{' '}
+                  <strong className="font-semibold">Agustus 2025</strong> (Agustus–Desember 2025).
+                </span>
+              </div>
+            )}
             <SentimentMonthlyPanel
               summary={sentimentSummary}
               availableMonths={availableMonths}
@@ -1918,32 +2232,34 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       {fmtInt(metric.current)}
                     </div>
                   </div>
-                  <div className="text-right">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold font-mono-tabular border ${
-                        isUp
-                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          : isDown
-                            ? 'text-red-700 bg-red-50 border-red-200'
-                            : 'text-slate-600 bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      {isUp ? (
-                        <ArrowUp className="w-3.5 h-3.5 text-emerald-600" />
-                      ) : isDown ? (
-                        <ArrowDown className="w-3.5 h-3.5 text-red-600" />
-                      ) : (
-                        <Minus className="w-3.5 h-3.5 text-slate-500" />
-                      )}
-                      <span>
-                        {isUp ? 'Naik ' : isDown ? 'Turun ' : ''}
-                        {fmtDec(Math.abs(metric.pct), 1)}%
+                  {!isBaselineYear && (
+                    <div className="text-right">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold font-mono-tabular border ${
+                          isUp
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            : isDown
+                              ? 'text-red-700 bg-red-50 border-red-200'
+                              : 'text-slate-600 bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        {isUp ? (
+                          <ArrowUp className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : isDown ? (
+                          <ArrowDown className="w-3.5 h-3.5 text-red-600" />
+                        ) : (
+                          <Minus className="w-3.5 h-3.5 text-slate-500" />
+                        )}
+                        <span>
+                          {isUp ? 'Naik ' : isDown ? 'Turun ' : ''}
+                          {fmtDec(Math.abs(metric.pct), 1)}%
+                        </span>
                       </span>
-                    </span>
-                    <div className="text-[11px] text-slate-500 mt-1 font-mono-tabular">
-                      Tahun 2025: {fmtInt(metric.baseline)}
+                      <div className="text-[11px] text-slate-500 mt-1 font-mono-tabular">
+                        Tahun 2025: {fmtInt(metric.baseline)}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Simple Per-Channel Numbers */}

@@ -19,7 +19,6 @@ import {
   ReportSectionId,
 } from '../services/performaReportService';
 import {
-  BASELINE_2025_ENGAGEMENT,
   SOCIAL_CHANNEL_BRANDS,
 } from '../services/contentPerformanceService';
 import {
@@ -276,9 +275,9 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
   };
 
   const annualEngagement = useMemo(() => {
-    if (!bundle.isAnnualReport) return undefined;
+    if (!bundle.isAnnualReport || bundle.selectedYear === '2025') return undefined;
     const t = bundle.engagementTotals;
-    const b = BASELINE_2025_ENGAGEMENT;
+    const b = bundle.baseline2025;
     const makeStat = (label: string, current: number, baseline: number) => {
       const diff = current - baseline;
       const diffPct = baseline > 0 ? (diff / baseline) * 100 : 0;
@@ -299,7 +298,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
         makeStat('Saves', t.saves, b.saves),
       ],
     };
-  }, [bundle.engagementTotals, bundle.isAnnualReport]);
+  }, [bundle.engagementTotals, bundle.baseline2025, bundle.isAnnualReport, bundle.selectedYear]);
 
   const handleCopyReport = async () => {
     const text = formatPerformaLaporanCopyText({

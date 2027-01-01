@@ -19,6 +19,8 @@ export const BUNDLED_BAHAN_RAW_URL =
 export const BUNDLED_SENTIMEN_URL =
   '/assets/aistudio/Sentimen_Medsos_2026_f0418280';
 
+export type PerformaYear = '2026' | '2025';
+
 export const OFFICIAL_PERFORMA_SHEETS = {
   bahan: {
     id: '16TPa2iLXdLoCo6CL6LCn7Q_vwRPOXhvs1o_G7uZdKuQ',
@@ -32,13 +34,121 @@ export const OFFICIAL_PERFORMA_SHEETS = {
   },
 };
 
-export const BASELINE_2025_ENGAGEMENT = {
-  year: 2025,
-  likes: 579717,
-  comments: 6871,
-  shares: 50620,
-  saves: 36013,
+export const OFFICIAL_PERFORMA_2025_SHEET = {
+  id: '1ikpQ__ro5IHWL257gVKvkFfggiR6c6h1LJzFTiU4UDU',
+  url: 'https://docs.google.com/spreadsheets/d/1ikpQ__ro5IHWL257gVKvkFfggiR6c6h1LJzFTiU4UDU/edit',
+  title: 'Performa Medsos BRIN 2025',
+  rawTabName: 'Raw',
+  rawTabGid: '129432117',
+  sentimenTabName: 'Sentimen start Agt',
+  sentimenTabGid: '683989268',
 } as const;
+
+export interface EngagementBaseline {
+  year: number;
+  likes: number;
+  comments: number;
+  shares: number;
+  saves: number;
+}
+
+export const BASELINE_2025_ENGAGEMENT: EngagementBaseline = {
+  year: 2025,
+  likes: 659407,
+  comments: 13231,
+  shares: 62386,
+  saves: 44851,
+};
+
+export const computeEngagementBaselineFromRows = (
+  rows: RawContentRow[],
+  year = 2025
+): EngagementBaseline => {
+  if (rows.length === 0) {
+    return { ...BASELINE_2025_ENGAGEMENT, year };
+  }
+  return rows.reduce<EngagementBaseline>(
+    (acc, r) => {
+      acc.likes += r.totalLikes || 0;
+      acc.comments += r.totalComments || 0;
+      acc.shares += r.totalShares || 0;
+      acc.saves += r.totalSaves || 0;
+      return acc;
+    },
+    { year, likes: 0, comments: 0, shares: 0, saves: 0 }
+  );
+};
+
+export interface SummaryBaseline2025 {
+  posts: number;
+  followers: number;
+  respon: number;
+  sentimenPos: number;
+  sentimenNet: number;
+  sentimenNeg: number;
+  sentimenTotal: number;
+  posPct: number;
+  netPct: number;
+  negPct: number;
+  posNetPct: number;
+}
+
+export const DEFAULT_2025_SUMMARY_BASELINE: SummaryBaseline2025 = {
+  posts: 1584,
+  followers: 3063107,
+  respon: 779875,
+  sentimenPos: 925,
+  sentimenNet: 4061,
+  sentimenNeg: 317,
+  sentimenTotal: 5303,
+  posPct: (925 / 5303) * 100,
+  netPct: (4061 / 5303) * 100,
+  negPct: (317 / 5303) * 100,
+  posNetPct: ((925 + 4061) / 5303) * 100,
+};
+
+export const computeSummaryBaseline2025 = (
+  rawRows2025: RawContentRow[],
+  sentimenRows2025: SentimenPostRow[]
+): SummaryBaseline2025 => {
+  const hasRaw = rawRows2025.length > 0;
+  const posts = hasRaw
+    ? rawRows2025.reduce((acc, r) => acc + (r.totalPost || 0), 0)
+    : DEFAULT_2025_SUMMARY_BASELINE.posts;
+  const followers = hasRaw
+    ? computeLatestFollowersSnapshot(rawRows2025).total ||
+      DEFAULT_2025_SUMMARY_BASELINE.followers
+    : DEFAULT_2025_SUMMARY_BASELINE.followers;
+  const respon = hasRaw
+    ? rawRows2025.reduce((acc, r) => acc + (r.totalRespon || 0), 0)
+    : DEFAULT_2025_SUMMARY_BASELINE.respon;
+
+  if (sentimenRows2025.length > 0) {
+    const s = computeSentimentSummary(sentimenRows2025, 'all');
+    if (s.totalComments > 0) {
+      return {
+        posts,
+        followers,
+        respon,
+        sentimenPos: s.totalPos,
+        sentimenNet: s.totalNet,
+        sentimenNeg: s.totalNeg,
+        sentimenTotal: s.totalComments,
+        posPct: s.posPct,
+        netPct: s.netPct,
+        negPct: s.negPct,
+        posNetPct: s.posPct + s.netPct,
+      };
+    }
+  }
+
+  return {
+    ...DEFAULT_2025_SUMMARY_BASELINE,
+    posts,
+    followers,
+    respon,
+  };
+};
 
 export interface SocialChannelBrandTheme {
   key: SocialChannelKey;
@@ -580,8 +690,13 @@ export const parseSentimenMatrix = (matrix: string[][]): SentimenPostRow[] => {
       colTotalPos >= 0
         ? getNum(row, colTotalPos)
         : ig.pos + tik.pos + x.pos + fb.pos;
+    const sumParts = totalNeg + totalNet + totalPos;
     const totalAll =
-      colTotalAll >= 0 ? getNum(row, colTotalAll) : totalNeg + totalNet + totalPos;
+      sumParts > 0
+        ? sumParts
+        : colTotalAll >= 0
+          ? getNum(row, colTotalAll)
+          : 0;
 
     out.push({
       id: `sent-${i}`,
@@ -1080,6 +1195,69 @@ export const syncBahanSpreadsheet = async (
 
   return {
     title: meta.title,
+    rawTab,
+    sentimenTab,
+    rawRows,
+    sentimenRows,
+  };
+};
+
+export const syncBahan2025Spreadsheet = async (): Promise<{
+  title: string;
+  rawTab: string;
+  sentimenTab: string;
+  rawRows: RawContentRow[];
+  sentimenRows: SentimenPostRow[];
+}> => {
+  const cfg = OFFICIAL_PERFORMA_2025_SHEET;
+  let title: string = cfg.title;
+  let rawTab: string = cfg.rawTabName;
+  let rawGid: string = cfg.rawTabGid;
+  let sentimenTab: string = cfg.sentimenTabName;
+  let sentimenGid: string = cfg.sentimenTabGid;
+
+  try {
+    const meta = await fetchSpreadsheetMetadata(cfg.id, cfg.rawTabGid);
+    if (meta.title) title = meta.title;
+    const foundRaw =
+      meta.tabs.find((t) => t.trim().toLowerCase() === 'raw') ||
+      meta.tabs.find((t) => t.toLowerCase().includes('raw'));
+    if (foundRaw) {
+      rawTab = foundRaw;
+      rawGid = meta.tabGids[foundRaw] || cfg.rawTabGid;
+    }
+    const foundSent =
+      meta.tabs.find((t) => t.trim().toLowerCase() === 'sentimen start agt') ||
+      meta.tabs.find((t) => t.toLowerCase().includes('sentimen'));
+    if (foundSent) {
+      sentimenTab = foundSent;
+      sentimenGid = meta.tabGids[foundSent] || cfg.sentimenTabGid;
+    }
+  } catch {
+    // Fall back to verified GIDs directly if metadata discovery fails
+  }
+
+  const [rawValues, sentValues] = await Promise.all([
+    fetchSheetValues(cfg.id, rawTab, rawGid),
+    fetchSheetValues(cfg.id, sentimenTab, sentimenGid),
+  ]);
+
+  let rawRows = parseRawContentMatrix(rawValues);
+  let sentimenRows = parseSentimenMatrix(sentValues);
+
+  if (rawRows.length === 0 && rawGid !== cfg.rawTabGid) {
+    rawRows = parseRawContentMatrix(
+      await fetchSheetValues(cfg.id, cfg.rawTabName, cfg.rawTabGid)
+    );
+  }
+  if (sentimenRows.length === 0 && sentimenGid !== cfg.sentimenTabGid) {
+    sentimenRows = parseSentimenMatrix(
+      await fetchSheetValues(cfg.id, cfg.sentimenTabName, cfg.sentimenTabGid)
+    );
+  }
+
+  return {
+    title,
     rawTab,
     sentimenTab,
     rawRows,

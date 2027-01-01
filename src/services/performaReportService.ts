@@ -11,6 +11,8 @@ import {
   CategoryBreakdownItem,
   ChannelTopViewsGroup,
   ChannelUploadShare,
+  EngagementBaseline,
+  PerformaYear,
   PillarBreakdownItem,
   ProduksiKawasanStats,
   SOCIAL_CHANNEL_BRANDS,
@@ -99,6 +101,7 @@ export interface ExternalMonitorDigest {
 
 export interface PerformaLaporanBundle {
   overrideKey: string;
+  selectedYear: PerformaYear;
   selectedMonth: string;
   isAnnualReport: boolean;
   periodLabel: string;
@@ -123,6 +126,7 @@ export interface PerformaLaporanBundle {
     totalViews: number;
     totalPosts: number;
   };
+  baseline2025: EngagementBaseline;
   top3Posts: TopResponPostEntry[];
   topResponPosts: RawContentRow[];
   topViewsByChannel: ChannelTopViewsGroup[];
@@ -366,16 +370,20 @@ export const buildPerformaLaporanBundle = (params: {
   sentimenRows: SentimenPostRow[];
   dimensiEntries: DimensiCommentEntry[];
   eksternalItems: MediaItem[];
+  selectedYear?: PerformaYear;
   selectedMonth: string;
   periodLabel: string;
+  baseline2025?: EngagementBaseline;
 }): PerformaLaporanBundle => {
   const {
     rawRows,
     sentimenRows,
     dimensiEntries,
     eksternalItems,
+    selectedYear = '2026',
     selectedMonth,
     periodLabel,
+    baseline2025 = BASELINE_2025_ENGAGEMENT,
   } = params;
 
   const filteredRaw =
@@ -518,6 +526,7 @@ export const buildPerformaLaporanBundle = (params: {
   // Build formal, concise, dynamic, non-templated narratives + Insights for all sections
   const narratives = buildFormalNarratives({
     periodLabel,
+    selectedYear,
     selectedMonth,
     isAnnualReport,
     channelShare,
@@ -529,6 +538,7 @@ export const buildPerformaLaporanBundle = (params: {
     heuristicStats,
     pillarStats,
     engagementTotals,
+    baseline2025,
     top3Posts,
     topViewsByChannel,
     erBenchmarks,
@@ -540,7 +550,11 @@ export const buildPerformaLaporanBundle = (params: {
   });
 
   return {
-    overrideKey: `__performa_report__${selectedMonth || 'all'}`,
+    overrideKey:
+      selectedYear === '2025'
+        ? `__performa_report__2025__${selectedMonth || 'all'}`
+        : `__performa_report__${selectedMonth || 'all'}`,
+    selectedYear,
     selectedMonth,
     isAnnualReport,
     periodLabel,
@@ -557,6 +571,7 @@ export const buildPerformaLaporanBundle = (params: {
     heuristicStats,
     pillarStats,
     engagementTotals,
+    baseline2025,
     top3Posts,
     topResponPosts,
     topViewsByChannel,
@@ -733,6 +748,7 @@ const classifyTop3Theme = (
 
 const buildFormalNarratives = (ctx: {
   periodLabel: string;
+  selectedYear: PerformaYear;
   selectedMonth: string;
   isAnnualReport: boolean;
   channelShare: { items: ChannelUploadShare[]; totalPosts: number };
@@ -752,6 +768,7 @@ const buildFormalNarratives = (ctx: {
     totalViews: number;
     totalPosts: number;
   };
+  baseline2025: EngagementBaseline;
   top3Posts: TopResponPostEntry[];
   topViewsByChannel: ChannelTopViewsGroup[];
   erBenchmarks: ChannelErBenchmark[];
@@ -763,6 +780,7 @@ const buildFormalNarratives = (ctx: {
 }): Record<ReportSectionId, string> => {
   const {
     periodLabel,
+    selectedYear,
     selectedMonth,
     isAnnualReport,
     channelShare,
@@ -771,6 +789,7 @@ const buildFormalNarratives = (ctx: {
     latestFollowersTotal,
     latestFollowersDateLabel,
     categoryStats,
+    baseline2025,
     top3Posts,
     topViewsByChannel,
     erBenchmarks,
@@ -1334,7 +1353,11 @@ const buildFormalNarratives = (ctx: {
       }
     }
 
-    sentimenIsi = `Dari ${fmtInt(sentimentSummary.totalComments)} komentar terklasifikasi pada ${periodText}, komposisi komentar terdiri atas Positif ${fmtDec(sentimentSummary.posPct, 1)}% (${fmtInt(sentimentSummary.totalPos)}), Netral ${fmtDec(sentimentSummary.netPct, 1)}% (${fmtInt(sentimentSummary.totalNet)}), dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}% (${fmtInt(sentimentSummary.totalNeg)}). ${posSubstance} ${negSubstance}\n\n${sentimenInsight}`;
+    const note2025 =
+      selectedYear === '2025'
+        ? ' Catatan: pencatatan kuantitas sentimen tahun 2025 dimulai sejak Agustus 2025 (worksheet Sentimen start Agt).'
+        : '';
+    sentimenIsi = `Dari ${fmtInt(sentimentSummary.totalComments)} komentar terklasifikasi pada ${periodText}, komposisi komentar terdiri atas Positif ${fmtDec(sentimentSummary.posPct, 1)}% (${fmtInt(sentimentSummary.totalPos)}), Netral ${fmtDec(sentimentSummary.netPct, 1)}% (${fmtInt(sentimentSummary.totalNet)}), dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}% (${fmtInt(sentimentSummary.totalNeg)}). ${posSubstance} ${negSubstance}${note2025}\n\n${sentimenInsight}`;
   }
 
   // -------------------------------------------------------------------------
@@ -1476,16 +1499,16 @@ const buildFormalNarratives = (ctx: {
   const pctDelta = (curr: number, base: number): number =>
     base > 0 ? ((curr - base) / base) * 100 : 0;
 
-  const likesYoY = pctDelta(engagementTotals.likes, BASELINE_2025_ENGAGEMENT.likes);
+  const likesYoY = pctDelta(engagementTotals.likes, baseline2025.likes);
   const commentsYoY = pctDelta(
     engagementTotals.comments,
-    BASELINE_2025_ENGAGEMENT.comments
+    baseline2025.comments
   );
   const sharesYoY = pctDelta(
     engagementTotals.shares,
-    BASELINE_2025_ENGAGEMENT.shares
+    baseline2025.shares
   );
-  const savesYoY = pctDelta(engagementTotals.saves, BASELINE_2025_ENGAGEMENT.saves);
+  const savesYoY = pctDelta(engagementTotals.saves, baseline2025.saves);
 
   const fmtSignedPct = (val: number): string =>
     `${val >= 0 ? '+' : ''}${fmtDec(val, 1)}%`;
@@ -1521,7 +1544,7 @@ const buildFormalNarratives = (ctx: {
 
   const rawTemuanLines: string[] = [];
 
-  if (isAnnualReport) {
+  if (isAnnualReport && selectedYear !== '2025') {
     rawTemuanLines.push(
       `**Lompatan Kualitas Interaksi Melampaui Sekadar Jangkauan**: Dibandingkan baseline 2025, sinyal keterlibatan bernilai tinggi melonjak tajam—Komentar ${fmtSignedPct(commentsYoY)}, Bagikan (Share) ${fmtSignedPct(sharesYoY)}, dan Simpan (Save) ${fmtSignedPct(savesYoY)}, melampaui pertumbuhan Suka (${fmtSignedPct(likesYoY)}). Artinya, audiens tidak hanya melihat lewat, tetapi mulai menjadikan konten BRIN sebagai rujukan yang layak didiskusikan, disimpan, dan disebarkan.`
     );

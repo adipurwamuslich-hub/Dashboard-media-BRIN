@@ -1,4 +1,3 @@
-import { BASELINE_2025_ENGAGEMENT } from './contentPerformanceService';
 import { PerformaLaporanBundle } from './performaReportService';
 
 export type DeckSlideId =
@@ -51,18 +50,25 @@ export const buildDeckInsights = (
   bundle: PerformaLaporanBundle
 ): Record<DeckInsightKey, string> => {
   // 1. Interaksi Tahunan (vs 2025)
-  const b25 = BASELINE_2025_ENGAGEMENT;
+  const b25 = bundle.baseline2025;
   const t = bundle.engagementTotals;
   const combinedCurr = t.likes + t.comments + t.shares + t.saves;
   const combinedBase = b25.likes + b25.comments + b25.shares + b25.saves;
   const pctDiff = (curr: number, base: number) =>
     base > 0 ? ((curr - base) / base) * 100 : 0;
 
-  const interaksiTahunan = [
-    `• Total interaksi mencapai ${fmtInt(combinedCurr)} (${fmtSignedPct(pctDiff(combinedCurr, combinedBase))} vs 2025).`,
-    `• Lompatan terbesar pada Komentar (${fmtSignedPct(pctDiff(t.comments, b25.comments))}), Share (${fmtSignedPct(pctDiff(t.shares, b25.shares))}), dan Save (${fmtSignedPct(pctDiff(t.saves, b25.saves))}).`,
-    `• Sinyal diskusi dan simpan tumbuh lebih cepat daripada Like (${fmtSignedPct(pctDiff(t.likes, b25.likes))}).`,
-  ].join('\n');
+  const isBaselineYear = bundle.selectedYear === '2025';
+  const interaksiTahunan = isBaselineYear
+    ? [
+        `• Total interaksi tahun 2025 tercatat ${fmtInt(combinedCurr)} dari seluruh kanal.`,
+        `• Rincian: Likes ${fmtInt(t.likes)}, Comments ${fmtInt(t.comments)}, Shares ${fmtInt(t.shares)}, Saves ${fmtInt(t.saves)}.`,
+        `• Angka ini menjadi acuan dasar (baseline) evaluasi tahunan berikutnya.`,
+      ].join('\n')
+    : [
+        `• Total interaksi mencapai ${fmtInt(combinedCurr)} (${fmtSignedPct(pctDiff(combinedCurr, combinedBase))} vs 2025).`,
+        `• Lompatan terbesar pada Komentar (${fmtSignedPct(pctDiff(t.comments, b25.comments))}), Share (${fmtSignedPct(pctDiff(t.shares, b25.shares))}), dan Save (${fmtSignedPct(pctDiff(t.saves, b25.saves))}).`,
+        `• Sinyal diskusi dan simpan tumbuh lebih cepat daripada Like (${fmtSignedPct(pctDiff(t.likes, b25.likes))}).`,
+      ].join('\n');
 
   // 2. Proporsi Konten per Kanal
   const sortedCh = [...bundle.channelShare.items].sort((a, b) => b.posts - a.posts);
@@ -195,6 +201,9 @@ export const buildDeckInsights = (
     s.totalComments > 0
       ? [
           `• Komposisi komentar: Positif ${fmtDec(s.posPct, 1)}%, Netral ${fmtDec(s.netPct, 1)}%, Negatif ${fmtDec(s.negPct, 1)}%.`,
+          ...(bundle.selectedYear === '2025'
+            ? ['• Data sentimen 2025 tersedia mulai Agustus 2025 (Sentimen start Agt).']
+            : []),
           bundle.positiveSubstancePointers[0]
             ? `• Apresiasi utama: ${clip(bundle.positiveSubstancePointers[0], 68)}`
             : '• Publik mengapresiasi konten edukasi sains yang mudah dicerna.',
@@ -239,7 +248,7 @@ export const buildDeckInsights = (
 
   // 11. Temuan Penting & Rekomendasi Strategis (ultra-ringkas untuk slide penutup)
   const temuanPoints: string[] = [];
-  if (bundle.isAnnualReport) {
+  if (bundle.isAnnualReport && !isBaselineYear) {
     temuanPoints.push(
       `• Kualitas interaksi melonjak vs 2025: Komentar ${fmtSignedPct(pctDiff(t.comments, b25.comments))}, Share ${fmtSignedPct(pctDiff(t.shares, b25.shares))}, Save ${fmtSignedPct(pctDiff(t.saves, b25.saves))}.`
     );

@@ -742,13 +742,25 @@ export const FollowerMultiLineChart: React.FC<{
   onChangeGranularity?: (g: FollowerGranularity) => void;
   dailySeries?: FollowerTrendPoint[];
   compact?: boolean;
-}> = ({ series, dailySeries, compact = false }) => {
+}> = ({
+  series,
+  granularity,
+  onChangeGranularity,
+  dailySeries,
+  compact = false,
+}) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [focusedChannel, setFocusedChannel] = useState<SocialChannelKey | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const sourceSeries = useMemo(
     () => (dailySeries && dailySeries.length > 0 ? dailySeries : series),
     [dailySeries, series]
+  );
+
+  const dashboardSeries = useMemo(
+    () => (series && series.length > 0 ? series : sourceSeries),
+    [series, sourceSeries]
   );
 
   // Latest follower snapshot & total delta across the active period
@@ -1057,6 +1069,155 @@ export const FollowerMultiLineChart: React.FC<{
     };
   }, [monthlyDeltaData, activeChannels, focusedChannel, compact]);
 
+  const dashboardGeom = useMemo(() => {
+    const W = 840;
+    const H = 300;
+    const padL = 74;
+    const padR = 48;
+    const padT = 22;
+    const padB = 42;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const baseY = padT + plotH;
+
+    const allVals: number[] = [];
+    for (const pt of dashboardSeries) {
+      for (const ch of activeChannels) {
+        const v = pt[ch.key];
+        if (v !== null && v > 0) allVals.push(v);
+      }
+    }
+
+    let minY = allVals.length > 0 ? Math.min(...allVals) : 0;
+    let maxY = allVals.length > 0 ? Math.max(...allVals) : 100;
+    if (!focusedChannel) minY = 0;
+    if (minY === maxY) {
+      const pad = Math.max(10, Math.abs(minY) * 0.02);
+      minY = Math.max(0, minY - pad);
+      maxY += pad;
+    }
+    const span = maxY - minY || 1;
+    const paddedMax = maxY + span * 0.1;
+    const paddedMin = !focusedChannel ? 0 : Math.max(0, minY - span * 0.14);
+    const totalSpan = paddedMax - paddedMin || 1;
+
+    const xFor = (i: number) =>
+      dashboardSeries.length <= 1
+        ? padL + plotW / 2
+        : padL + (i / (dashboardSeries.length - 1)) * plotW;
+    const yFor = (val: number) =>
+      padT + plotH - ((val - paddedMin) / totalSpan) * plotH;
+
+    const tickCount = 4;
+    const yTicks = Array.from({ length: tickCount + 1 }, (_, i) => {
+      const val = paddedMin + (i / tickCount) * totalSpan;
+      return { val, y: yFor(val), label: fmtAxisTotal(val, totalSpan) };
+    });
+
+    const maxXLabels = 12;
+    const step =
+      dashboardSeries.length <= maxXLabels
+        ? 1
+        : Math.ceil(dashboardSeries.length / maxXLabels);
+
+    const lines = activeChannels.map((ch) => {
+      const pts: Array<{
+        idx: number;
+        x: number;
+        y: number;
+        val: number;
+        delta: number | null;
+        label: string;
+      }> = [];
+      let d = '';
+      let prevVal: number | null = null;
+      dashboardSeries.forEach((pt, idx) => {
+        const val = pt[ch.key];
+        if (val !== null && val > 0) {
+          const x = xFor(idx);
+          const y = yFor(val);
+          const delta = prevVal !== null ? val - prevVal : null;
+          d += `${pts.length === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `;
+          pts.push({ idx, x, y, val, delta, label: pt.label });
+          prevVal = val;
+        }
+      });
+      const firstPt = pts[0] || null;
+      const lastPt = pts[pts.length - 1] || null;
+      const areaD =
+        pts.length >= 2 && firstPt && lastPt
+          ? `${d.trim()} L ${lastPt.x.toFixed(1)} ${baseY.toFixed(1)} L ${firstPt.x.toFixed(1)} ${baseY.toFixed(1)} Z`
+          : '';
+      return { ...ch, d: d.trim(), areaD, pts, lastPt };
+    });
+
+    // Previous non-null lookup for hover delta per index
+    const prevValueMap: Record<SocialChannelKey, Array<number | null>> = {
+      ig: [],
+      tiktok: [],
+      x: [],
+      fb: [],
+    };
+    for (const ch of CHANNEL_SERIES_META) {
+      let prev: number | null = null;
+      prevValueMap[ch.key] = dashboardSeries.map((pt) => {
+        const cur = pt[ch.key];
+        const out = prev;
+        if (cur !== null && cur > 0) prev = cur;
+        return out;
+      });
+    }
+
+    const endLabels = lines
+      .filter((l) => l.lastPt !== null)
+      .map((l) => ({
+        key: l.key,
+        tag: l.tag,
+        color: SOCIAL_CHANNEL_BRANDS[l.key].textColor,
+        x: (l.lastPt as { x: number; y: number }).x + 10,
+        y: (l.lastPt as { x: number; y: number }).y,
+      }))
+      .sort((a, b) => a.y - b.y);
+
+    const minGap = 13;
+    for (let i = 1; i < endLabels.length; i++) {
+      if (endLabels[i].y - endLabels[i - 1].y < minGap) {
+        endLabels[i].y = endLabels[i - 1].y + minGap;
+      }
+    }
+    for (let i = endLabels.length - 1; i >= 0; i--) {
+      if (endLabels[i].y > baseY) {
+        endLabels[i].y = baseY;
+        if (i > 0 && endLabels[i].y - endLabels[i - 1].y < minGap) {
+          endLabels[i - 1].y = endLabels[i].y - minGap;
+        }
+      }
+    }
+
+    return {
+      W,
+      H,
+      padL,
+      padR,
+      padT,
+      plotW,
+      plotH,
+      baseY,
+      yTicks,
+      step,
+      xFor,
+      yFor,
+      lines,
+      prevValueMap,
+      endLabels,
+    };
+  }, [dashboardSeries, activeChannels, focusedChannel]);
+
+  const hoveredPoint =
+    !compact && hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < dashboardSeries.length
+      ? dashboardSeries[hoveredIdx]
+      : null;
+
   const focusedSummary = useMemo(
     () => (focusedChannel ? latestSummary.find((c) => c.key === focusedChannel) || null : null),
     [focusedChannel, latestSummary]
@@ -1074,17 +1235,52 @@ export const FollowerMultiLineChart: React.FC<{
             <h3 className="text-base font-semibold text-slate-900">
               2. Tren Pertumbuhan Followers per Bulan (4 Kanal)
             </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Arahkan kursor pada grafik untuk melihat jumlah followers dan selisih perubahan tiap kanal.
+            </p>
           </div>
 
-          <div className="no-print flex items-center gap-2 shrink-0">
+          <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+            {granularity && onChangeGranularity && (
+              <div
+                className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md"
+                role="group"
+                aria-label="Granularitas Tren Followers"
+              >
+                {(
+                  [
+                    { key: 'daily', label: 'Harian' },
+                    { key: 'weekly', label: 'Mingguan' },
+                    { key: 'monthly', label: 'Bulanan' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => {
+                      setHoveredIdx(null);
+                      onChangeGranularity(opt.key);
+                    }}
+                    className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                      granularity === opt.key
+                        ? 'bg-white text-slate-900 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <CopyPngBtn
               svgRef={svgRef}
               title={
                 focusedSummary
-                  ? `Tren Followers Bulanan ${focusedSummary.short}`
-                  : 'Tren Followers Bulanan 4 Kanal BRIN'
+                  ? `Tren Followers ${focusedSummary.short}`
+                  : 'Tren Followers 4 Kanal BRIN'
               }
-              subtitle="Akumulasi jumlah followers per bulan beserta selisih penambahan/pengurangan"
+              subtitle="Akumulasi jumlah followers dan dinamika perubahan per kanal"
               legendLabels={(focusedSummary ? [focusedSummary] : CHANNEL_SERIES_META).map((c) => ({
                 label: c.short,
                 color: c.color,
@@ -1092,7 +1288,7 @@ export const FollowerMultiLineChart: React.FC<{
               filename={
                 focusedSummary
                   ? `brin-tren-followers-${focusedSummary.key}.png`
-                  : 'brin-tren-followers-bulanan.png'
+                  : 'brin-tren-followers.png'
               }
             />
           </div>
@@ -1201,7 +1397,282 @@ export const FollowerMultiLineChart: React.FC<{
         </div>
       )}
 
-      {monthlyDeltaData.length === 0 ? (
+      {!compact ? (
+        dashboardSeries.length === 0 ? (
+          <div className="h-36 flex items-center justify-center text-sm text-slate-500">
+            Belum tersedia data followers pada periode ini.
+          </div>
+        ) : (
+          <div
+            className="relative"
+            onMouseLeave={() => setHoveredIdx(null)}
+          >
+            <svg
+              ref={svgRef}
+              viewBox={`0 0 ${dashboardGeom.W} ${dashboardGeom.H}`}
+              className="w-full h-auto max-h-[340px] select-none overflow-visible"
+              role="img"
+              aria-label="Grafik tren pertumbuhan followers 4 kanal dengan pop-up selisih"
+              onMouseMove={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                if (rect.width <= 0 || dashboardSeries.length === 0) return;
+                const svgX = ((e.clientX - rect.left) / rect.width) * dashboardGeom.W;
+                if (dashboardSeries.length === 1) {
+                  setHoveredIdx(0);
+                  return;
+                }
+                const ratio = (svgX - dashboardGeom.padL) / dashboardGeom.plotW;
+                const clamped = Math.max(0, Math.min(1, ratio));
+                const idx = Math.round(clamped * (dashboardSeries.length - 1));
+                setHoveredIdx(idx);
+              }}
+            >
+              <defs>
+                <linearGradient id="follower-dash-ig" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#F58529" />
+                  <stop offset="35%" stopColor="#E1306C" />
+                  <stop offset="68%" stopColor="#DD2A7B" />
+                  <stop offset="100%" stopColor="#8134AF" />
+                </linearGradient>
+                {CHANNEL_SERIES_META.map((ch) => (
+                  <linearGradient
+                    key={`dash-grad-${ch.key}`}
+                    id={`follower-dash-grad-${ch.key}`}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop offset="0%" stopColor={ch.color} stopOpacity="0.16" />
+                    <stop offset="100%" stopColor={ch.color} stopOpacity="0.01" />
+                  </linearGradient>
+                ))}
+              </defs>
+
+              {/* Horizontal grid lines */}
+              {dashboardGeom.yTicks.map((t, i) => (
+                <g key={i}>
+                  <line
+                    x1={dashboardGeom.padL}
+                    x2={dashboardGeom.W - dashboardGeom.padR}
+                    y1={t.y}
+                    y2={t.y}
+                    stroke={i === 0 ? '#94A3B8' : '#E2E8F0'}
+                    strokeDasharray={i === 0 ? undefined : '3 3'}
+                  />
+                  <text
+                    x={dashboardGeom.padL - 8}
+                    y={t.y + 4}
+                    textAnchor="end"
+                    fontSize="10.5"
+                    fill="#64748B"
+                  >
+                    {t.label}
+                  </text>
+                </g>
+              ))}
+
+              {/* Area washes */}
+              {dashboardGeom.lines.map((l) =>
+                l.areaD ? (
+                  <path
+                    key={`d-area-${l.key}`}
+                    d={l.areaD}
+                    fill={`url(#follower-dash-grad-${l.key})`}
+                    opacity={focusedChannel === l.key ? 0.9 : 0.45}
+                  />
+                ) : null
+              )}
+
+              {/* Hover vertical crosshair */}
+              {hoveredIdx !== null && (
+                <line
+                  x1={dashboardGeom.xFor(hoveredIdx)}
+                  x2={dashboardGeom.xFor(hoveredIdx)}
+                  y1={dashboardGeom.padT}
+                  y2={dashboardGeom.baseY}
+                  stroke="#94A3B8"
+                  strokeWidth={1.2}
+                  strokeDasharray="4 3"
+                />
+              )}
+
+              {/* Channel lines & points */}
+              {dashboardGeom.lines.map((l) => {
+                const isIg = l.key === 'ig';
+                const isTikTok = l.key === 'tiktok';
+                const strokePaint = isIg
+                  ? 'url(#follower-dash-ig)'
+                  : isTikTok
+                    ? '#18181B'
+                    : l.color;
+                return (
+                  <g key={`d-line-${l.key}`}>
+                    {l.d && l.pts.length >= 2 && (
+                      <>
+                        <path
+                          d={l.d}
+                          fill="none"
+                          stroke={strokePaint}
+                          strokeWidth={isTikTok ? 3.2 : 2.5}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        {isTikTok && (
+                          <path
+                            d={l.d}
+                            fill="none"
+                            stroke="#FFFFFF"
+                            strokeWidth={1.3}
+                            strokeDasharray="5 4"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        )}
+                      </>
+                    )}
+                    {l.pts.map((pt) => {
+                      const isHovered = hoveredIdx === pt.idx;
+                      const showDot =
+                        isHovered || l.pts.length <= 18;
+                      if (!showDot) return null;
+                      return (
+                        <g key={`d-${l.key}-${pt.idx}`}>
+                          {isHovered && (
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={7.5}
+                              fill={isIg ? '#DD2A7B' : l.color}
+                              opacity={0.18}
+                            />
+                          )}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isHovered ? 4.6 : 2.8}
+                            fill={isTikTok ? '#18181B' : '#FFFFFF'}
+                            stroke={isTikTok ? '#18181B' : l.color}
+                            strokeWidth={isHovered ? 2.2 : 1.7}
+                          />
+                          {isTikTok && (
+                            <circle cx={pt.x} cy={pt.y} r={1.1} fill="#FFFFFF" />
+                          )}
+                        </g>
+                      );
+                    })}
+                  </g>
+                );
+              })}
+
+              {/* Right-side endpoint tags */}
+              {dashboardGeom.endLabels.map((lbl) => (
+                <text
+                  key={`d-tag-${lbl.key}`}
+                  x={lbl.x}
+                  y={lbl.y + 4}
+                  fontSize="10.5"
+                  fontWeight="700"
+                  fill={lbl.color}
+                >
+                  {lbl.tag}
+                </text>
+              ))}
+
+              {/* X-axis labels */}
+              {dashboardSeries.map((pt, idx) => {
+                const isLast = idx === dashboardSeries.length - 1;
+                if (idx % dashboardGeom.step !== 0 && !isLast) return null;
+                return (
+                  <text
+                    key={`d-lbl-${pt.key}`}
+                    x={dashboardGeom.xFor(idx)}
+                    y={dashboardGeom.baseY + 20}
+                    textAnchor="middle"
+                    fontSize="10.5"
+                    fontWeight={hoveredIdx === idx ? '700' : '500'}
+                    fill={hoveredIdx === idx ? '#0F172A' : '#64748B'}
+                  >
+                    {pt.label}
+                  </text>
+                );
+              })}
+            </svg>
+
+            {/* Floating Hover Pop-up showing exact followers & selisih (+/-) per channel */}
+            {hoveredPoint && hoveredIdx !== null && (() => {
+              const xPct = (dashboardGeom.xFor(hoveredIdx) / dashboardGeom.W) * 100;
+              const alignRight = xPct > 62;
+              return (
+                <div
+                  className="no-print pointer-events-none absolute top-3 z-20 w-60 rounded-lg border border-slate-200 bg-white/95 backdrop-blur-xs shadow-lg p-3 space-y-2"
+                  style={
+                    alignRight
+                      ? { right: `calc(${Math.max(2, 100 - xPct)}% + 12px)` }
+                      : { left: `calc(${Math.max(2, xPct)}% + 12px)` }
+                  }
+                >
+                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+                    <span className="text-xs font-bold text-slate-900">
+                      {hoveredPoint.label}
+                    </span>
+                    <span className="text-[10px] font-medium text-slate-400">
+                      Selisih vs titik sblm
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {activeChannels.map((ch) => {
+                      const val = hoveredPoint[ch.key];
+                      const prev = dashboardGeom.prevValueMap[ch.key][hoveredIdx];
+                      const delta =
+                        val !== null && val > 0 && prev !== null && prev > 0
+                          ? val - prev
+                          : null;
+                      const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+                      return (
+                        <div
+                          key={`tip-${ch.key}`}
+                          className="flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ background: brand.cssFill, border: brand.isMonochromeBW ? '1px solid #18181B' : undefined }}
+                            />
+                            <span className="font-medium text-slate-700 truncate">
+                              {ch.tag}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 font-mono-tabular shrink-0">
+                            <span className="font-bold text-slate-900">
+                              {val !== null ? fmtInt(val) : '—'}
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold min-w-[46px] text-right ${
+                                delta === null
+                                  ? 'text-slate-300'
+                                  : delta > 0
+                                    ? 'text-emerald-700'
+                                    : delta < 0
+                                      ? 'text-red-700'
+                                      : 'text-slate-500'
+                              }`}
+                            >
+                              {delta === null
+                                ? '—'
+                                : `${delta > 0 ? '+' : ''}${fmtInt(delta)}`}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )
+      ) : monthlyDeltaData.length === 0 ? (
         <div className="h-36 flex items-center justify-center text-sm text-slate-500">
           Belum tersedia data followers bulanan pada periode ini.
         </div>
