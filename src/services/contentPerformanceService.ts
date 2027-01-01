@@ -2283,6 +2283,16 @@ export const analyzeDimensiEntries = (entries: DimensiCommentEntry[]) => {
     .slice(0, 8)
     .map(([word, count]) => ({ word, count }));
 
+  const topPositiveWords = Array.from(posWords.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([word, count]) => ({ word, count }));
+
+  const topNegativeWords = Array.from(negWords.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([word, count]) => ({ word, count }));
+
   return {
     total: cleanedEntries.length,
     posCount,
@@ -2294,5 +2304,7 @@ export const analyzeDimensiEntries = (entries: DimensiCommentEntry[]) => {
     dimensionBreakdown,
     topPositiveThemes,
     topNegativeThemes,
+    topPositiveWords,
+    topNegativeWords,
   };
 };

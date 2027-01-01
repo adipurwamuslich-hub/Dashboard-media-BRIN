@@ -2,7 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Copy,
+  FileText,
   Pencil,
+  Presentation,
   RotateCcw,
   Save,
   X,
@@ -36,6 +38,8 @@ import {
   copyTextToClipboard,
   formatPerformaLaporanCopyText,
 } from '../utils/exportHelpers';
+import { DECK_OVERRIDE_PREFIX } from '../services/performaDeckService';
+import { PerformaDeckView } from './PerformaDeckView';
 
 interface PerformaLaporanViewProps {
   bundle: PerformaLaporanBundle;
@@ -136,6 +140,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
     bundle.narratives
   );
   const [copied, setCopied] = useState(false);
+  const [viewMode, setViewMode] = useState<'formal' | 'deck'>('formal');
   const [annualFollowerGranularity, setAnnualFollowerGranularity] =
     useState<FollowerGranularity>('monthly');
 
@@ -173,6 +178,12 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
 
   const persistSectionMap = (nextMap: Record<string, string>) => {
     const cleaned: Record<string, string> = {};
+    // Preserve custom deck insight keys untouched
+    for (const [k, v] of Object.entries(savedSections)) {
+      if (k.startsWith(DECK_OVERRIDE_PREFIX) && typeof v === 'string' && v.trim()) {
+        cleaned[k] = v.trim();
+      }
+    }
     for (const def of SECTION_DEFS) {
       const val = (nextMap[def.id] || '').trim();
       const autoVal = bundle.narratives[def.id].trim();
@@ -184,6 +195,37 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
       onResetOverride(bundle.overrideKey);
     } else {
       onSaveOverride(bundle.overrideKey, { reportSections: cleaned });
+    }
+  };
+
+  const handleSaveDeckInsight = (
+    storageKey: string,
+    value: string,
+    defaultValue: string
+  ) => {
+    if (readOnly) return;
+    const next: Record<string, string> = { ...savedSections };
+    const trimmed = value.trim();
+    if (trimmed && trimmed !== defaultValue.trim()) {
+      next[storageKey] = trimmed;
+    } else {
+      delete next[storageKey];
+    }
+    if (Object.keys(next).length === 0) {
+      onResetOverride(bundle.overrideKey);
+    } else {
+      onSaveOverride(bundle.overrideKey, { reportSections: next });
+    }
+  };
+
+  const handleResetDeckInsight = (storageKey: string) => {
+    if (readOnly) return;
+    const next: Record<string, string> = { ...savedSections };
+    delete next[storageKey];
+    if (Object.keys(next).length === 0) {
+      onResetOverride(bundle.overrideKey);
+    } else {
+      onSaveOverride(bundle.overrideKey, { reportSections: next });
     }
   };
 
@@ -217,7 +259,17 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
 
   const handleResetAll = () => {
     if (readOnly) return;
-    onResetOverride(bundle.overrideKey);
+    const remainingDeck: Record<string, string> = {};
+    for (const [k, v] of Object.entries(savedSections)) {
+      if (k.startsWith(DECK_OVERRIDE_PREFIX) && typeof v === 'string' && v.trim()) {
+        remainingDeck[k] = v.trim();
+      }
+    }
+    if (Object.keys(remainingDeck).length === 0) {
+      onResetOverride(bundle.overrideKey);
+    } else {
+      onSaveOverride(bundle.overrideKey, { reportSections: remainingDeck });
+    }
     setDraftMap(bundle.narratives);
     setEditingAll(false);
     setEditingSection(null);
@@ -670,7 +722,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
   return (
     <div className="space-y-5 print:space-y-0">
       {/* PRINT-ONLY DEDICATED 1-PAGE COVER */}
-      <div className="hidden print:flex print:flex-col print:justify-between print:min-h-[240mm] print:py-6 print:px-2 print-break-after">
+      <div className="formal-print-only-hide hidden print:flex print:flex-col print:justify-between print:min-h-[240mm] print:py-6 print:px-2 print-break-after">
         <div className="flex items-center gap-5">
           <img
             src="/logo-brin.svg"
@@ -694,7 +746,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
           </div>
 
           <h1 className="font-display text-[36px] leading-[1.16] font-extrabold tracking-tight text-slate-900">
-            Laporan Performa Konten &amp; Monitor Eksternal BRIN
+            Laporan Performa Media Sosial
           </h1>
 
           <div className="w-24 h-1 bg-[#064CFA]" />
@@ -724,8 +776,67 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
         </div>
       </div>
 
+      {/* Mode Switcher: Laporan Formal vs Deck Presentasi (Screen only) */}
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="inline-flex items-center gap-1 p-1 bg-slate-100 border border-slate-200 rounded-lg"
+          role="tablist"
+          aria-label="Pilih format tampilan laporan"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'formal'}
+            onClick={() => setViewMode('formal')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'formal'
+                ? 'bg-white text-slate-900 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Laporan Formal</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'deck'}
+            onClick={() => setViewMode('deck')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              viewMode === 'deck'
+                ? 'bg-[#064CFA] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Presentation className="w-3.5 h-3.5" />
+            <span>Deck Presentasi</span>
+          </button>
+        </div>
+
+        <div className="text-xs text-slate-500">
+          {viewMode === 'deck'
+            ? 'Gunakan tombol panah ← / → untuk berpindah slide'
+            : `Periode: ${bundle.periodLabel}`}
+        </div>
+      </div>
+
+      {/* Interactive Presentation Deck (PDF export prints landscape slides via data-print-mode="deck") */}
+      {viewMode === 'deck' && (
+        <PerformaDeckView
+          bundle={bundle}
+          savedSections={savedSections}
+          onSaveDeckInsight={handleSaveDeckInsight}
+          onResetDeckInsight={handleResetDeckInsight}
+          readOnly={readOnly}
+        />
+      )}
+
       {/* Executive Report Document Container */}
-      <article className="bg-white border border-slate-200 rounded-xl overflow-hidden print:border-0 print:rounded-none print:overflow-visible">
+      <article
+        className={`formal-print-only-hide ${
+          viewMode === 'deck' ? 'hidden print:block' : ''
+        } bg-white border border-slate-200 rounded-xl overflow-hidden print:border-0 print:rounded-none print:overflow-visible`}
+      >
         {/* Document Header (Screen only; replaced by full Cover Page on print) */}
         <header className="no-print px-6 py-5 sm:px-8 sm:py-6 border-b border-slate-200 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
           <div className="space-y-1">
@@ -733,7 +844,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
               Ringkasan Eksekutif Kinerja Digital
             </div>
             <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-              Laporan Performa Konten &amp; Monitor Eksternal BRIN
+              Laporan Performa Media Sosial
             </h2>
             <p className="text-xs text-slate-500">
               Periode Analisis:{' '}
@@ -1269,6 +1380,7 @@ export const PerformaLaporanView: React.FC<PerformaLaporanViewProps> = ({
                 <div className="border border-slate-200 rounded-lg p-4 sm:p-5 bg-white">
                   <FollowerMultiLineChart
                     series={annualFollowerSeries}
+                    dailySeries={bundle.dailyFollowerSeries}
                     granularity={annualFollowerGranularity}
                     onChangeGranularity={setAnnualFollowerGranularity}
                   />

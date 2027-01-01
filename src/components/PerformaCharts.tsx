@@ -425,7 +425,6 @@ export const ChannelUploadPieChart: React.FC<{
   periodLabel: string;
 }> = ({ items, totalPosts, periodLabel }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const slices = useMemo(() => {
     if (totalPosts <= 0) return [];
@@ -478,8 +477,7 @@ export const ChannelUploadPieChart: React.FC<{
     );
   }
 
-  const centerSlice =
-    hoveredIdx !== null ? items[hoveredIdx] ?? topChannel : topChannel;
+  const centerSlice = topChannel;
 
   return (
     <div className="space-y-4">
@@ -536,10 +534,6 @@ export const ChannelUploadPieChart: React.FC<{
             />
 
             {slices.map((s) => {
-              const origIdx = items.findIndex((x) => x.key === s.key);
-              const isHovered = hoveredIdx === origIdx;
-              const popX = isHovered ? Math.cos(s.midAngle) * 5 : 0;
-              const popY = isHovered ? Math.sin(s.midAngle) * 5 : 0;
               const sliceFill =
                 s.key === 'ig'
                   ? 'url(#pie-ig-grad)'
@@ -548,19 +542,12 @@ export const ChannelUploadPieChart: React.FC<{
                     : s.color;
               const isTikTok = s.key === 'tiktok';
               return (
-                <g
-                  key={s.key}
-                  transform={`translate(${popX}, ${popY})`}
-                  onMouseEnter={() => setHoveredIdx(origIdx)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  className="cursor-pointer transition-transform duration-150"
-                >
+                <g key={s.key}>
                   <path
                     d={s.path}
                     fill={sliceFill}
                     stroke="#FFFFFF"
                     strokeWidth={2.5}
-                    opacity={hoveredIdx === null || isHovered ? 1 : 0.65}
                   />
                   {isTikTok && (
                     <path
@@ -660,17 +647,12 @@ export const ChannelUploadPieChart: React.FC<{
         </div>
 
         <div className="flex-1 min-w-0 w-full divide-y divide-slate-100">
-          {items.map((it, idx) => {
-            const isHovered = hoveredIdx === idx;
+          {items.map((it) => {
             const brand = SOCIAL_CHANNEL_BRANDS[it.key];
             return (
               <div
                 key={it.key}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                className={`py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-sm transition-colors rounded px-1.5 -mx-1.5 ${
-                  isHovered ? 'bg-slate-50' : ''
-                }`}
+                className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3 text-sm rounded px-1.5 -mx-1.5"
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
                   <SocialPlatformBadge channel={it.key} color={it.color} size="sm" />
@@ -736,32 +718,41 @@ const CHANNEL_SERIES_META: Array<{
   { key: 'fb', label: 'Facebook BRIN', short: 'Facebook BRIN', tag: 'FB', color: SOCIAL_CHANNEL_BRANDS.fb.color },
 ];
 
+const SHORT_MONTH_LABELS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
+
+const formatMonthKeyLabel = (monthKey: string): string => {
+  const m = Number(monthKey.slice(5, 7));
+  const y = monthKey.slice(2, 4);
+  if (m >= 1 && m <= 12 && monthKey.length >= 7) {
+    return `${SHORT_MONTH_LABELS[m - 1]} ${y}`;
+  }
+  return monthKey;
+};
+
 export const FollowerMultiLineChart: React.FC<{
   series: FollowerTrendPoint[];
-  granularity: FollowerGranularity;
-  onChangeGranularity: (g: FollowerGranularity) => void;
-}> = ({ series, granularity, onChangeGranularity }) => {
+  granularity?: FollowerGranularity;
+  onChangeGranularity?: (g: FollowerGranularity) => void;
+  dailySeries?: FollowerTrendPoint[];
+  compact?: boolean;
+}> = ({ series, dailySeries, compact = false }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const [scaleMode, setScaleMode] = useState<'absolute' | 'delta'>('absolute');
   const [focusedChannel, setFocusedChannel] = useState<SocialChannelKey | null>(null);
 
-  const baselineValues = useMemo(() => {
-    const first = { ig: 0, tiktok: 0, x: 0, fb: 0 };
-    for (const pt of series) {
-      if (!first.ig && pt.ig) first.ig = pt.ig;
-      if (!first.tiktok && pt.tiktok) first.tiktok = pt.tiktok;
-      if (!first.x && pt.x) first.x = pt.x;
-      if (!first.fb && pt.fb) first.fb = pt.fb;
-    }
-    return first;
-  }, [series]);
+  const sourceSeries = useMemo(
+    () => (dailySeries && dailySeries.length > 0 ? dailySeries : series),
+    [dailySeries, series]
+  );
 
+  // Latest follower snapshot & total delta across the active period
   const latestSummary = useMemo(() => {
     return CHANNEL_SERIES_META.map((ch) => {
       let firstVal: number | null = null;
       let lastVal: number | null = null;
-      for (const pt of series) {
+      for (const pt of sourceSeries) {
         const v = pt[ch.key];
         if (v !== null) {
           if (firstVal === null) firstVal = v;
@@ -782,7 +773,95 @@ export const FollowerMultiLineChart: React.FC<{
         pctChange,
       };
     });
-  }, [series]);
+  }, [sourceSeries]);
+
+  // Month-over-Month net follower difference (selisih tiap bulan) per channel
+  const monthlyDeltaData = useMemo(() => {
+    const byMonth = new Map<
+      string,
+      {
+        monthKey: string;
+        label: string;
+        first: Record<SocialChannelKey, number | null>;
+        last: Record<SocialChannelKey, number | null>;
+      }
+    >();
+
+    const sorted = [...sourceSeries].sort((a, b) => a.key.localeCompare(b.key));
+    for (const pt of sorted) {
+      const mKey = pt.key.slice(0, 7);
+      const bucket = byMonth.get(mKey) || {
+        monthKey: mKey,
+        label: formatMonthKeyLabel(mKey),
+        first: { ig: null, tiktok: null, x: null, fb: null },
+        last: { ig: null, tiktok: null, x: null, fb: null },
+      };
+      for (const ch of CHANNEL_SERIES_META) {
+        const v = pt[ch.key];
+        if (v !== null && v > 0) {
+          if (bucket.first[ch.key] === null) bucket.first[ch.key] = v;
+          bucket.last[ch.key] = v;
+        }
+      }
+      byMonth.set(mKey, bucket);
+    }
+
+    const months = Array.from(byMonth.values()).sort((a, b) =>
+      a.monthKey.localeCompare(b.monthKey)
+    );
+
+    const prevLast: Record<SocialChannelKey, number | null> = {
+      ig: null,
+      tiktok: null,
+      x: null,
+      fb: null,
+    };
+
+    const rows: Array<{
+      monthKey: string;
+      label: string;
+      totals: Record<SocialChannelKey, number | null>;
+      deltas: Record<SocialChannelKey, number | null>;
+    }> = [];
+
+    for (const m of months) {
+      const totals: Record<SocialChannelKey, number | null> = {
+        ig: m.last.ig,
+        tiktok: m.last.tiktok,
+        x: m.last.x,
+        fb: m.last.fb,
+      };
+      const deltas: Record<SocialChannelKey, number | null> = {
+        ig: null,
+        tiktok: null,
+        x: null,
+        fb: null,
+      };
+      let hasAnyTotal = false;
+      for (const ch of CHANNEL_SERIES_META) {
+        const curr = m.last[ch.key];
+        if (curr === null) continue;
+        hasAnyTotal = true;
+        const prev = prevLast[ch.key];
+        if (prev !== null) {
+          deltas[ch.key] = curr - prev;
+        } else if (m.first[ch.key] !== null && m.first[ch.key] !== curr) {
+          deltas[ch.key] = curr - (m.first[ch.key] as number);
+        }
+        prevLast[ch.key] = curr;
+      }
+      if (hasAnyTotal) {
+        rows.push({
+          monthKey: m.monthKey,
+          label: m.label,
+          totals,
+          deltas,
+        });
+      }
+    }
+
+    return rows;
+  }, [sourceSeries]);
 
   // Proportional 20-person crowd pictogram across latest followers
   const crowdPictogram = useMemo(() => {
@@ -797,10 +876,9 @@ export const FollowerMultiLineChart: React.FC<{
       short: ch.short,
       color: ch.color,
       exact: ((ch.lastVal || 0) / totalLatest) * totalSlots,
-      pct: ((ch.lastVal || 0) / totalLatest) * 100,
     }));
     const floors = rawCounts.map((r) => Math.floor(r.exact));
-    let remainder = totalSlots - floors.reduce((a, b) => a + b, 0);
+    const remainder = totalSlots - floors.reduce((a, b) => a + b, 0);
     const byFrac = rawCounts
       .map((r, i) => ({ i, frac: r.exact - floors[i] }))
       .sort((a, b) => b.frac - a.frac);
@@ -816,118 +894,107 @@ export const FollowerMultiLineChart: React.FC<{
     return icons;
   }, [latestSummary]);
 
+  const activeChannels = useMemo(
+    () =>
+      focusedChannel
+        ? CHANNEL_SERIES_META.filter((c) => c.key === focusedChannel)
+        : CHANNEL_SERIES_META,
+    [focusedChannel]
+  );
+
+  const fmtAxisTotal = (val: number, span: number): string => {
+    const abs = Math.abs(val);
+    if (abs < 0.5) return '0';
+    if (abs >= 1_000_000) {
+      const dec = span < 80_000 ? 3 : 2;
+      return `${(val / 1_000_000).toFixed(dec).replace('.', ',')} jt`;
+    }
+    if (abs >= 1_000) {
+      if (span < 12_000) {
+        return `${(val / 1_000).toFixed(1).replace('.', ',')} rb`;
+      }
+      return `${Math.round(val / 1_000).toLocaleString('id-ID')} rb`;
+    }
+    return fmtInt(Math.round(val));
+  };
+
   const chartGeom = useMemo(() => {
     const W = 840;
-    const H = 268;
-    const padL = 78;
-    const padR = focusedChannel ? 136 : 54; // extra room on right for endpoint badge & clicked % change
-    const padT = 24;
-    const padB = 42;
+    const padL = 70;
+    const padR = 46;
+    const padT = 20;
+    const plotH = compact ? 152 : 196;
+    const axisY = padT + plotH + 17;
+    const dividerY = axisY + 9;
+    const deltaRowStep = compact ? 14.5 : 16.5;
+    const deltaStartY = dividerY + (compact ? 14 : 16);
+    const padB = (axisY - (padT + plotH)) + 16 + activeChannels.length * deltaRowStep + 10;
+    const H = padT + plotH + padB;
     const plotW = W - padL - padR;
-    const plotH = H - padT - padB;
-
-    const getPlotVal = (pt: FollowerTrendPoint, key: SocialChannelKey): number | null => {
-      const raw = pt[key];
-      if (raw === null) return null;
-      if (scaleMode === 'absolute') return raw;
-      return raw - baselineValues[key];
-    };
-
-    const activeChannels = focusedChannel
-      ? CHANNEL_SERIES_META.filter((c) => c.key === focusedChannel)
-      : CHANNEL_SERIES_META;
 
     const allVals: number[] = [];
-    for (const pt of series) {
+    for (const row of monthlyDeltaData) {
       for (const ch of activeChannels) {
-        const v = getPlotVal(pt, ch.key);
+        const v = row.totals[ch.key];
         if (v !== null) allVals.push(v);
       }
     }
 
-    let minY = allVals.length ? Math.min(...allVals) : 0;
-    let maxY = allVals.length ? Math.max(...allVals) : 100;
-    if (scaleMode === 'absolute' && !focusedChannel) minY = 0;
-    if (scaleMode === 'delta') {
-      if (minY > 0) minY = 0;
-      if (maxY < 0) maxY = 0;
-    }
+    let minY = allVals.length > 0 ? Math.min(...allVals) : 0;
+    let maxY = allVals.length > 0 ? Math.max(...allVals) : 100;
+    if (!focusedChannel) minY = 0;
     if (minY === maxY) {
-      const pad = Math.max(10, Math.abs(minY) * 0.01);
-      minY -= pad;
+      const pad = Math.max(10, Math.abs(minY) * 0.02);
+      minY = Math.max(0, minY - pad);
       maxY += pad;
     }
     const span = maxY - minY || 1;
     const paddedMax = maxY + span * 0.14;
-    const paddedMin =
-      scaleMode === 'absolute'
-        ? !focusedChannel
-          ? 0
-          : Math.max(0, minY - span * 0.14)
-        : minY - span * 0.14;
+    const paddedMin = !focusedChannel ? 0 : Math.max(0, minY - span * 0.14);
     const totalSpan = paddedMax - paddedMin || 1;
 
+    // Inset edge points so centered delta numbers below month 1 never collide with left channel labels
+    const innerPad =
+      monthlyDeltaData.length <= 1
+        ? 0
+        : Math.min(28, plotW / (monthlyDeltaData.length * 2));
+    const usableW = Math.max(10, plotW - innerPad * 2);
     const xFor = (i: number) =>
-      series.length <= 1
+      monthlyDeltaData.length <= 1
         ? padL + plotW / 2
-        : padL + (i / (series.length - 1)) * plotW;
+        : padL + innerPad + (i / (monthlyDeltaData.length - 1)) * usableW;
 
     const yFor = (val: number) =>
       padT + plotH - ((val - paddedMin) / totalSpan) * plotH;
+    const baseY = padT + plotH;
 
-    const baselineY =
-      scaleMode === 'delta'
-        ? Math.max(padT, Math.min(padT + plotH, yFor(0)))
-        : padT + plotH;
+    const tickCount = 4;
+    const yTicks = Array.from({ length: tickCount + 1 }, (_, i) => {
+      const val = paddedMin + (i / tickCount) * totalSpan;
+      return {
+        val,
+        y: yFor(val),
+        label: fmtAxisTotal(val, totalSpan),
+      };
+    });
 
-    const formatTick = (val: number): string => {
-      if (scaleMode === 'delta') {
-        const abs = Math.abs(val);
-        const sign = val > 0.5 ? '+' : val < -0.5 ? '-' : '';
-        if (abs < 0.5) return '0';
-        if (abs >= 1_000_000) {
-          return `${sign}${(abs / 1_000_000).toFixed(2).replace('.', ',')} jt`;
-        }
-        if (abs >= 1_000) {
-          const kb = abs / 1_000;
-          const dec = totalSpan < 10_000 ? 1 : 0;
-          return `${sign}${kb.toFixed(dec).replace('.', ',')} rb`;
-        }
-        return `${sign}${fmtInt(Math.round(abs))}`;
-      }
-
-      const abs = Math.abs(val);
-      if (abs >= 1_000_000) {
-        const dec = totalSpan < 80_000 ? 3 : 2;
-        return `${(val / 1_000_000).toFixed(dec).replace('.', ',')} jt`;
-      }
-      if (abs >= 1_000) {
-        if (totalSpan < 12_000) {
-          return `${(val / 1_000).toFixed(1).replace('.', ',')} rb`;
-        }
-        return `${Math.round(val / 1_000).toLocaleString('id-ID')} rb`;
-      }
-      return fmtInt(Math.round(val));
-    };
-
-    const paths = activeChannels.map((ch) => {
-      const pts: Array<{ x: number; y: number; val: number; rawVal: number }> = [];
+    const lines = activeChannels.map((ch) => {
+      const pts: Array<{ idx: number; x: number; y: number; val: number; label: string }> = [];
       let d = '';
-      series.forEach((pt, idx) => {
-        const val = getPlotVal(pt, ch.key);
-        const rawVal = pt[ch.key];
-        if (val !== null && rawVal !== null) {
-          const x = xFor(idx);
+      monthlyDeltaData.forEach((row, mIdx) => {
+        const val = row.totals[ch.key];
+        if (val !== null) {
+          const x = xFor(mIdx);
           const y = yFor(val);
           d += `${pts.length === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)} `;
-          pts.push({ x, y, val, rawVal });
+          pts.push({ idx: mIdx, x, y, val, label: row.label });
         }
       });
-      const lastPt = pts.length > 0 ? pts[pts.length - 1] : null;
-      const firstPt = pts.length > 0 ? pts[0] : null;
+      const firstPt = pts[0] || null;
+      const lastPt = pts[pts.length - 1] || null;
       const areaD =
         pts.length >= 2 && firstPt && lastPt
-          ? `${d.trim()} L ${lastPt.x.toFixed(1)} ${baselineY.toFixed(1)} L ${firstPt.x.toFixed(1)} ${baselineY.toFixed(1)} Z`
+          ? `${d.trim()} L ${lastPt.x.toFixed(1)} ${baseY.toFixed(1)} L ${firstPt.x.toFixed(1)} ${baseY.toFixed(1)} Z`
           : '';
       return {
         ...ch,
@@ -938,121 +1005,97 @@ export const FollowerMultiLineChart: React.FC<{
       };
     });
 
-    const ticks = 4;
-    const yTicks = Array.from({ length: ticks + 1 }, (_, i) => {
-      const ratio = i / ticks;
-      const val = paddedMin + ratio * totalSpan;
-      return {
-        val,
-        y: yFor(val),
-        label: formatTick(val),
-      };
-    });
+    // Anti-collision vertical spacing for right-side endpoint channel tags
+    const endLabels = lines
+      .filter((l) => l.lastPt !== null)
+      .map((l) => ({
+        key: l.key,
+        tag: l.tag,
+        color: SOCIAL_CHANNEL_BRANDS[l.key].textColor,
+        x: (l.lastPt as { x: number; y: number }).x + 10,
+        y: (l.lastPt as { x: number; y: number }).y,
+      }))
+      .sort((a, b) => a.y - b.y);
 
-    return { W, H, padL, padR, padT, padB, plotW, plotH, paths, yTicks, xFor, yFor, baselineY };
-  }, [series, scaleMode, baselineValues, focusedChannel]);
+    const minGap = 13;
+    for (let i = 1; i < endLabels.length; i++) {
+      if (endLabels[i].y - endLabels[i - 1].y < minGap) {
+        endLabels[i].y = endLabels[i - 1].y + minGap;
+      }
+    }
+    const maxAllowedY = padT + plotH;
+    for (let i = endLabels.length - 1; i >= 0; i--) {
+      if (endLabels[i].y > maxAllowedY) {
+        endLabels[i].y = maxAllowedY;
+        if (i > 0 && endLabels[i].y - endLabels[i - 1].y < minGap) {
+          endLabels[i - 1].y = endLabels[i].y - minGap;
+        }
+      }
+    }
+
+    return {
+      W,
+      H,
+      padL,
+      padR,
+      padT,
+      plotW,
+      plotH,
+      axisY,
+      dividerY,
+      deltaRowStep,
+      deltaStartY,
+      baseY,
+      yTicks,
+      xFor,
+      lines,
+      endLabels,
+    };
+  }, [monthlyDeltaData, activeChannels, focusedChannel, compact]);
 
   const focusedSummary = useMemo(
     () => (focusedChannel ? latestSummary.find((c) => c.key === focusedChannel) || null : null),
     [focusedChannel, latestSummary]
   );
 
-  const labelStep = Math.max(1, Math.ceil(series.length / 8));
-  const hoveredPoint = hoveredIdx !== null ? series[hoveredIdx] : null;
+  const deltaFontSize =
+    monthlyDeltaData.length >= 11 ? 8.4 : monthlyDeltaData.length >= 8 ? 9 : 9.6;
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-slate-900">
-            2. Tren Pertumbuhan Followers 4 Kanal
-          </h3>
-        </div>
-
-        <div className="no-print flex flex-wrap items-center gap-2">
-          <div
-            className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md"
-            role="group"
-            aria-label="Granularitas tren followers"
-          >
-            {(
-              [
-                { id: 'daily', label: 'Per Tanggal' },
-                { id: 'weekly', label: 'Mingguan' },
-                { id: 'monthly', label: 'Bulanan' },
-              ] as const
-            ).map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() => onChangeGranularity(g.id)}
-                className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
-                  granularity === g.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {g.label}
-              </button>
-            ))}
+    <div className={compact ? 'space-y-2' : 'space-y-3.5'}>
+      {!compact && (
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900">
+              2. Tren Pertumbuhan Followers per Bulan (4 Kanal)
+            </h3>
           </div>
 
-          <div
-            className="flex items-center gap-1 p-0.5 bg-slate-100 rounded-md"
-            role="group"
-            aria-label="Mode skala grafik followers"
-          >
-            <button
-              type="button"
-              onClick={() => setScaleMode('absolute')}
-              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
-                scaleMode === 'absolute'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Angka Aktual
-            </button>
-            <button
-              type="button"
-              onClick={() => setScaleMode('delta')}
-              className={`px-2.5 py-1 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
-                scaleMode === 'delta'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Selisih (+/-)
-            </button>
+          <div className="no-print flex items-center gap-2 shrink-0">
+            <CopyPngBtn
+              svgRef={svgRef}
+              title={
+                focusedSummary
+                  ? `Tren Followers Bulanan ${focusedSummary.short}`
+                  : 'Tren Followers Bulanan 4 Kanal BRIN'
+              }
+              subtitle="Akumulasi jumlah followers per bulan beserta selisih penambahan/pengurangan"
+              legendLabels={(focusedSummary ? [focusedSummary] : CHANNEL_SERIES_META).map((c) => ({
+                label: c.short,
+                color: c.color,
+              }))}
+              filename={
+                focusedSummary
+                  ? `brin-tren-followers-${focusedSummary.key}.png`
+                  : 'brin-tren-followers-bulanan.png'
+              }
+            />
           </div>
-
-          <CopyPngBtn
-            svgRef={svgRef}
-            title={
-              focusedSummary
-                ? `Tren Jumlah Followers ${focusedSummary.short}`
-                : 'Tren Jumlah Followers 4 Kanal BRIN'
-            }
-            subtitle={
-              scaleMode === 'absolute'
-                ? 'Angka followers aktual per periode (tanpa akumulasi)'
-                : 'Perubahan jumlah followers relatif terhadap awal periode'
-            }
-            legendLabels={(focusedSummary ? [focusedSummary] : CHANNEL_SERIES_META).map((c) => ({
-              label: c.short,
-              color: c.color,
-            }))}
-            filename={
-              focusedSummary
-                ? `brin-tren-followers-${focusedSummary.key}.png`
-                : 'brin-tren-followers-4-kanal.png'
-            }
-          />
         </div>
-      </div>
+      )}
 
-      {/* Interactive Social "Add Friend / +Ikuti" Follower Profile Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Interactive Social Follower Profile Cards (filter channel inside chart, no pop-up) */}
+      <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 ${compact ? 'gap-2' : 'gap-3'}`}>
         {latestSummary.map((ch) => {
           const isFocused = focusedChannel === ch.key;
           const isDimmed = focusedChannel !== null && !isFocused;
@@ -1064,12 +1107,11 @@ export const FollowerMultiLineChart: React.FC<{
               onClick={() =>
                 setFocusedChannel((prev) => (prev === ch.key ? null : ch.key))
               }
-              className={`text-left border rounded-lg px-3.5 py-3 transition-all ${
+              className={`text-left border rounded-lg ${compact ? 'px-3 py-1.5' : 'px-3.5 py-2.5'} transition-colors ${
                 isFocused
                   ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               } ${isDimmed ? 'opacity-55' : 'opacity-100'}`}
-              title="Klik untuk fokus / lepas sorotan kanal ini pada grafik"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
@@ -1081,33 +1123,34 @@ export const FollowerMultiLineChart: React.FC<{
                     {ch.short}
                   </span>
                 </div>
-                {/* "Add Friend / + Ikuti" motif action badge */}
-                <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium shrink-0 ${
-                    brand.isMonochromeBW
-                      ? 'bg-white text-[#000000] border border-[#000000]'
-                      : 'text-white'
-                  }`}
-                  style={{
-                    background: brand.isMonochromeBW ? '#FFFFFF' : brand.cssFill,
-                  }}
-                >
-                  <UserPlus className="w-3 h-3" />
-                  <span>{isFocused ? 'Disorot' : '+ Ikuti'}</span>
-                </span>
+                {!compact && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium shrink-0 ${
+                      brand.isMonochromeBW
+                        ? 'bg-white text-[#000000] border border-[#000000]'
+                        : 'text-white'
+                    }`}
+                    style={{
+                      background: brand.isMonochromeBW ? '#FFFFFF' : brand.cssFill,
+                    }}
+                  >
+                    <UserPlus className="w-3 h-3" />
+                    <span>{isFocused ? 'Disorot' : '+ Ikuti'}</span>
+                  </span>
+                )}
               </div>
 
-              <div className="mt-2.5 flex items-end justify-between gap-2">
+              <div className={`${compact ? 'mt-1' : 'mt-2'} flex items-end justify-between gap-2`}>
                 <div className="flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="text-base font-semibold text-slate-900 font-mono-tabular">
+                  <span className="text-sm font-semibold text-slate-900 font-mono-tabular">
                     {ch.lastVal !== null ? fmtInt(ch.lastVal) : '-'}
                   </span>
                 </div>
 
                 {ch.delta !== null && (
                   <span
-                    className={`inline-flex items-center gap-0.5 text-xs font-mono-tabular font-medium ${
+                    className={`inline-flex items-center gap-0.5 text-xs font-mono-tabular font-semibold ${
                       ch.delta >= 0 ? 'text-emerald-700' : 'text-red-700'
                     }`}
                   >
@@ -1126,22 +1169,21 @@ export const FollowerMultiLineChart: React.FC<{
         })}
       </div>
 
-      {/* Crowd Pictogram Scale (20 Human Icons representing current follower share) */}
+      {/* Crowd Pictogram Scale */}
       {crowdPictogram.length > 0 && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 bg-slate-50/70 border border-slate-200/80 rounded-lg">
-          <div className="flex items-center gap-2 text-xs text-slate-600">
+        <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${compact ? 'px-3 py-1' : 'px-3.5 py-2'} bg-slate-50/70 border border-slate-200/80 rounded-lg`}>
+          <div className="flex items-center gap-2 text-[11px] sm:text-xs text-slate-600">
             <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-            <span>Peta Massa Followers Saat Ini (1 ikon orang ≈ 5% total audiens):</span>
+            <span>Peta Massa Followers Saat Ini (1 ikon ≈ 5% total audiens):</span>
           </div>
           <div className="flex flex-wrap items-center gap-1" aria-label="Piktogram sebaran massa followers per kanal">
             {crowdPictogram.map((p, idx) => (
               <span
                 key={`${p.key}-${idx}`}
-                title={`${p.short} (klik untuk fokus)`}
                 onClick={() =>
                   setFocusedChannel((prev) => (prev === p.key ? null : p.key))
                 }
-                className="cursor-pointer transition-transform hover:scale-110"
+                className="cursor-pointer"
               >
                 <SvgPersonIcon
                   color={p.color}
@@ -1154,326 +1196,261 @@ export const FollowerMultiLineChart: React.FC<{
         </div>
       )}
 
-      {series.length === 0 ? (
-        <div className="h-56 flex items-center justify-center text-sm text-slate-500">
-          Belum ada data followers pada periode ini.
+      {monthlyDeltaData.length === 0 ? (
+        <div className="h-36 flex items-center justify-center text-sm text-slate-500">
+          Belum tersedia data followers bulanan pada periode ini.
         </div>
       ) : (
-        <div className="relative">
-          <svg
-            ref={svgRef}
-            viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`}
-            className="w-full h-auto select-none overflow-hidden"
-            role="img"
-            aria-label="Grafik garis jumlah followers Instagram, TikTok, X, dan Facebook BRIN"
-          >
-            <defs>
-              <clipPath id="follower-plot-clip">
-                <rect
-                  x={chartGeom.padL - 2}
-                  y={chartGeom.padT - 6}
-                  width={chartGeom.plotW + 4}
-                  height={chartGeom.plotH + 12}
-                />
-              </clipPath>
-              <linearGradient id="follower-stroke-ig" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#F58529" />
-                <stop offset="35%" stopColor="#E1306C" />
-                <stop offset="68%" stopColor="#DD2A7B" />
-                <stop offset="100%" stopColor="#8134AF" />
+        <svg
+          ref={svgRef}
+          viewBox={`0 0 ${chartGeom.W} ${chartGeom.H}`}
+          className={`w-full h-auto ${compact ? 'max-h-[295px]' : 'max-h-[360px]'} select-none overflow-hidden`}
+          role="img"
+          aria-label="Grafik garis akumulasi jumlah followers per bulan beserta angka selisih bulanan tiap kanal"
+        >
+          <defs>
+            <linearGradient id="follower-line-ig" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#F58529" />
+              <stop offset="35%" stopColor="#E1306C" />
+              <stop offset="68%" stopColor="#DD2A7B" />
+              <stop offset="100%" stopColor="#8134AF" />
+            </linearGradient>
+            {CHANNEL_SERIES_META.map((ch) => (
+              <linearGradient
+                key={`total-grad-${ch.key}`}
+                id={`follower-total-grad-${ch.key}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" stopColor={ch.color} stopOpacity="0.14" />
+                <stop offset="100%" stopColor={ch.color} stopOpacity="0.01" />
               </linearGradient>
-              {CHANNEL_SERIES_META.map((ch) => (
-                <linearGradient
-                  key={`grad-${ch.key}`}
-                  id={`follower-grad-${ch.key}`}
-                  x1="0"
-                  y1="0"
-                  x2="0"
-                  y2="1"
-                >
-                  <stop offset="0%" stopColor={ch.color} stopOpacity="0.16" />
-                  <stop offset="100%" stopColor={ch.color} stopOpacity="0.01" />
-                </linearGradient>
-              ))}
-            </defs>
-
-            {/* Horizontal grid lines */}
-            {chartGeom.yTicks.map((t, i) => (
-              <g key={i}>
-                <line
-                  x1={chartGeom.padL}
-                  x2={chartGeom.W - chartGeom.padR}
-                  y1={t.y}
-                  y2={t.y}
-                  stroke={Math.abs(t.val) < 0.5 ? '#CBD5E1' : '#E2E8F0'}
-                  strokeDasharray={Math.abs(t.val) < 0.5 ? undefined : '3 3'}
-                />
-                <text
-                  x={chartGeom.padL - 8}
-                  y={t.y + 4}
-                  textAnchor="end"
-                  fontSize="11"
-                  fill="#64748B"
-                >
-                  {t.label}
-                </text>
-              </g>
             ))}
+          </defs>
 
-            {/* Zero baseline highlight in delta mode */}
-            {scaleMode === 'delta' && (
+          {/* Horizontal grid lines */}
+          {chartGeom.yTicks.map((t, i) => (
+            <g key={i}>
               <line
                 x1={chartGeom.padL}
                 x2={chartGeom.W - chartGeom.padR}
-                y1={chartGeom.baselineY}
-                y2={chartGeom.baselineY}
-                stroke="#94A3B8"
-                strokeWidth="1.2"
+                y1={t.y}
+                y2={t.y}
+                stroke={i === 0 ? '#94A3B8' : '#E2E8F0'}
+                strokeDasharray={i === 0 ? undefined : '3 3'}
               />
-            )}
-
-            {/* Hover vertical guide */}
-            {hoveredIdx !== null && (
-              <line
-                x1={chartGeom.xFor(hoveredIdx)}
-                x2={chartGeom.xFor(hoveredIdx)}
-                y1={chartGeom.padT}
-                y2={chartGeom.H - chartGeom.padB}
-                stroke="#94A3B8"
-                strokeDasharray="3 3"
-              />
-            )}
-
-            {/* Clipped curves + area washes */}
-            <g clipPath="url(#follower-plot-clip)">
-              {chartGeom.paths.map((p) => {
-                if (!p.areaD) return null;
-                return (
-                  <path
-                    key={`area-${p.key}`}
-                    d={p.areaD}
-                    fill={`url(#follower-grad-${p.key})`}
-                    opacity={focusedChannel === p.key ? 0.9 : 0.45}
-                  />
-                );
-              })}
-
-              {chartGeom.paths.map((p) => {
-                const isIg = p.key === 'ig';
-                const isTikTok = p.key === 'tiktok';
-                const strokePaint = isIg
-                  ? 'url(#follower-stroke-ig)'
-                  : isTikTok
-                    ? '#000000'
-                    : p.color;
-                return (
-                  <g key={`curve-${p.key}`}>
-                    {p.d && (
-                      <>
-                        <path
-                          d={p.d}
-                          fill="none"
-                          stroke={strokePaint}
-                          strokeWidth={isTikTok ? 3.2 : 2.5}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        {isTikTok && (
-                          <path
-                            d={p.d}
-                            fill="none"
-                            stroke="#FFFFFF"
-                            strokeWidth={1.3}
-                            strokeDasharray="5 4"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        )}
-                      </>
-                    )}
-                    {series.length <= 35 &&
-                      p.pts.slice(0, -1).map((pt, idx) => (
-                        <circle
-                          key={idx}
-                          cx={pt.x}
-                          cy={pt.y}
-                          r={2.8}
-                          fill="#FFFFFF"
-                          stroke={isTikTok ? '#000000' : p.color}
-                          strokeWidth={1.8}
-                        />
-                      ))}
-
-                    {/* Hover highlight ring on curve */}
-                    {hoveredIdx !== null && (() => {
-                      const ptVal = series[hoveredIdx]?.[p.key];
-                      if (ptVal === null || ptVal === undefined) return null;
-                      const plotVal =
-                        scaleMode === 'absolute'
-                          ? ptVal
-                          : ptVal - baselineValues[p.key];
-                      return (
-                        <circle
-                          cx={chartGeom.xFor(hoveredIdx)}
-                          cy={chartGeom.yFor(plotVal)}
-                          r={5}
-                          fill={isTikTok ? '#FFFFFF' : p.color}
-                          stroke={isTikTok ? '#000000' : '#FFFFFF'}
-                          strokeWidth={2}
-                        />
-                      );
-                    })()}
-                  </g>
-                );
-              })}
+              <text
+                x={chartGeom.padL - 8}
+                y={t.y + 3.5}
+                textAnchor="end"
+                fontSize="10"
+                fill="#64748B"
+              >
+                {t.label}
+              </text>
             </g>
+          ))}
 
-            {/* Endpoint medallions + channel tag (+ % change ONLY when channel is clicked) */}
-            {chartGeom.paths.map((p) => {
-              if (!p.lastPt) return null;
-              const isFocused = focusedChannel === p.key;
-              const pctChange = isFocused ? focusedSummary?.pctChange ?? null : null;
-              const isPositive = (pctChange ?? 0) >= 0;
-              const pctText =
-                pctChange !== null
-                  ? `${isPositive ? '+' : ''}${pctChange.toFixed(2).replace('.', ',')}%`
-                  : null;
-              const clampedY = Math.max(
-                chartGeom.padT + (isFocused ? 22 : 10),
-                Math.min(chartGeom.padT + chartGeom.plotH - (isFocused ? 22 : 10), p.lastPt.y)
-              );
-              const badgeX = p.lastPt.x + 16;
-              const pillW = 98;
-              return (
-                <g key={`end-${p.key}`}>
-                  <SvgAddFriendNode
-                    cx={p.lastPt.x}
-                    cy={p.lastPt.y}
-                    color={p.color}
-                    channel={p.key}
-                    active
-                  />
-                  {isFocused && pctText !== null ? (
-                    <g transform={`translate(${badgeX}, ${clampedY})`}>
-                      <rect
-                        x={0}
-                        y={-22}
-                        width={pillW}
-                        height={44}
-                        rx={8}
-                        fill={isPositive ? '#ECFDF5' : '#FEF2F2'}
-                        stroke={isPositive ? '#A7F3D0' : '#FECACA'}
-                        strokeWidth={1}
-                      />
-                      <text
-                        x={10}
-                        y={-6}
-                        fontSize="10"
-                        fontWeight="700"
-                        fill={SOCIAL_CHANNEL_BRANDS[p.key].textColor}
-                      >
-                        {p.tag}
-                      </text>
-                      <text
-                        x={10}
-                        y={12}
-                        fontSize="12.5"
-                        fontWeight="700"
-                        fill={isPositive ? '#047857' : '#B91C1C'}
-                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                      >
-                        {isPositive ? '▲' : '▼'} {pctText}
-                      </text>
-                    </g>
-                  ) : (
-                    <text
-                      x={p.lastPt.x + 14}
-                      y={clampedY + 4}
-                      fontSize="10.5"
-                      fontWeight="700"
-                      fill={SOCIAL_CHANNEL_BRANDS[p.key].textColor}
-                    >
-                      {p.tag}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+          {/* Faint vertical alignment guides from each month down into the delta rows */}
+          {monthlyDeltaData.map((row, mIdx) => {
+            const x = chartGeom.xFor(mIdx);
+            return (
+              <line
+                key={`guide-${row.monthKey}`}
+                x1={x}
+                x2={x}
+                y1={chartGeom.padT}
+                y2={chartGeom.H - 4}
+                stroke="#F1F5F9"
+                strokeWidth={1}
+              />
+            );
+          })}
 
-            {/* X-axis labels */}
-            {series.map((pt, idx) => {
-              if (idx % labelStep !== 0 && idx !== series.length - 1) return null;
-              return (
-                <text
-                  key={pt.key}
-                  x={chartGeom.xFor(idx)}
-                  y={chartGeom.H - 14}
-                  textAnchor="middle"
-                  fontSize="10.5"
-                  fill="#64748B"
-                >
-                  {pt.label}
-                </text>
-              );
-            })}
-
-            {/* Interactive invisible hover columns */}
-            {series.map((pt, idx) => {
-              const x = chartGeom.xFor(idx);
-              const colW = Math.max(8, chartGeom.plotW / Math.max(1, series.length));
-              return (
-                <rect
-                  key={pt.key}
-                  x={x - colW / 2}
-                  y={chartGeom.padT}
-                  width={colW}
-                  height={chartGeom.plotH}
-                  fill="transparent"
-                  onMouseEnter={() => setHoveredIdx(idx)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  className="cursor-crosshair"
-                />
-              );
-            })}
-          </svg>
-
-          {/* Exact values inspection bar on hover */}
-          {hoveredPoint && (
-            <div className="mt-2 px-3.5 py-2 bg-slate-900 text-white rounded-md text-xs flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 font-semibold">
-                <UserPlus className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{hoveredPoint.label}</span>
-              </span>
-              <div className="flex flex-wrap items-center gap-4 font-mono-tabular">
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    className="w-2 h-2 rounded-full inline-block"
-                    style={{ background: SOCIAL_CHANNEL_BRANDS.ig.cssFill }}
-                  />
-                  <span>IG: {hoveredPoint.ig !== null ? fmtInt(hoveredPoint.ig) : '-'}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block bg-white border border-slate-400" />
-                  <span>
-                    TikTok:{' '}
-                    {hoveredPoint.tiktok !== null ? fmtInt(hoveredPoint.tiktok) : '-'}
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full inline-block bg-black border border-slate-500" />
-                  <span>X: {hoveredPoint.x !== null ? fmtInt(hoveredPoint.x) : '-'}</span>
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    className="w-2 h-2 rounded-full inline-block"
-                    style={{ backgroundColor: SOCIAL_CHANNEL_BRANDS.fb.color }}
-                  />
-                  <span>FB: {hoveredPoint.fb !== null ? fmtInt(hoveredPoint.fb) : '-'}</span>
-                </span>
-              </div>
-            </div>
+          {/* Soft area washes */}
+          {chartGeom.lines.map((l) =>
+            l.areaD ? (
+              <path
+                key={`area-${l.key}`}
+                d={l.areaD}
+                fill={`url(#follower-total-grad-${l.key})`}
+                opacity={focusedChannel === l.key ? 0.9 : 0.45}
+              />
+            ) : null
           )}
-        </div>
+
+          {/* Accumulated follower lines + monthly dots */}
+          {chartGeom.lines.map((l) => {
+            const isIg = l.key === 'ig';
+            const isTikTok = l.key === 'tiktok';
+            const strokePaint = isIg
+              ? 'url(#follower-line-ig)'
+              : isTikTok
+                ? '#18181B'
+                : l.color;
+            return (
+              <g key={`line-${l.key}`}>
+                {l.d && l.pts.length >= 2 && (
+                  <>
+                    <path
+                      d={l.d}
+                      fill="none"
+                      stroke={strokePaint}
+                      strokeWidth={isTikTok ? 3.2 : 2.5}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {isTikTok && (
+                      <path
+                        d={l.d}
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeWidth={1.3}
+                        strokeDasharray="5 4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    )}
+                  </>
+                )}
+                {l.pts.map((pt) => (
+                  <g key={`${l.key}-${pt.idx}`}>
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={l.pts.length === 1 ? 4.8 : 3}
+                      fill={isTikTok ? '#18181B' : '#FFFFFF'}
+                      stroke={isTikTok ? '#18181B' : l.color}
+                      strokeWidth={1.9}
+                    />
+                    {isTikTok && (
+                      <circle cx={pt.x} cy={pt.y} r={1.1} fill="#FFFFFF" />
+                    )}
+                    {(l.pts.length === 1 || (focusedChannel !== null && monthlyDeltaData.length <= 6)) && (
+                      <text
+                        x={pt.x}
+                        y={pt.y - 8}
+                        textAnchor="middle"
+                        fontSize="9"
+                        fontWeight="700"
+                        fill={SOCIAL_CHANNEL_BRANDS[l.key].textColor}
+                      >
+                        {fmtAxisTotal(pt.val, 100_000)}
+                      </text>
+                    )}
+                  </g>
+                ))}
+              </g>
+            );
+          })}
+
+          {/* Right-side non-overlapping channel tags */}
+          {chartGeom.endLabels.map((lbl) => (
+            <text
+              key={`tag-${lbl.key}`}
+              x={lbl.x}
+              y={lbl.y + 3.5}
+              fontSize="10"
+              fontWeight="700"
+              fill={lbl.color}
+            >
+              {lbl.tag}
+            </text>
+          ))}
+
+          {/* X-axis month labels */}
+          {monthlyDeltaData.map((row, mIdx) => (
+            <text
+              key={`lbl-${row.monthKey}`}
+              x={chartGeom.xFor(mIdx)}
+              y={chartGeom.axisY}
+              textAnchor="middle"
+              fontSize="10"
+              fontWeight="700"
+              fill="#334155"
+            >
+              {row.label}
+            </text>
+          ))}
+
+          {/* Subtle divider separating Month X-axis and Selisih (+/-) rows */}
+          <text
+            x={chartGeom.padL - 8}
+            y={chartGeom.axisY}
+            textAnchor="end"
+            fontSize="8.5"
+            fontWeight="600"
+            fill="#94A3B8"
+          >
+            Selisih/Bln
+          </text>
+          <line
+            x1={10}
+            x2={chartGeom.W - chartGeom.padR + 34}
+            y1={chartGeom.dividerY}
+            y2={chartGeom.dividerY}
+            stroke="#CBD5E1"
+            strokeWidth={0.9}
+          />
+
+          {/* Aligned monthly net addition/reduction rows right below the month X-axis */}
+          {activeChannels.map((ch, rIdx) => {
+            const rowY = chartGeom.deltaStartY + rIdx * chartGeom.deltaRowStep;
+            const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+            return (
+              <g key={`delta-row-${ch.key}`}>
+                <rect
+                  x={chartGeom.padL - 36}
+                  y={rowY - 7}
+                  width={7}
+                  height={7}
+                  rx={1.5}
+                  fill={ch.key === 'ig' ? '#E1306C' : ch.color}
+                />
+                <text
+                  x={chartGeom.padL - 8}
+                  y={rowY}
+                  textAnchor="end"
+                  fontSize="9"
+                  fontWeight="700"
+                  fill={brand.textColor}
+                >
+                  {ch.tag}
+                </text>
+
+                {monthlyDeltaData.map((row, mIdx) => {
+                  const v = row.deltas[ch.key];
+                  const fill =
+                    v === null
+                      ? '#CBD5E1'
+                      : v > 0
+                        ? '#047857'
+                        : v < 0
+                          ? '#B91C1C'
+                          : '#64748B';
+                  const text =
+                    v === null ? '—' : `${v > 0 ? '+' : ''}${fmtInt(v)}`;
+                  return (
+                    <text
+                      key={`${ch.key}-${row.monthKey}`}
+                      x={chartGeom.xFor(mIdx)}
+                      y={rowY}
+                      textAnchor="middle"
+                      fontSize={deltaFontSize}
+                      fontWeight={v === null ? '400' : '700'}
+                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                      fill={fill}
+                    >
+                      {text}
+                    </text>
+                  );
+                })}
+              </g>
+            );
+          })}
+        </svg>
       )}
     </div>
   );
@@ -1525,7 +1502,6 @@ const PercentagePieBlock: React.FC<{
   centerEmblem = 'content',
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const totalValue = useMemo(
     () => data.reduce((acc, d) => acc + Math.max(0, d.value), 0),
@@ -1564,8 +1540,7 @@ const PercentagePieBlock: React.FC<{
       });
   }, [data, totalValue]);
 
-  const spotlight =
-    hoveredIdx !== null ? data[hoveredIdx] ?? data[0] : data[0];
+  const spotlight = data[0];
 
   const shortCenterName = spotlight
     ? spotlight.name.length > 15
@@ -1622,23 +1597,13 @@ const PercentagePieBlock: React.FC<{
               />
 
               {slices.map((s) => {
-                const isHovered = hoveredIdx === s.origIdx;
-                const popX = isHovered ? Math.cos(s.midAngle) * 5 : 0;
-                const popY = isHovered ? Math.sin(s.midAngle) * 5 : 0;
                 return (
-                  <g
-                    key={s.name}
-                    transform={`translate(${popX}, ${popY})`}
-                    onMouseEnter={() => setHoveredIdx(s.origIdx)}
-                    onMouseLeave={() => setHoveredIdx(null)}
-                    className="cursor-pointer transition-transform duration-150"
-                  >
+                  <g key={s.name}>
                     <path
                       d={s.path}
                       fill={s.color}
                       stroke="#FFFFFF"
                       strokeWidth={2.5}
-                      opacity={hoveredIdx === null || isHovered ? 1 : 0.65}
                     />
                     {s.pct >= 7 && (
                       <text
@@ -1688,16 +1653,11 @@ const PercentagePieBlock: React.FC<{
           </div>
 
           <div className="w-full min-w-0 divide-y divide-slate-100 border-t border-slate-100 pt-2">
-            {data.map((d, idx) => {
-              const isHovered = hoveredIdx === idx;
+            {data.map((d) => {
               return (
                 <div
                   key={d.name}
-                  onMouseEnter={() => setHoveredIdx(idx)}
-                  onMouseLeave={() => setHoveredIdx(null)}
-                  className={`py-2 first:pt-1 last:pb-0 flex items-center justify-between gap-2 text-xs min-w-0 rounded px-1 -mx-1 transition-colors ${
-                    isHovered ? 'bg-slate-50' : ''
-                  }`}
+                  className="py-2 first:pt-1 last:pb-0 flex items-center justify-between gap-2 text-xs min-w-0 rounded px-1 -mx-1"
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span
@@ -2175,10 +2135,12 @@ export const PillarContentComparisonChart: React.FC<{
   title: string;
   categoryItems: CategoryBreakdownItem[];
   pngFilename?: string;
+  compact?: boolean;
 }> = ({
   title,
   categoryItems,
   pngFilename = 'brin-produksi-vs-respon-pilar.png',
+  compact = false,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [activeTarget, setActiveTarget] = useState<
@@ -2479,7 +2441,11 @@ export const PillarContentComparisonChart: React.FC<{
         <svg
           ref={svgRef}
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="w-full h-auto min-w-[620px] print:min-w-0 select-none"
+          className={
+            compact
+              ? 'w-full h-auto max-h-[370px] select-none'
+              : 'w-full h-auto min-w-[620px] print:min-w-0 select-none'
+          }
           role="img"
           aria-label={title}
           onMouseLeave={() => setActiveTarget(null)}
@@ -2857,6 +2823,7 @@ export const ProductionVsResponseFlowChart: React.FC<{
   rightColumnLabel?: string;
   paletteOffset?: number;
   pngFilename?: string;
+  compact?: boolean;
 }> = ({
   title,
   items,
@@ -2864,6 +2831,7 @@ export const ProductionVsResponseFlowChart: React.FC<{
   rightColumnLabel = 'Rata-rata Respon / Konten',
   paletteOffset = 0,
   pngFilename = 'brin-produksi-vs-respon-flow.png',
+  compact = false,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [activeName, setActiveName] = useState<string | null>(null);
@@ -3085,7 +3053,11 @@ export const ProductionVsResponseFlowChart: React.FC<{
         <svg
           ref={svgRef}
           viewBox={`0 0 ${svgW} ${svgH}`}
-          className="w-full h-auto min-w-[540px] print:min-w-0 select-none"
+          className={
+            compact
+              ? 'w-full h-auto max-h-[370px] select-none'
+              : 'w-full h-auto min-w-[540px] print:min-w-0 select-none'
+          }
           role="img"
           aria-label={title}
           onMouseLeave={() => setActiveName(null)}
@@ -3342,12 +3314,13 @@ export const ProductionVsResponseFlowChart: React.FC<{
 
 export const TopResponPostsTable: React.FC<{
   topPosts: RawContentRow[];
-}> = ({ topPosts }) => {
+  compact?: boolean;
+}> = ({ topPosts, compact = false }) => {
   if (topPosts.length === 0) return null;
   const maxTopPostRespon = Math.max(1, topPosts[0]?.totalRespon || 1);
 
   return (
-    <div className="space-y-4">
+    <div className={compact ? 'space-y-2.5' : 'space-y-4'}>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div className="flex items-center gap-2">
           <Hand className="w-4 h-4 text-[#064CFA] shrink-0" />
@@ -3687,7 +3660,8 @@ export const SentimentMonthlyPanel: React.FC<{
   availableMonths: Array<{ key: string; label: string }>;
   selectedMonth: string;
   onSelectMonth: (monthKey: string) => void;
-}> = ({ summary, availableMonths, selectedMonth, onSelectMonth }) => {
+  compact?: boolean;
+}> = ({ summary, availableMonths, selectedMonth, onSelectMonth, compact = false }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const { years, quarters } = useMemo(
     () => buildAvailablePeriodOptions(availableMonths),
@@ -3695,7 +3669,8 @@ export const SentimentMonthlyPanel: React.FC<{
   );
 
   return (
-    <div className="space-y-5">
+    <div className={compact ? 'space-y-2.5' : 'space-y-5'}>
+      {!compact && (
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h3 className="text-base font-semibold text-slate-900">
@@ -3747,15 +3722,16 @@ export const SentimentMonthlyPanel: React.FC<{
           </div>
         )}
       </div>
+      )}
 
       {/* 3 Reaction Metric Cards with Social Emoji Motif */}
-      <div className="space-y-3">
+      <div className={compact ? 'space-y-2' : 'space-y-3'}>
         <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-3">
-          <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
+          <div className={`border border-slate-200 rounded-md ${compact ? 'p-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
             <div>
               <div className="text-xs text-slate-500">Komentar Positif</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-xl font-semibold text-emerald-700 font-mono-tabular">
+              <div className="mt-0.5 flex items-baseline gap-2">
+                <span className={`${compact ? 'text-lg' : 'text-xl'} font-semibold text-emerald-700 font-mono-tabular`}>
                   {fmtDec(summary.posPct, 1)}%
                 </span>
                 <span className="text-xs text-slate-500 font-mono-tabular">
@@ -3763,16 +3739,16 @@ export const SentimentMonthlyPanel: React.FC<{
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0">
-              <Smile className="w-5 h-5" />
+            <div className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-700 shrink-0`}>
+              <Smile className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
             </div>
           </div>
 
-          <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
+          <div className={`border border-slate-200 rounded-md ${compact ? 'p-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
             <div>
               <div className="text-xs text-slate-500">Komentar Netral</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-xl font-semibold text-slate-700 font-mono-tabular">
+              <div className="mt-0.5 flex items-baseline gap-2">
+                <span className={`${compact ? 'text-lg' : 'text-xl'} font-semibold text-slate-700 font-mono-tabular`}>
                   {fmtDec(summary.netPct, 1)}%
                 </span>
                 <span className="text-xs text-slate-500 font-mono-tabular">
@@ -3780,16 +3756,16 @@ export const SentimentMonthlyPanel: React.FC<{
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-              <Meh className="w-5 h-5" />
+            <div className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0`}>
+              <Meh className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
             </div>
           </div>
 
-          <div className="border border-slate-200 rounded-md p-3.5 flex items-center justify-between gap-3">
+          <div className={`border border-slate-200 rounded-md ${compact ? 'p-2.5' : 'p-3.5'} flex items-center justify-between gap-3`}>
             <div>
               <div className="text-xs text-slate-500">Komentar Negatif</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-xl font-semibold text-red-700 font-mono-tabular">
+              <div className="mt-0.5 flex items-baseline gap-2">
+                <span className={`${compact ? 'text-lg' : 'text-xl'} font-semibold text-red-700 font-mono-tabular`}>
                   {fmtDec(summary.negPct, 1)}%
                 </span>
                 <span className="text-xs text-slate-500 font-mono-tabular">
@@ -3797,8 +3773,8 @@ export const SentimentMonthlyPanel: React.FC<{
                 </span>
               </div>
             </div>
-            <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
-              <Frown className="w-5 h-5" />
+            <div className={`${compact ? 'w-8 h-8' : 'w-10 h-10'} rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0`}>
+              <Frown className={compact ? 'w-4 h-4' : 'w-5 h-5'} />
             </div>
           </div>
         </div>
@@ -3846,13 +3822,13 @@ export const SentimentMonthlyPanel: React.FC<{
       </div>
 
       {/* Breakdown per platform & monthly trend */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-4 pt-3 border-t border-slate-100">
+      <div className={`grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 ${compact ? 'gap-4 pt-2' : 'gap-6 print:gap-4 pt-3'} border-t border-slate-100`}>
         {/* Per Platform with brand badges */}
-        <div className="space-y-3">
+        <div className={compact ? 'space-y-1.5' : 'space-y-3'}>
           <div className="text-xs font-semibold text-slate-700">
             Rincian Komentar per Kanal
           </div>
-          <div className="space-y-3">
+          <div className={compact ? 'space-y-1.5' : 'space-y-3'}>
             {summary.byChannel.map((ch) => {
               const lower = ch.label.toLowerCase();
               const chKey: SocialChannelKey = lower.includes('ig') || lower.includes('instagram')
@@ -3900,29 +3876,31 @@ export const SentimentMonthlyPanel: React.FC<{
         </div>
 
         {/* Monthly stacked bar + Net Positivity Momentum curve */}
-        <div className="space-y-3">
+        <div className={compact ? 'space-y-1.5' : 'space-y-3'}>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-700">
-              Tren Reaksi Komentar per Bulan (Klik bulan untuk filter)
+              {compact ? 'Tren Reaksi Komentar per Bulan' : 'Tren Reaksi Komentar per Bulan (Klik bulan untuk filter)'}
             </span>
-            <CopyPngBtn
-              svgRef={svgRef}
-              title="Tren Proporsi Komentar Bulanan BRIN"
-              subtitle="Persentase Positif, Netral, Negatif per bulan"
-              legendLabels={[
-                { label: 'Positif', color: '#059669' },
-                { label: 'Netral', color: '#94A3B8' },
-                { label: 'Negatif', color: '#DC2626' },
-              ]}
-              filename="brin-sentimen-bulanan.png"
-            />
+            {!compact && (
+              <CopyPngBtn
+                svgRef={svgRef}
+                title="Tren Proporsi Komentar Bulanan BRIN"
+                subtitle="Persentase Positif, Netral, Negatif per bulan"
+                legendLabels={[
+                  { label: 'Positif', color: '#059669' },
+                  { label: 'Netral', color: '#94A3B8' },
+                  { label: 'Negatif', color: '#DC2626' },
+                ]}
+                filename="brin-sentimen-bulanan.png"
+              />
+            )}
           </div>
 
           {summary.monthlyTrend.length > 0 && (
             <svg
               ref={svgRef}
               viewBox="0 0 460 178"
-              className="w-full h-auto select-none"
+              className={compact ? 'w-full h-auto max-h-[142px] select-none' : 'w-full h-auto select-none'}
               role="img"
               aria-label="Grafik batang proporsi komentar bulanan"
             >
@@ -4053,7 +4031,6 @@ export const TopViewsByChannelPanel: React.FC<{
   periodLabel?: string;
   variant?: 'dashboard' | 'report';
 }> = ({ groups, periodLabel, variant = 'dashboard' }) => {
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const hasAnyViews = useMemo(
     () => groups.some((g) => g.items.length > 0),
@@ -4141,16 +4118,10 @@ export const TopViewsByChannelPanel: React.FC<{
                           }
                           const isFirst = slot.rank === 1;
                           const isSecond = slot.rank === 2;
-                          const slotHoverId = `${g.key}-${slot.rank}`;
-                          const isHovered = hoveredKey === slotHoverId;
-
                           return (
                             <div
                               key={slot.rank}
-                              onMouseEnter={() => setHoveredKey(slotHoverId)}
-                              onMouseLeave={() => setHoveredKey(null)}
-                              title={`Top ${slot.rank}: ${slot.item.topic} (${fmtInt(slot.item.views)} views)`}
-                              className="flex flex-col items-center justify-end h-full cursor-default select-none"
+                              className="flex flex-col items-center justify-end h-full select-none"
                             >
                               <span
                                 className={`font-mono-tabular text-[10.5px] print:text-[10px] leading-none mb-1.5 whitespace-nowrap ${
@@ -4166,9 +4137,7 @@ export const TopViewsByChannelPanel: React.FC<{
                               </span>
 
                               <div
-                                className={`w-full rounded-t-md flex flex-col items-center justify-start pt-2 transition-transform duration-150 ${
-                                  isHovered ? '-translate-y-0.5' : ''
-                                }`}
+                                className="w-full rounded-t-md flex flex-col items-center justify-start pt-2"
                                 style={{
                                   height: `${slot.heightPx}px`,
                                   background: isFirst
@@ -4205,17 +4174,10 @@ export const TopViewsByChannelPanel: React.FC<{
                     <div className="p-3 divide-y divide-slate-100 flex-1 flex flex-col justify-start">
                       {g.items.map((item) => {
                         const isFirst = item.rank === 1;
-                        const rowHoverId = `${g.key}-${item.rank}`;
-                        const isHovered = hoveredKey === rowHoverId;
-
                         return (
                           <div
                             key={item.id}
-                            onMouseEnter={() => setHoveredKey(rowHoverId)}
-                            onMouseLeave={() => setHoveredKey(null)}
-                            className={`py-2 first:pt-0 last:pb-0 rounded transition-colors px-1 -mx-1 ${
-                              isHovered ? 'bg-slate-50' : ''
-                            }`}
+                            className="py-2 first:pt-0 last:pb-0 rounded px-1 -mx-1"
                           >
                             <div className="flex items-start gap-2">
                               <span
@@ -4282,17 +4244,17 @@ const buildSolidPieSlicePath = (
 export const ProduksiKawasanPanel: React.FC<{
   stats: ProduksiKawasanStats;
   periodLabel?: string;
-  variant?: 'dashboard' | 'report';
+  variant?: 'dashboard' | 'report' | 'deck';
 }> = ({ stats, periodLabel, variant = 'dashboard' }) => {
   const produksiSvgRef = useRef<SVGSVGElement | null>(null);
   const kawasanSvgRef = useRef<SVGSVGElement | null>(null);
   const unitShareSvgRef = useRef<SVGSVGElement | null>(null);
   const unitResponSvgRef = useRef<SVGSVGElement | null>(null);
 
-  const [hoveredProdIdx, setHoveredProdIdx] = useState<number | null>(null);
   const [unitFilter, setUnitFilter] = useState<'all' | 'OR' | 'Kedeputian'>('all');
 
   const isReport = variant === 'report';
+  const isDeck = variant === 'deck';
 
   // Pie slices for Produksi (Kolom BE)
   const prodSlices = useMemo(() => {
@@ -4345,22 +4307,26 @@ export const ProduksiKawasanPanel: React.FC<{
   const maxUnitAvgRespon = Math.max(1, ...filteredUnitRespon.map((u) => u.avgRespon));
 
   // Shared horizontal bar chart geometry constants
+  const displayKawasan = isDeck ? stats.kawasanItems.slice(0, 7) : stats.kawasanItems;
+  const displayUnitShare = isDeck ? filteredUnitShare.slice(0, 7) : filteredUnitShare;
+  const displayUnitRespon = isDeck ? filteredUnitRespon.slice(0, 7) : filteredUnitRespon;
+
   const barChartW = 500;
   const labelW = 114;
   const valueColW = 62;
   const plotLeft = labelW + 8;
   const plotW = barChartW - plotLeft - valueColW - 8;
-  const rowStep = 24;
+  const rowStep = isDeck ? 18 : 24;
   const truncLabel = (s: string, max = 16) =>
     s.length > max ? `${s.slice(0, max - 1)}…` : s;
 
-  const kawasanSvgH = Math.max(120, stats.kawasanItems.length * rowStep + 16);
-  const unitShareSvgH = Math.max(120, filteredUnitShare.length * rowStep + 16);
-  const unitResponSvgH = Math.max(120, filteredUnitRespon.length * rowStep + 16);
+  const kawasanSvgH = Math.max(isDeck ? 84 : 120, displayKawasan.length * rowStep + 12);
+  const unitShareSvgH = Math.max(isDeck ? 84 : 120, displayUnitShare.length * rowStep + 12);
+  const unitResponSvgH = Math.max(isDeck ? 84 : 120, displayUnitRespon.length * rowStep + 12);
 
   return (
-    <div className={isReport ? 'space-y-6 print:space-y-5' : 'space-y-7'}>
-      {!isReport && (
+    <div className={isDeck ? 'space-y-3.5' : isReport ? 'space-y-6 print:space-y-5' : 'space-y-7'}>
+      {!isReport && !isDeck && (
         <div className="border-b border-slate-100 pb-4">
           <h3 className="text-base font-semibold text-slate-900">
             9. Produksi dan Kawasan
@@ -4369,16 +4335,16 @@ export const ProduksiKawasanPanel: React.FC<{
       )}
 
       {/* Row 1: Pie Chart Produksi + Grafik Proporsi Humas Kawasan */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-5 lg:divide-x print:divide-x lg:divide-slate-100 print-avoid-break">
+      <div className={`grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 ${isDeck ? 'gap-4' : 'gap-6 print:gap-5'} lg:divide-x print:divide-x lg:divide-slate-100 print-avoid-break`}>
         {/* 1. Pie Chart Proporsi Produksi */}
-        <div className="space-y-4 min-w-0">
+        <div className={`${isDeck ? 'space-y-2' : 'space-y-4'} min-w-0`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h4 className="text-sm font-semibold text-slate-900">
+              <h4 className={isDeck ? 'text-xs font-semibold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
                 Proporsi Skema Produksi Konten
               </h4>
             </div>
-            {stats.produksiRecordedTotal > 0 && (
+            {!isDeck && stats.produksiRecordedTotal > 0 && (
               <CopyPngBtn
                 svgRef={produksiSvgRef}
                 title="Proporsi Skema Produksi Konten BRIN"
@@ -4397,27 +4363,18 @@ export const ProduksiKawasanPanel: React.FC<{
               Belum ada data skema produksi pada periode terpilih.
             </p>
           ) : (
-            <div className="flex flex-col sm:flex-row print:flex-row items-center gap-5">
+            <div className={`flex flex-col sm:flex-row print:flex-row items-center ${isDeck ? 'gap-3.5' : 'gap-5'}`}>
               <div className="shrink-0">
                 <svg
                   ref={produksiSvgRef}
                   viewBox="0 0 230 230"
-                  className="w-48 h-48 print:w-44 print:h-44 select-none"
+                  className={isDeck ? 'w-32 h-32 select-none' : 'w-48 h-48 print:w-44 print:h-44 select-none'}
                   role="img"
                   aria-label="Pie chart proporsi produksi Internal, Kolaborasi, dan Eksternal"
                 >
                   {prodSlices.map((s) => {
-                    const isHovered = hoveredProdIdx === s.origIdx;
-                    const popX = isHovered && !s.isFull ? Math.cos(s.midAngle) * 5 : 0;
-                    const popY = isHovered && !s.isFull ? Math.sin(s.midAngle) * 5 : 0;
                     return (
-                      <g
-                        key={s.key}
-                        transform={`translate(${popX}, ${popY})`}
-                        onMouseEnter={() => setHoveredProdIdx(s.origIdx)}
-                        onMouseLeave={() => setHoveredProdIdx(null)}
-                        className="cursor-pointer transition-transform duration-150"
-                      >
+                      <g key={s.key}>
                         {s.isFull ? (
                           <circle
                             cx={115}
@@ -4433,7 +4390,6 @@ export const ProduksiKawasanPanel: React.FC<{
                             fill={s.color}
                             stroke="#FFFFFF"
                             strokeWidth={2.5}
-                            opacity={hoveredProdIdx === null || isHovered ? 1 : 0.72}
                           />
                         )}
                         {s.pct >= 5.5 && (
@@ -4455,16 +4411,11 @@ export const ProduksiKawasanPanel: React.FC<{
               </div>
 
               <div className="flex-1 min-w-0 w-full divide-y divide-slate-100">
-                {stats.produksiItems.map((item, idx) => {
-                  const isHovered = hoveredProdIdx === idx;
+                {stats.produksiItems.map((item) => {
                   return (
                     <div
                       key={item.key}
-                      onMouseEnter={() => setHoveredProdIdx(idx)}
-                      onMouseLeave={() => setHoveredProdIdx(null)}
-                      className={`py-2.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3 rounded px-1.5 -mx-1.5 transition-colors ${
-                        isHovered ? 'bg-slate-50' : ''
-                      }`}
+                      className={`${isDeck ? 'py-1.5' : 'py-2.5'} first:pt-0 last:pb-0 flex items-start justify-between gap-3 rounded px-1.5 -mx-1.5`}
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
                         <span
@@ -4475,18 +4426,22 @@ export const ProduksiKawasanPanel: React.FC<{
                           <div className="text-xs font-semibold text-slate-900">
                             {item.label}
                           </div>
-                          <div className="text-[11px] text-slate-500 leading-snug">
-                            {item.description}
-                          </div>
+                          {!isDeck && (
+                            <div className="text-[11px] text-slate-500 leading-snug">
+                              {item.description}
+                            </div>
+                          )}
                         </div>
                       </div>
                       <div className="text-right font-mono-tabular shrink-0">
-                        <div className="text-sm font-bold text-slate-900">
+                        <div className={`${isDeck ? 'text-xs' : 'text-sm'} font-bold text-slate-900`}>
                           {fmtDec(item.pct, 1)}%
                         </div>
-                        <div className="text-[11px] text-slate-500">
-                          {fmtInt(item.count)} konten
-                        </div>
+                        {!isDeck && (
+                          <div className="text-[11px] text-slate-500">
+                            {fmtInt(item.count)} konten
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -4497,14 +4452,14 @@ export const ProduksiKawasanPanel: React.FC<{
         </div>
 
         {/* 2. Kontribusi Humas Kawasan — Hanya Proporsi Persen */}
-        <div className="space-y-4 min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5">
+        <div className={`${isDeck ? 'space-y-2' : 'space-y-4'} min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h4 className="text-sm font-semibold text-slate-900">
+              <h4 className={isDeck ? 'text-xs font-semibold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
                 Kontribusi Humas Kawasan dalam Produksi
               </h4>
             </div>
-            {stats.kawasanItems.length > 0 && (
+            {!isDeck && stats.kawasanItems.length > 0 && (
               <CopyPngBtn
                 svgRef={kawasanSvgRef}
                 title="Proporsi Kontribusi Humas Kawasan"
@@ -4522,12 +4477,12 @@ export const ProduksiKawasanPanel: React.FC<{
             <svg
               ref={kawasanSvgRef}
               viewBox={`0 0 ${barChartW} ${kawasanSvgH}`}
-              className="w-full h-auto select-none"
+              className={isDeck ? 'w-full h-auto max-h-[155px] select-none' : 'w-full h-auto select-none'}
               role="img"
               aria-label="Grafik proporsi persentase kontribusi produksi konten per humas kawasan"
             >
-              {stats.kawasanItems.map((k, idx) => {
-                const y = 10 + idx * rowStep;
+              {displayKawasan.map((k, idx) => {
+                const y = (isDeck ? 4 : 10) + idx * rowStep;
                 const barW = Math.max(4, (k.pct / maxKawasanPct) * plotW);
                 const isTop = idx === 0;
                 return (
@@ -4540,7 +4495,6 @@ export const ProduksiKawasanPanel: React.FC<{
                       fontWeight={isTop ? '700' : '500'}
                       fill={isTop ? '#0F172A' : '#334155'}
                     >
-                      <title>{k.name}</title>
                       {truncLabel(k.name)}
                     </text>
                     <rect
@@ -4578,13 +4532,13 @@ export const ProduksiKawasanPanel: React.FC<{
       </div>
 
       {/* Row 2: Organisasi Riset & Kedeputian (Kolom BG / BH vs Kolom AZ) */}
-      <div className="pt-5 border-t border-slate-100 space-y-4 print-avoid-break">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h4 className="text-sm font-semibold text-slate-900">
+      <div className={`${isDeck ? 'pt-3 space-y-2.5' : 'pt-5 space-y-4'} border-t border-slate-100 print-avoid-break`}>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <h4 className={isDeck ? 'text-xs font-semibold text-slate-900' : 'text-sm font-semibold text-slate-900'}>
               Proporsi Konten &amp; Rata-Rata Respon per Organisasi Riset / Kedeputian
             </h4>
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+            <div className={`${isDeck ? 'mt-0' : 'mt-1'} flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500`}>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-xs bg-[#064CFA] inline-block" />
                 <span>Organisasi Riset</span>
@@ -4596,7 +4550,7 @@ export const ProduksiKawasanPanel: React.FC<{
             </div>
           </div>
 
-          {!isReport && stats.unitItems.length > 0 && (
+          {!isReport && !isDeck && stats.unitItems.length > 0 && (
             <div
               className="no-print flex items-center gap-1 p-0.5 bg-slate-100 rounded-md self-start sm:self-auto"
               role="group"
@@ -4631,36 +4585,38 @@ export const ProduksiKawasanPanel: React.FC<{
             Belum ada data Organisasi Riset atau Kedeputian pada periode terpilih.
           </p>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 gap-6 print:gap-5 lg:divide-x print:divide-x lg:divide-slate-100">
+          <div className={`grid grid-cols-1 lg:grid-cols-2 print:grid-cols-2 ${isDeck ? 'gap-4' : 'gap-6 print:gap-5'} lg:divide-x print:divide-x lg:divide-slate-100`}>
             {/* 3A. Jumlah Konten (%) vs OR/Kedeputian */}
-            <div className="space-y-3 min-w-0">
+            <div className={`${isDeck ? 'space-y-1.5' : 'space-y-3'} min-w-0`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-slate-800">
                     Proporsi Produksi Konten vs OR / Kedeputian (%)
                   </div>
                 </div>
-                <CopyPngBtn
-                  svgRef={unitShareSvgRef}
-                  title="Proporsi Produksi Konten per OR & Kedeputian"
-                  subtitle={`Persentase kontribusi unit · ${periodLabel || 'periode aktif'}`}
-                  legendLabels={[
-                    { label: 'Organisasi Riset', color: '#064CFA' },
-                    { label: 'Kedeputian', color: '#0D9488' },
-                  ]}
-                  filename="brin-proporsi-or-kedeputian.png"
-                />
+                {!isDeck && (
+                  <CopyPngBtn
+                    svgRef={unitShareSvgRef}
+                    title="Proporsi Produksi Konten per OR & Kedeputian"
+                    subtitle={`Persentase kontribusi unit · ${periodLabel || 'periode aktif'}`}
+                    legendLabels={[
+                      { label: 'Organisasi Riset', color: '#064CFA' },
+                      { label: 'Kedeputian', color: '#0D9488' },
+                    ]}
+                    filename="brin-proporsi-or-kedeputian.png"
+                  />
+                )}
               </div>
 
               <svg
                 ref={unitShareSvgRef}
                 viewBox={`0 0 ${barChartW} ${unitShareSvgH}`}
-                className="w-full h-auto select-none"
+                className={isDeck ? 'w-full h-auto max-h-[155px] select-none' : 'w-full h-auto select-none'}
                 role="img"
                 aria-label="Grafik proporsi persentase produksi konten per OR dan Kedeputian"
               >
-                {filteredUnitShare.map((u, idx) => {
-                  const y = 8 + idx * rowStep;
+                {displayUnitShare.map((u, idx) => {
+                  const y = (isDeck ? 4 : 8) + idx * rowStep;
                   const barW = Math.max(4, (u.sharePct / maxUnitSharePct) * plotW);
                   const barColor = u.group === 'OR' ? '#064CFA' : '#0D9488';
                   return (
@@ -4673,7 +4629,6 @@ export const ProduksiKawasanPanel: React.FC<{
                         fontWeight={idx === 0 ? '700' : '500'}
                         fill={idx === 0 ? '#0F172A' : '#334155'}
                       >
-                        <title>{u.name}</title>
                         {truncLabel(u.name)}
                       </text>
                       <rect
@@ -4709,34 +4664,36 @@ export const ProduksiKawasanPanel: React.FC<{
             </div>
 
             {/* 3B. Rata-rata Respon vs OR/Kedeputian */}
-            <div className="space-y-3 min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5">
+            <div className={`${isDeck ? 'space-y-1.5' : 'space-y-3'} min-w-0 pt-5 border-t border-slate-100 lg:pt-0 lg:border-t-0 lg:pl-6 print:pt-0 print:border-t-0 print:pl-5`}>
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-slate-800">
                     Rata-Rata Respon Audiens vs OR / Kedeputian
                   </div>
                 </div>
-                <CopyPngBtn
-                  svgRef={unitResponSvgRef}
-                  title="Rata-Rata Respon Audiens per OR & Kedeputian"
-                  subtitle={`Rata-rata interaksi per unit · ${periodLabel || 'periode aktif'}`}
-                  legendLabels={[
-                    { label: 'Organisasi Riset', color: '#064CFA' },
-                    { label: 'Kedeputian', color: '#0D9488' },
-                  ]}
-                  filename="brin-rata-respon-or-kedeputian.png"
-                />
+                {!isDeck && (
+                  <CopyPngBtn
+                    svgRef={unitResponSvgRef}
+                    title="Rata-Rata Respon Audiens per OR & Kedeputian"
+                    subtitle={`Rata-rata interaksi per unit · ${periodLabel || 'periode aktif'}`}
+                    legendLabels={[
+                      { label: 'Organisasi Riset', color: '#064CFA' },
+                      { label: 'Kedeputian', color: '#0D9488' },
+                    ]}
+                    filename="brin-rata-respon-or-kedeputian.png"
+                  />
+                )}
               </div>
 
               <svg
                 ref={unitResponSvgRef}
                 viewBox={`0 0 ${barChartW} ${unitResponSvgH}`}
-                className="w-full h-auto select-none"
+                className={isDeck ? 'w-full h-auto max-h-[155px] select-none' : 'w-full h-auto select-none'}
                 role="img"
                 aria-label="Grafik rata-rata respon audiens per OR dan Kedeputian"
               >
-                {filteredUnitRespon.map((u, idx) => {
-                  const y = 8 + idx * rowStep;
+                {displayUnitRespon.map((u, idx) => {
+                  const y = (isDeck ? 4 : 8) + idx * rowStep;
                   const barW = Math.max(4, (u.avgRespon / maxUnitAvgRespon) * plotW);
                   const barColor = u.group === 'OR' ? '#064CFA' : '#0D9488';
                   return (
@@ -4749,7 +4706,6 @@ export const ProduksiKawasanPanel: React.FC<{
                         fontWeight={idx === 0 ? '700' : '500'}
                         fill={idx === 0 ? '#0F172A' : '#334155'}
                       >
-                        <title>{u.name}</title>
                         {truncLabel(u.name)}
                       </text>
                       <rect

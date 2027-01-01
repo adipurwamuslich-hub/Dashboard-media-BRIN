@@ -124,6 +124,7 @@ export interface PerformaLaporanBundle {
     totalPosts: number;
   };
   top3Posts: TopResponPostEntry[];
+  topResponPosts: RawContentRow[];
   topViewsByChannel: ChannelTopViewsGroup[];
   erBenchmarks: ChannelErBenchmark[];
   sentimentSummary: SentimentSummaryResult;
@@ -475,6 +476,10 @@ export const buildPerformaLaporanBundle = (params: {
       };
     });
 
+  const topResponPosts: RawContentRow[] = [...filteredRaw]
+    .sort((a, b) => b.totalRespon - a.totalRespon)
+    .slice(0, 5);
+
   const topViewsByChannel = computeTopViewsByChannel(filteredRaw, 3);
   const erBenchmarks = computeErBenchmarks(filteredRaw);
   const sentimentSummary = computeSentimentSummary(sentimenRows, selectedMonth);
@@ -553,6 +558,7 @@ export const buildPerformaLaporanBundle = (params: {
     pillarStats,
     engagementTotals,
     top3Posts,
+    topResponPosts,
     topViewsByChannel,
     erBenchmarks,
     sentimentSummary,
@@ -1513,15 +1519,11 @@ const buildFormalNarratives = (ctx: {
   const topAvgUnit = produksiKawasan.unitByAvgRespon[0];
   const topKaw = produksiKawasan.kawasanItems[0];
 
-  const temuanLines: string[] = [];
+  const rawTemuanLines: string[] = [];
 
   if (isAnnualReport) {
-    temuanLines.push(
-      `1. **Lompatan Kualitas Interaksi Melampaui Sekadar Jangkauan**: Dibandingkan baseline 2025, sinyal keterlibatan bernilai tinggi melonjak tajam—Komentar ${fmtSignedPct(commentsYoY)}, Bagikan (Share) ${fmtSignedPct(sharesYoY)}, dan Simpan (Save) ${fmtSignedPct(savesYoY)}, melampaui pertumbuhan Suka (${fmtSignedPct(likesYoY)}). Artinya, audiens tidak hanya melihat lewat, tetapi mulai menjadikan konten BRIN sebagai rujukan yang layak didiskusikan, disimpan, dan disebarkan.`
-    );
-  } else {
-    temuanLines.push(
-      `1. **Kualitas Kedalaman Interaksi Publik**: Pada ${periodText}, akumulasi ${fmtInt(engagementTotals.totalRespon)} respon dari ${fmtInt(engagementTotals.totalPosts)} unggahan (${fmtInt(engagementTotals.totalViews)} penayangan) menunjukkan rasio bagikan dan simpan (${fmtInt(engagementTotals.shares)} share, ${fmtInt(engagementTotals.saves)} save) sebagai indikator utama nilai guna konten di mata audiens.`
+    rawTemuanLines.push(
+      `**Lompatan Kualitas Interaksi Melampaui Sekadar Jangkauan**: Dibandingkan baseline 2025, sinyal keterlibatan bernilai tinggi melonjak tajam—Komentar ${fmtSignedPct(commentsYoY)}, Bagikan (Share) ${fmtSignedPct(sharesYoY)}, dan Simpan (Save) ${fmtSignedPct(savesYoY)}, melampaui pertumbuhan Suka (${fmtSignedPct(likesYoY)}). Artinya, audiens tidak hanya melihat lewat, tetapi mulai menjadikan konten BRIN sebagai rujukan yang layak didiskusikan, disimpan, dan disebarkan.`
     );
   }
 
@@ -1530,12 +1532,12 @@ const buildFormalNarratives = (ctx: {
       repPillar.avgRespon > 0
         ? ` (${fmtDec(eduPillar.avgRespon / repPillar.avgRespon, 1)}× lebih tinggi dari Pilar Reputasi)`
         : '';
-    temuanLines.push(
-      `2. **Ketimpangan Efektivitas Antar-Pilar Konten**: Pilar ${topPillarByAvg?.name || 'Edukasi Sains'} menjadi motor daya tarik utama (rata-rata ${fmtInt(topPillarByAvg?.avgRespon || 0)} respon/konten)${infoPillar ? `, sementara Pilar Informasi mencatat ${fmtInt(infoPillar.avgRespon)} respon/konten` : ''}. Sebaliknya, Pilar Reputasi menyumbang ${fmtDec(repPillar.sharePct, 1)}% porsi produksi namun hanya menghasilkan rata-rata ${fmtInt(repPillar.avgRespon)} respon/konten${gapText}, mengindikasikan kejenuhan audiens terhadap konten seremonial/ucapan konvensional.`
+    rawTemuanLines.push(
+      `**Ketimpangan Efektivitas Antar-Pilar Konten**: Pilar ${topPillarByAvg?.name || 'Edukasi Sains'} menjadi motor daya tarik utama (rata-rata ${fmtInt(topPillarByAvg?.avgRespon || 0)} respon/konten)${infoPillar ? `, sementara Pilar Informasi mencatat ${fmtInt(infoPillar.avgRespon)} respon/konten` : ''}. Sebaliknya, Pilar Reputasi menyumbang ${fmtDec(repPillar.sharePct, 1)}% porsi produksi namun hanya menghasilkan rata-rata ${fmtInt(repPillar.avgRespon)} respon/konten${gapText}, mengindikasikan kejenuhan audiens terhadap konten seremonial/ucapan konvensional.`
     );
   } else if (topPillarByAvg) {
-    temuanLines.push(
-      `2. **Dominasi Pilar Konten Bernilai Edukasi & Informasi**: Pilar ${topPillarByAvg.name} mencatat rata-rata respon tertinggi sebesar ${fmtInt(topPillarByAvg.avgRespon)} respon/konten (${fmtDec(topPillarByAvg.sharePct, 1)}% porsi produksi), menegaskan minat audiens digital BRIN pada substansi pengetahuan yang konkret dan relevan.`
+    rawTemuanLines.push(
+      `**Dominasi Pilar Konten Bernilai Edukasi & Informasi**: Pilar ${topPillarByAvg.name} mencatat rata-rata respon tertinggi sebesar ${fmtInt(topPillarByAvg.avgRespon)} respon/konten (${fmtDec(topPillarByAvg.sharePct, 1)}% porsi produksi), menegaskan minat audiens digital BRIN pada substansi pengetahuan yang konkret dan relevan.`
     );
   }
 
@@ -1545,8 +1547,8 @@ const buildFormalNarratives = (ctx: {
       popHeu && popHeu.avgRespon > 0
         ? ` dan Budaya Pop rata-rata ${fmtInt(popHeu.avgRespon)} respon (${fmtDec(popHeu.avgRespon / fungsionalHeu.avgRespon, 1)}×)`
         : '';
-    temuanLines.push(
-      `3. **Peluang Besar pada Pengemasan Konten (Kemasan)**: Kemasan Fungsional masih mendominasi produksi sebesar ${fmtDec(fungsionalHeu.sharePct, 1)}% (rata-rata ${fmtInt(fungsionalHeu.avgRespon)} respon/konten). Padahal, kemasan Isu Viral/Sosial Kritis yang hanya ${fmtDec(viralHeu.sharePct, 1)}% produksi mampu memicu rata-rata ${fmtInt(viralHeu.avgRespon)} respon/konten (${fmtDec(mult, 1)}× Fungsional)${popPart}.`
+    rawTemuanLines.push(
+      `**Peluang Besar pada Pengemasan Konten (Kemasan)**: Kemasan Fungsional masih mendominasi produksi sebesar ${fmtDec(fungsionalHeu.sharePct, 1)}% (rata-rata ${fmtInt(fungsionalHeu.avgRespon)} respon/konten). Padahal, kemasan Isu Viral/Sosial Kritis yang hanya ${fmtDec(viralHeu.sharePct, 1)}% produksi mampu memicu rata-rata ${fmtInt(viralHeu.avgRespon)} respon/konten (${fmtDec(mult, 1)}× Fungsional)${popPart}.`
     );
   }
 
@@ -1563,12 +1565,12 @@ const buildFormalNarratives = (ctx: {
           `${c.label} ${fmtInt(c.delta || 0)} (${c.deltaPct !== null ? fmtSignedPct(c.deltaPct) : '-'})`
       )
       .join(', ');
-    temuanLines.push(
-      `4. **Divergensi Kinerja Antar-Kanal Digital**: Kanal visual dan video pendek mencatat momentum pertumbuhan kuat${growDesc ? ` (${growDesc})` : ''}, sedangkan kanal berbasis teks/komunitas lama mengalami kontraksi${decDesc ? ` (${decDesc})` : ''}. Hal ini menegaskan pergeseran perilaku audiens sains Indonesia menuju format visual cepat dan story-driven${igGrowth && tiktokGrowth && (tiktokGrowth.deltaPct || 0) > (igGrowth.deltaPct || 0) ? ', dengan TikTok sebagai mesin akuisisi tercepat' : ''}.`
+    rawTemuanLines.push(
+      `**Divergensi Kinerja Antar-Kanal Digital**: Kanal visual dan video pendek mencatat momentum pertumbuhan kuat${growDesc ? ` (${growDesc})` : ''}, sedangkan kanal berbasis teks/komunitas lama mengalami kontraksi${decDesc ? ` (${decDesc})` : ''}. Hal ini menegaskan pergeseran perilaku audiens sains Indonesia menuju format visual cepat dan story-driven${igGrowth && tiktokGrowth && (tiktokGrowth.deltaPct || 0) > (igGrowth.deltaPct || 0) ? ', dengan TikTok sebagai mesin akuisisi tercepat' : ''}.`
     );
   } else if (xGrowth || fbGrowth) {
-    temuanLines.push(
-      `4. **Konsolidasi Basis Audiens Lintas Kanal**: Total pengikut gabungan berada di ${fmtInt(latestFollowersTotal)}. Strategi distribusi lintas platform perlu disesuaikan karakter masing-masing kanal agar pertumbuhan tidak hanya bertumpu pada satu ekosistem.`
+    rawTemuanLines.push(
+      `**Konsolidasi Basis Audiens Lintas Kanal**: Total pengikut gabungan berada di ${fmtInt(latestFollowersTotal)}. Strategi distribusi lintas platform perlu disesuaikan karakter masing-masing kanal agar pertumbuhan tidak hanya bertumpu pada satu ekosistem.`
     );
   }
 
@@ -1576,8 +1578,8 @@ const buildFormalNarratives = (ctx: {
     const extNote = externalDigest.hasData
       ? ` Di ruang eksternal (${externalDigest.periodLabel}), pemberitaan media relatif stabil dengan sentimen positif ${fmtDec(externalDigest.sentimentPct.Positif, 1)}% dan negatif hanya ${fmtDec(externalDigest.sentimentPct.Negatif, 1)}%, menunjukkan tantangan persepsi lebih terkonsentrasi di ruang dialog komentar medsos resmi daripada krisis media massa.`
       : '';
-    temuanLines.push(
-      `5. **Kesenjangan Persepsi & Ekspektasi Publik**: Proporsi komentar Positif tercatat ${fmtDec(sentimentSummary.posPct, 1)}%, Netral ${fmtDec(sentimentSummary.netPct, 1)}%, dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}%. Tingginya atensi pada isu strategis dan layanan publik sering dibarengi ekspektasi kritis terhadap dampak nyata riset bagi masyarakat.${extNote}`
+    rawTemuanLines.push(
+      `**Kesenjangan Persepsi & Ekspektasi Publik**: Proporsi komentar Positif tercatat ${fmtDec(sentimentSummary.posPct, 1)}%, Netral ${fmtDec(sentimentSummary.netPct, 1)}%, dan Negatif ${fmtDec(sentimentSummary.negPct, 1)}%. Tingginya atensi pada isu strategis dan layanan publik sering dibarengi ekspektasi kritis terhadap dampak nyata riset bagi masyarakat.${extNote}`
     );
   }
 
@@ -1588,12 +1590,14 @@ const buildFormalNarratives = (ctx: {
         : topAvgUnit
           ? ` Unit dengan rata-rata respon tertinggi adalah ${topAvgUnit.name} (${fmtInt(topAvgUnit.avgRespon)} respon/konten).`
           : '';
-    temuanLines.push(
-      `6. **Sentralisasi Produksi & Potensi Ekosistem Unit Riset**: Produksi Internal masih menanggung ${fmtDec(intProd.pct, 1)}% beban konten (Kolaborasi ${fmtDec(kolProd.pct, 1)}%, Eksternal ${fmtDec(eksProd.pct, 1)}%)${topKaw ? `, dengan kontribusi kawasan terkonsentrasi di ${topKaw.name} (${fmtDec(topKaw.pct, 1)}%)` : ''}.${unitNote}`
+    rawTemuanLines.push(
+      `**Sentralisasi Produksi & Potensi Ekosistem Unit Riset**: Produksi Internal masih menanggung ${fmtDec(intProd.pct, 1)}% beban konten (Kolaborasi ${fmtDec(kolProd.pct, 1)}%, Eksternal ${fmtDec(eksProd.pct, 1)}%)${topKaw ? `, dengan kontribusi kawasan terkonsentrasi di ${topKaw.name} (${fmtDec(topKaw.pct, 1)}%)` : ''}.${unitNote}`
     );
   }
 
-  const temuanPenting = temuanLines.join('\n');
+  const temuanPenting = rawTemuanLines
+    .map((line, idx) => `${idx + 1}. ${line}`)
+    .join('\n');
 
   // -------------------------------------------------------------------------
   // 11. REKOMENDASI STRATEGIS (PERSPEKTIF KONSULTAN KOMUNIKASI DIGITAL)

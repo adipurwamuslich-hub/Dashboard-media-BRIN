@@ -395,7 +395,7 @@ export const formatPerformaLaporanCopyText = (params: {
   const fmtSignedP = (n: number) => `${n >= 0 ? '+' : ''}${fmtP(n)}%`;
 
   const lines: string[] = [
-    `LAPORAN PERFORMA KONTEN & MONITOR EKSTERNAL BRIN`,
+    `LAPORAN PERFORMA MEDIA SOSIAL`,
     `Periode Analisis: ${params.periodLabel}`,
     '',
   ];

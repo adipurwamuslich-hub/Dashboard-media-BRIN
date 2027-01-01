@@ -233,6 +233,11 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     [filteredRawRows, followerGranularity]
   );
 
+  const dailyFollowerSeries = useMemo(
+    () => computeFollowerSeries(filteredRawRows, 'daily'),
+    [filteredRawRows]
+  );
+
   const categoryStats = useMemo(
     () => computeBreakdownStats(filteredRawRows, 'category'),
     [filteredRawRows]
@@ -1709,6 +1714,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           >
             <FollowerMultiLineChart
               series={followerSeries}
+              dailySeries={dailyFollowerSeries}
               granularity={followerGranularity}
               onChangeGranularity={setFollowerGranularity}
             />
