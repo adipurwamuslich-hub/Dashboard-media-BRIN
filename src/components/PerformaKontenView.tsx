@@ -48,6 +48,8 @@ import {
   computeSentimentSummary,
   computeSummaryBaseline2025,
   computeTopViewsByChannel,
+  getPreviousPeriodInfo,
+  getRowsForPeriod,
   matchesPeriodFilter,
 } from '../services/contentPerformanceService';
 import { buildPerformaLaporanBundle } from '../services/performaReportService';
@@ -260,6 +262,74 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     [baselineRows2025, baselineSentimenRows2025]
   );
 
+  const previousPeriodInfo = useMemo(
+    () => getPreviousPeriodInfo(selectedMonth, selectedYear),
+    [selectedMonth, selectedYear]
+  );
+
+  const previousPeriodRows = useMemo(
+    () =>
+      previousPeriodInfo
+        ? getRowsForPeriod(previousPeriodInfo.key, rawRows, baselineRows2025 ?? [])
+        : [],
+    [previousPeriodInfo, rawRows, baselineRows2025]
+  );
+
+  const hasPreviousPeriodData = previousPeriodRows.length > 0;
+  // Fallback ONLY when comparing full year 2026 vs full year 2025 before 2025 sheet finishes loading
+  const useFullYear2025Fallback =
+    !hasPreviousPeriodData &&
+    previousPeriodInfo?.key === 'year:2025' &&
+    selectedYear === '2026';
+  const hasComparison = Boolean(previousPeriodInfo) && (hasPreviousPeriodData || useFullYear2025Fallback);
+
+  const comparisonBaseline = useMemo(() => {
+    if (hasPreviousPeriodData) {
+      const followersSnap = computeLatestFollowersSnapshot(previousPeriodRows);
+      return {
+        likes: previousPeriodRows.reduce((acc, r) => acc + (r.totalLikes ?? 0), 0),
+        comments: previousPeriodRows.reduce((acc, r) => acc + (r.totalComments ?? 0), 0),
+        shares: previousPeriodRows.reduce((acc, r) => acc + (r.totalShares ?? 0), 0),
+        saves: previousPeriodRows.reduce((acc, r) => acc + (r.totalSaves ?? 0), 0),
+        posts: previousPeriodRows.reduce((acc, r) => acc + (r.totalPost ?? 0), 0),
+        respon: previousPeriodRows.reduce((acc, r) => acc + (r.totalRespon ?? 0), 0),
+        views: previousPeriodRows.reduce((acc, r) => acc + (r.totalViews ?? 0), 0),
+        followers: followersSnap.total,
+        followersSnapshot: followersSnap,
+      };
+    }
+    if (useFullYear2025Fallback) {
+      return {
+        likes: baseline2025.likes,
+        comments: baseline2025.comments,
+        shares: baseline2025.shares,
+        saves: baseline2025.saves,
+        posts: summary2025.posts,
+        respon: summary2025.respon,
+        views: summary2025.views,
+        followers: summary2025.followers,
+        followersSnapshot: null,
+      };
+    }
+    return {
+      likes: 0,
+      comments: 0,
+      shares: 0,
+      saves: 0,
+      posts: 0,
+      respon: 0,
+      views: 0,
+      followers: 0,
+      followersSnapshot: null,
+    };
+  }, [
+    hasPreviousPeriodData,
+    previousPeriodRows,
+    useFullYear2025Fallback,
+    baseline2025,
+    summary2025,
+  ]);
+
   const uploadShare = useMemo(
     () => computeChannelPostShare(filteredRawRows),
     [filteredRawRows]
@@ -399,10 +469,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     };
 
     const baselineTotal =
-      baseline2025.likes +
-      baseline2025.comments +
-      baseline2025.shares +
-      baseline2025.saves;
+      comparisonBaseline.likes +
+      comparisonBaseline.comments +
+      comparisonBaseline.shares +
+      comparisonBaseline.saves;
 
     const combinedCurrent =
       sums.likes.total +
@@ -412,11 +482,11 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
     const combinedDiff = combinedCurrent - baselineTotal;
 
     return {
-      likes: buildMetric(sums.likes, baseline2025.likes),
-      comments: buildMetric(sums.comments, baseline2025.comments),
-      shares: buildMetric(sums.shares, baseline2025.shares),
-      saves: buildMetric(sums.saves, baseline2025.saves),
-      views: buildMetric(sums.views, summary2025.views),
+      likes: buildMetric(sums.likes, comparisonBaseline.likes),
+      comments: buildMetric(sums.comments, comparisonBaseline.comments),
+      shares: buildMetric(sums.shares, comparisonBaseline.shares),
+      saves: buildMetric(sums.saves, comparisonBaseline.saves),
+      views: buildMetric(sums.views, comparisonBaseline.views),
       combined: {
         current: combinedCurrent,
         baseline: baselineTotal,
@@ -424,7 +494,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         pct: baselineTotal > 0 ? (combinedDiff / baselineTotal) * 100 : 0,
       },
     };
-  }, [filteredRawRows, baseline2025, summary2025.views]);
+  }, [filteredRawRows, comparisonBaseline]);
 
   const { mostRespondedCategory, leastRespondedCategory } = useMemo(() => {
     if (categoryStats.length === 0) {
@@ -1292,28 +1362,30 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         </div>
       )}
 
-      {/* Unified Cross-Channel Engagement Totals vs 2025 Baseline */}
+      {/* Unified Cross-Channel Engagement Totals vs Equivalent Previous Period */}
       {activeSubSection === 'ringkasan' && (
         <section
           aria-label={
-            isBaselineYear
-              ? 'Total Interaksi Semua Kanal Tahun 2025'
-              : 'Perbandingan Total Interaksi Semua Kanal vs 2025'
+            hasComparison && previousPeriodInfo
+              ? `Perbandingan Total Interaksi Semua Kanal vs ${previousPeriodInfo.label}`
+              : `Total Interaksi Semua Kanal (${selectedPeriodLabel})`
           }
           className="space-y-3 print-avoid-break"
         >
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
             <div className="flex flex-wrap items-baseline gap-2">
               <h2 className="text-sm font-semibold text-slate-900">
-                {isBaselineYear
-                  ? 'Total Interaksi Semua Kanal (2025)'
-                  : 'Total Interaksi Semua Kanal vs Tahun 2025'}
+                {hasComparison && previousPeriodInfo
+                  ? `Total Interaksi Semua Kanal vs ${previousPeriodInfo.shortLabel}`
+                  : `Total Interaksi Semua Kanal (${selectedPeriodLabel})`}
               </h2>
               <span className="text-xs text-slate-500">
                 Gabungan IG, TikTok, X &amp; FB · {selectedPeriodLabel}
-                {!isBaselineYear &&
-                  (periodMode === 'bulanan' || periodMode === 'triwulan') &&
-                  ' (vs total penuh 2025)'}
+                {hasComparison && previousPeriodInfo
+                  ? ` vs ${previousPeriodInfo.label}`
+                  : previousPeriodInfo
+                    ? ` (belum ada data ${previousPeriodInfo.shortLabel})`
+                    : ''}
               </span>
             </div>
 
@@ -1321,6 +1393,8 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               const c = engagementComparison.combined;
               const isUp = c.diff > 0;
               const isDown = c.diff < 0;
+              const showCombinedComp =
+                hasComparison && previousPeriodInfo && c.baseline > 0;
               return (
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-slate-500">
@@ -1328,16 +1402,16 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                     <span className="font-semibold text-slate-900 font-mono-tabular">
                       {fmtInt(c.current)}
                     </span>
-                    {!isBaselineYear && (
+                    {showCombinedComp && previousPeriodInfo && (
                       <>
                         {' '}
                         <span className="text-slate-400 font-mono-tabular">
-                          (2025: {fmtInt(c.baseline)})
+                          ({previousPeriodInfo.shortLabel}: {fmtInt(c.baseline)})
                         </span>
                       </>
                     )}
                   </span>
-                  {!isBaselineYear && (
+                  {showCombinedComp && (
                     <span
                       className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-[11px] border ${
                         isUp
@@ -1438,7 +1512,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-slate-900 font-mono-tabular">
                         {fmtInt(metric.current)}
                       </div>
-                      {!isBaselineYear && (
+                      {hasComparison && previousPeriodInfo && metric.baseline > 0 && (
                         <div>
                           <span
                             className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
@@ -1467,11 +1541,11 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                   </div>
 
                   <div className="w-full pt-2.5 border-t border-slate-100 space-y-2">
-                    {!isBaselineYear && (
+                    {hasComparison && previousPeriodInfo && metric.baseline > 0 && (
                       <>
                         <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
                           <span className="text-slate-600">
-                            2025: {fmtInt(metric.baseline)}
+                            {previousPeriodInfo.shortLabel}: {fmtInt(metric.baseline)}
                           </span>
                           <span
                             className={`font-semibold ${
@@ -1501,7 +1575,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                           <div
                             className="absolute top-0 bottom-0 w-0.5 bg-slate-700/70"
                             style={{ left: `calc(${Math.min(99, Math.max(1, baseWidth))}% - 1px)` }}
-                            title={`Acuan 2025: ${fmtInt(metric.baseline)}`}
+                            title={`Acuan ${previousPeriodInfo.label}: ${fmtInt(metric.baseline)}`}
                           />
                         </div>
                       </>
@@ -1559,9 +1633,9 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                     unggahan
                   </span>
                 </div>
-                {!isBaselineYear && summary2025.posts > 0 && (() => {
-                  const diff = totalPostSum - summary2025.posts;
-                  const pct = (diff / summary2025.posts) * 100;
+                {hasComparison && previousPeriodInfo && comparisonBaseline.posts > 0 && (() => {
+                  const diff = totalPostSum - comparisonBaseline.posts;
+                  const pct = (diff / comparisonBaseline.posts) * 100;
                   const isUp = diff > 0;
                   const isDown = diff < 0;
                   return (
@@ -1592,22 +1666,22 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 })()}
               </div>
 
-              {!isBaselineYear && (
+              {hasComparison && previousPeriodInfo && comparisonBaseline.posts > 0 && (
                 <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
                   <span className="text-slate-600">
-                    2025: {fmtInt(summary2025.posts)}
+                    {previousPeriodInfo.shortLabel}: {fmtInt(comparisonBaseline.posts)}
                   </span>
                   <span
                     className={`font-semibold ${
-                      totalPostSum > summary2025.posts
+                      totalPostSum > comparisonBaseline.posts
                         ? 'text-emerald-700'
-                        : totalPostSum < summary2025.posts
+                        : totalPostSum < comparisonBaseline.posts
                           ? 'text-red-700'
                           : 'text-slate-500'
                     }`}
                   >
-                    {totalPostSum > summary2025.posts ? '+' : ''}
-                    {fmtInt(totalPostSum - summary2025.posts)}
+                    {totalPostSum > comparisonBaseline.posts ? '+' : ''}
+                    {fmtInt(totalPostSum - comparisonBaseline.posts)}
                   </span>
                 </div>
               )}
@@ -1697,9 +1771,9 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-[#064CFA] font-mono-tabular">
                   {fmtInt(latestFollowers.total)}
                 </div>
-                {!isBaselineYear && summary2025.followers > 0 && latestFollowers.total > 0 && (() => {
-                  const diff = latestFollowers.total - summary2025.followers;
-                  const pct = (diff / summary2025.followers) * 100;
+                {hasComparison && previousPeriodInfo && comparisonBaseline.followers > 0 && latestFollowers.total > 0 && (() => {
+                  const diff = latestFollowers.total - comparisonBaseline.followers;
+                  const pct = (diff / comparisonBaseline.followers) * 100;
                   const isUp = diff > 0;
                   const isDown = diff < 0;
                   return (
@@ -1730,22 +1804,22 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 })()}
               </div>
 
-              {!isBaselineYear && summary2025.followers > 0 && (
+              {hasComparison && previousPeriodInfo && comparisonBaseline.followers > 0 && (
                 <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
                   <span className="text-slate-600">
-                    Akhir 2025: {fmtInt(summary2025.followers)}
+                    {previousPeriodInfo.followerLabel}: {fmtInt(comparisonBaseline.followers)}
                   </span>
                   <span
                     className={`font-semibold ${
-                      latestFollowers.total > summary2025.followers
+                      latestFollowers.total > comparisonBaseline.followers
                         ? 'text-emerald-700'
-                        : latestFollowers.total < summary2025.followers
+                        : latestFollowers.total < comparisonBaseline.followers
                           ? 'text-red-700'
                           : 'text-slate-500'
                     }`}
                   >
-                    {latestFollowers.total > summary2025.followers ? '+' : ''}
-                    {fmtInt(latestFollowers.total - summary2025.followers)}
+                    {latestFollowers.total > comparisonBaseline.followers ? '+' : ''}
+                    {fmtInt(latestFollowers.total - comparisonBaseline.followers)}
                   </span>
                 </div>
               )}
@@ -1832,9 +1906,9 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-[#0D9488] font-mono-tabular">
                   {fmtInt(totalResponSum)}
                 </div>
-                {!isBaselineYear && summary2025.respon > 0 && (() => {
-                  const diff = totalResponSum - summary2025.respon;
-                  const pct = (diff / summary2025.respon) * 100;
+                {hasComparison && previousPeriodInfo && comparisonBaseline.respon > 0 && (() => {
+                  const diff = totalResponSum - comparisonBaseline.respon;
+                  const pct = (diff / comparisonBaseline.respon) * 100;
                   const isUp = diff > 0;
                   const isDown = diff < 0;
                   return (
@@ -1865,22 +1939,22 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 })()}
               </div>
 
-              {!isBaselineYear && summary2025.respon > 0 && (
+              {hasComparison && previousPeriodInfo && comparisonBaseline.respon > 0 && (
                 <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
                   <span className="text-slate-600">
-                    2025: {fmtInt(summary2025.respon)}
+                    {previousPeriodInfo.shortLabel}: {fmtInt(comparisonBaseline.respon)}
                   </span>
                   <span
                     className={`font-semibold ${
-                      totalResponSum > summary2025.respon
+                      totalResponSum > comparisonBaseline.respon
                         ? 'text-emerald-700'
-                        : totalResponSum < summary2025.respon
+                        : totalResponSum < comparisonBaseline.respon
                           ? 'text-red-700'
                           : 'text-slate-500'
                     }`}
                   >
-                    {totalResponSum > summary2025.respon ? '+' : ''}
-                    {fmtInt(totalResponSum - summary2025.respon)}
+                    {totalResponSum > comparisonBaseline.respon ? '+' : ''}
+                    {fmtInt(totalResponSum - comparisonBaseline.respon)}
                   </span>
                 </div>
               )}
@@ -1964,7 +2038,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                     <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-indigo-700 font-mono-tabular">
                       {fmtInt(vm.current)}
                     </div>
-                    {!isBaselineYear && vm.baseline > 0 && (
+                    {hasComparison && previousPeriodInfo && vm.baseline > 0 && (
                       <div>
                         <span
                           className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
@@ -1991,10 +2065,10 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                     )}
                   </div>
 
-                  {!isBaselineYear && vm.baseline > 0 && (
+                  {hasComparison && previousPeriodInfo && vm.baseline > 0 && (
                     <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
                       <span className="text-slate-600">
-                        2025: {fmtInt(vm.baseline)}
+                        {previousPeriodInfo.shortLabel}: {fmtInt(vm.baseline)}
                       </span>
                       <span
                         className={`font-semibold ${
@@ -2096,6 +2170,14 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
               dailySeries={dailyFollowerSeries}
               granularity={followerGranularity}
               onChangeGranularity={setFollowerGranularity}
+              previousFollowers={
+                hasPreviousPeriodData ? comparisonBaseline.followersSnapshot : null
+              }
+              previousPeriodLabel={
+                hasPreviousPeriodData && previousPeriodInfo
+                  ? previousPeriodInfo.shortLabel
+                  : null
+              }
             />
           </div>
         </>
@@ -2315,7 +2397,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       {fmtInt(metric.current)}
                     </div>
                   </div>
-                  {!isBaselineYear && (
+                  {hasComparison && previousPeriodInfo && metric.baseline > 0 && (
                     <div className="text-right">
                       <span
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-semibold font-mono-tabular border ${
@@ -2339,7 +2421,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                         </span>
                       </span>
                       <div className="text-[11px] text-slate-500 mt-1 font-mono-tabular">
-                        Tahun 2025: {fmtInt(metric.baseline)}
+                        {previousPeriodInfo.label}: {fmtInt(metric.baseline)}
                       </div>
                     </div>
                   )}

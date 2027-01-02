@@ -2305,6 +2305,109 @@ export const buildAvailablePeriodOptions = (
   return { years, quarters };
 };
 
+export interface PreviousPeriodInfo {
+  key: string;
+  label: string;
+  shortLabel: string;
+  followerLabel: string;
+  mode: 'bulanan' | 'triwulan' | 'tahunan';
+}
+
+export const getPreviousPeriodInfo = (
+  periodKey: string,
+  activeYear: PerformaYear
+): PreviousPeriodInfo | null => {
+  if (!periodKey || periodKey === 'all') {
+    const prevY = Number(activeYear) - 1;
+    if (!Number.isFinite(prevY)) return null;
+    return {
+      key: `year:${prevY}`,
+      label: `Tahun ${prevY}`,
+      shortLabel: String(prevY),
+      followerLabel: `Akhir ${prevY}`,
+      mode: 'tahunan',
+    };
+  }
+
+  if (periodKey.startsWith('year:')) {
+    const y = Number(periodKey.slice(5));
+    if (!Number.isFinite(y)) return null;
+    const prevY = y - 1;
+    return {
+      key: `year:${prevY}`,
+      label: `Tahun ${prevY}`,
+      shortLabel: String(prevY),
+      followerLabel: `Akhir ${prevY}`,
+      mode: 'tahunan',
+    };
+  }
+
+  if (periodKey.startsWith('quarter:')) {
+    const match = periodKey.slice(8).match(/^(\d{4})-Q([1-4])$/);
+    if (!match) return null;
+    const y = Number(match[1]);
+    const q = Number(match[2]);
+    const prevY = q === 1 ? y - 1 : y;
+    const prevQ = q === 1 ? 4 : q - 1;
+    const roman = QUARTER_ROMAN[prevQ - 1] || String(prevQ);
+    const span = QUARTER_RANGE_LABELS[prevQ - 1] || '';
+    return {
+      key: `quarter:${prevY}-Q${prevQ}`,
+      label: `Triwulan ${roman} ${prevY}${span ? ` (${span})` : ''}`,
+      shortLabel: `TW ${roman} ${prevY}`,
+      followerLabel: `Akhir TW ${roman} ${prevY}`,
+      mode: 'triwulan',
+    };
+  }
+
+  const mMatch = periodKey.match(/^(\d{4})-(\d{2})$/);
+  if (mMatch) {
+    const y = Number(mMatch[1]);
+    const m = Number(mMatch[2]);
+    if (m < 1 || m > 12) return null;
+    const prevY = m === 1 ? y - 1 : y;
+    const prevM = m === 1 ? 12 : m - 1;
+    const prevMStr = String(prevM).padStart(2, '0');
+    const full = FULL_MONTH_NAMES[prevM - 1] || prevMStr;
+    const short = SHORT_MONTH_NAMES[prevM - 1] || prevMStr;
+    return {
+      key: `${prevY}-${prevMStr}`,
+      label: `${full} ${prevY}`,
+      shortLabel: `${short} ${prevY}`,
+      followerLabel: `Akhir ${short} ${prevY}`,
+      mode: 'bulanan',
+    };
+  }
+
+  return null;
+};
+
+export const getRowsForPeriod = (
+  periodKey: string,
+  activeRows: RawContentRow[],
+  baselineRows2025: RawContentRow[] = []
+): RawContentRow[] => {
+  if (!periodKey) return [];
+  let targetYear = '';
+  if (periodKey.startsWith('year:')) {
+    targetYear = periodKey.slice(5);
+  } else if (periodKey.startsWith('quarter:')) {
+    targetYear = periodKey.slice(8, 12);
+  } else if (/^\d{4}-\d{2}$/.test(periodKey)) {
+    targetYear = periodKey.slice(0, 4);
+  }
+
+  // Strictly avoid double-counting when activeRows IS baselineRows2025
+  const pool =
+    targetYear === '2025'
+      ? baselineRows2025.length > 0
+        ? baselineRows2025
+        : activeRows
+      : activeRows;
+
+  return pool.filter((r) => matchesPeriodFilter(r.monthKey, periodKey));
+};
+
 export const computeSentimentSummary = (
   allRows: SentimenPostRow[],
   selectedMonthKey: string

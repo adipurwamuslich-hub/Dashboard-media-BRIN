@@ -39,6 +39,7 @@ import {
   ChannelTopViewsGroup,
   ChannelUploadShare,
   FollowerTrendPoint,
+  LatestFollowersSnapshot,
   PostTrendPoint,
   ProduksiKawasanStats,
   SOCIAL_CHANNEL_BRANDS,
@@ -747,12 +748,16 @@ export const FollowerMultiLineChart: React.FC<{
   granularity?: FollowerGranularity;
   onChangeGranularity?: (g: FollowerGranularity) => void;
   dailySeries?: FollowerTrendPoint[];
+  previousFollowers?: LatestFollowersSnapshot | null;
+  previousPeriodLabel?: string | null;
   compact?: boolean;
 }> = ({
   series,
   granularity,
   onChangeGranularity,
   dailySeries,
+  previousFollowers = null,
+  previousPeriodLabel = null,
   compact = false,
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -769,18 +774,22 @@ export const FollowerMultiLineChart: React.FC<{
     [series, sourceSeries]
   );
 
-  // Latest follower snapshot & total delta across the active period
+  // Latest follower snapshot & delta vs equivalent previous period (when available on dashboard)
   const latestSummary = useMemo(() => {
     return CHANNEL_SERIES_META.map((ch) => {
-      let firstVal: number | null = null;
+      let periodFirstVal: number | null = null;
       let lastVal: number | null = null;
       for (const pt of sourceSeries) {
         const v = pt[ch.key];
         if (v !== null) {
-          if (firstVal === null) firstVal = v;
+          if (periodFirstVal === null) periodFirstVal = v;
           lastVal = v;
         }
       }
+      const prevSnapshotVal =
+        !compact && previousFollowers ? previousFollowers[ch.key] : null;
+      const hasPrevBaseline = prevSnapshotVal !== null && prevSnapshotVal > 0;
+      const firstVal = hasPrevBaseline ? prevSnapshotVal : periodFirstVal;
       const delta =
         firstVal !== null && lastVal !== null ? lastVal - firstVal : null;
       const pctChange =
@@ -793,9 +802,15 @@ export const FollowerMultiLineChart: React.FC<{
         lastVal,
         delta,
         pctChange,
+        hasPrevBaseline,
       };
     });
-  }, [sourceSeries]);
+  }, [sourceSeries, compact, previousFollowers]);
+
+  const hasAnyPrevBaseline = useMemo(
+    () => !compact && latestSummary.some((ch) => ch.hasPrevBaseline),
+    [compact, latestSummary]
+  );
 
   // Month-over-Month net follower difference (selisih tiap bulan) per channel
   const monthlyDeltaData = useMemo(() => {
@@ -1409,7 +1424,7 @@ export const FollowerMultiLineChart: React.FC<{
             Belum tersedia data followers pada periode ini.
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_250px] gap-4 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_190px] gap-4 items-center">
             <div
               className="relative min-w-0"
               onMouseLeave={() => setHoveredIdx(null)}
@@ -1679,189 +1694,99 @@ export const FollowerMultiLineChart: React.FC<{
               })()}
             </div>
 
-            {/* Right-side panel: Persentase Perubahan Followers per Kanal */}
-            <aside className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-3">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                      Perubahan Periode
+            {/* Right-side panel: Angka Persentase Naik/Turun saja */}
+            <aside className="flex flex-col justify-center gap-2">
+              {hasAnyPrevBaseline && previousPeriodLabel && (
+                <div className="text-[11px] font-medium text-slate-400 text-right px-1">
+                  vs {previousPeriodLabel}
+                </div>
+              )}
+
+              {focusedSummary ? (() => {
+                const isUp = (focusedSummary.delta ?? 0) > 0;
+                const isDown = (focusedSummary.delta ?? 0) < 0;
+                return (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-5 flex flex-col items-center justify-center gap-2 text-center">
+                    <div
+                      className={`inline-flex items-center gap-1 font-display text-3xl font-bold font-mono-tabular leading-none ${
+                        isUp
+                          ? 'text-emerald-700'
+                          : isDown
+                            ? 'text-red-700'
+                            : 'text-slate-700'
+                      }`}
+                    >
+                      {isUp ? (
+                        <ArrowUpRight className="w-6 h-6 shrink-0" />
+                      ) : isDown ? (
+                        <ArrowDownRight className="w-6 h-6 shrink-0" />
+                      ) : null}
+                      <span>
+                        {focusedSummary.pctChange !== null
+                          ? `${focusedSummary.pctChange > 0 ? '+' : ''}${fmtDec(focusedSummary.pctChange, 2)}%`
+                          : '—'}
+                      </span>
                     </div>
-                    <div className="text-xs font-medium text-slate-700 mt-0.5">
-                      {focusedSummary ? focusedSummary.short : 'Persentase 4 Kanal'}
-                    </div>
-                  </div>
-                  {focusedSummary && (
                     <button
                       type="button"
                       onClick={() => setFocusedChannel(null)}
-                      className="no-print text-[11px] font-medium text-blue-700 hover:text-blue-900 underline underline-offset-2 shrink-0"
+                      className="no-print text-[11px] font-medium text-slate-500 hover:text-slate-900 underline underline-offset-2"
                     >
                       Semua
                     </button>
-                  )}
-                </div>
-
-                {focusedSummary ? (() => {
-                  const brand = SOCIAL_CHANNEL_BRANDS[focusedSummary.key];
-                  const isUp = (focusedSummary.delta ?? 0) > 0;
-                  const isDown = (focusedSummary.delta ?? 0) < 0;
-                  return (
-                    <div className="space-y-3 py-1">
-                      <div className="flex items-center gap-2">
-                        <SocialPlatformBadge
-                          channel={focusedSummary.key}
-                          color={focusedSummary.color}
-                          size="sm"
-                        />
-                        <span
-                          className="text-sm font-bold"
-                          style={{ color: brand.textColor }}
-                        >
-                          {focusedSummary.short}
-                        </span>
-                      </div>
-
-                      <div className="rounded-lg bg-white border border-slate-200 p-3.5 space-y-1.5">
-                        <div className="text-[11px] font-medium text-slate-500">
-                          Persentase {isDown ? 'Pengurangan' : 'Penambahan'}
+                  </div>
+                );
+              })() : (
+                <div className="space-y-2">
+                  {latestSummary.map((ch) => {
+                    const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+                    const isUp = (ch.delta ?? 0) > 0;
+                    const isDown = (ch.delta ?? 0) < 0;
+                    return (
+                      <button
+                        key={`side-${ch.key}`}
+                        type="button"
+                        onClick={() => setFocusedChannel(ch.key)}
+                        className="w-full flex items-center justify-between gap-2 rounded-lg bg-slate-50/70 border border-slate-200 px-3 py-2.5 hover:border-slate-300 transition-colors"
+                        title={`Klik untuk fokus ke ${ch.short}`}
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{
+                              background: brand.cssFill,
+                              border: brand.isMonochromeBW
+                                ? '1px solid #18181B'
+                                : undefined,
+                            }}
+                          />
+                          <span className="text-xs font-semibold text-slate-700 truncate">
+                            {ch.tag}
+                          </span>
                         </div>
-                        <div
-                          className={`inline-flex items-center gap-1 font-display text-3xl font-bold font-mono-tabular leading-none ${
+                        <span
+                          className={`inline-flex items-center gap-0.5 text-sm font-bold font-mono-tabular shrink-0 ${
                             isUp
                               ? 'text-emerald-700'
                               : isDown
                                 ? 'text-red-700'
-                                : 'text-slate-700'
+                                : 'text-slate-600'
                           }`}
                         >
                           {isUp ? (
-                            <ArrowUpRight className="w-6 h-6 shrink-0" />
+                            <ArrowUpRight className="w-4 h-4" />
                           ) : isDown ? (
-                            <ArrowDownRight className="w-6 h-6 shrink-0" />
+                            <ArrowDownRight className="w-4 h-4" />
                           ) : null}
-                          <span>
-                            {focusedSummary.pctChange !== null
-                              ? `${focusedSummary.pctChange > 0 ? '+' : ''}${fmtDec(focusedSummary.pctChange, 2)}%`
-                              : '—'}
-                          </span>
-                        </div>
-
-                        {focusedSummary.delta !== null && (
-                          <div
-                            className={`text-xs font-mono-tabular font-semibold pt-1 ${
-                              isUp
-                                ? 'text-emerald-700'
-                                : isDown
-                                  ? 'text-red-700'
-                                  : 'text-slate-600'
-                            }`}
-                          >
-                            {focusedSummary.delta > 0 ? '+' : ''}
-                            {fmtInt(focusedSummary.delta)} followers
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="space-y-1.5 text-xs px-0.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-500">Awal periode</span>
-                          <span className="font-mono-tabular font-semibold text-slate-800">
-                            {focusedSummary.firstVal !== null
-                              ? fmtInt(focusedSummary.firstVal)
-                              : '—'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-slate-500">Akhir periode</span>
-                          <span className="font-mono-tabular font-semibold text-slate-900">
-                            {focusedSummary.lastVal !== null
-                              ? fmtInt(focusedSummary.lastVal)
-                              : '—'}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })() : (
-                  <div className="space-y-2">
-                    {latestSummary.map((ch) => {
-                      const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
-                      const isUp = (ch.delta ?? 0) > 0;
-                      const isDown = (ch.delta ?? 0) < 0;
-                      return (
-                        <button
-                          key={`side-${ch.key}`}
-                          type="button"
-                          onClick={() => setFocusedChannel(ch.key)}
-                          className="w-full text-left rounded-lg bg-white border border-slate-200 px-3 py-2 hover:border-slate-300 transition-colors"
-                          title={`Klik untuk fokus ke ${ch.short}`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span
-                                className="w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{
-                                  background: brand.cssFill,
-                                  border: brand.isMonochromeBW
-                                    ? '1px solid #18181B'
-                                    : undefined,
-                                }}
-                              />
-                              <span className="text-xs font-semibold text-slate-800 truncate">
-                                {ch.short}
-                              </span>
-                            </div>
-                            <span
-                              className={`inline-flex items-center gap-0.5 text-xs font-bold font-mono-tabular shrink-0 ${
-                                isUp
-                                  ? 'text-emerald-700'
-                                  : isDown
-                                    ? 'text-red-700'
-                                    : 'text-slate-600'
-                              }`}
-                            >
-                              {isUp ? (
-                                <ArrowUpRight className="w-3.5 h-3.5" />
-                              ) : isDown ? (
-                                <ArrowDownRight className="w-3.5 h-3.5" />
-                              ) : null}
-                              {ch.pctChange !== null
-                                ? `${ch.pctChange > 0 ? '+' : ''}${fmtDec(ch.pctChange, 2)}%`
-                                : '—'}
-                            </span>
-                          </div>
-                          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-slate-500">
-                            <span>
-                              {ch.firstVal !== null ? fmtInt(ch.firstVal) : '—'} →{' '}
-                              {ch.lastVal !== null ? fmtInt(ch.lastVal) : '—'}
-                            </span>
-                            <span
-                              className={`font-semibold ${
-                                isUp
-                                  ? 'text-emerald-700'
-                                  : isDown
-                                    ? 'text-red-700'
-                                    : 'text-slate-500'
-                              }`}
-                            >
-                              {ch.delta !== null
-                                ? `${ch.delta > 0 ? '+' : ''}${fmtInt(ch.delta)}`
-                                : '—'}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              <div className="pt-2 border-t border-slate-200/80 text-[11px] text-slate-500 leading-snug">
-                {focusedSummary
-                  ? 'Klik kanal lain di atas atau tombol Semua untuk membandingkan.'
-                  : 'Klik salah satu kanal untuk menampilkan rincian persentase.'}
-              </div>
+                          {ch.pctChange !== null
+                            ? `${ch.pctChange > 0 ? '+' : ''}${fmtDec(ch.pctChange, 2)}%`
+                            : '—'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </aside>
           </div>
         )
