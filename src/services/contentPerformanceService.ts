@@ -83,6 +83,7 @@ export interface SummaryBaseline2025 {
   posts: number;
   followers: number;
   respon: number;
+  views: number;
   sentimenPos: number;
   sentimenNet: number;
   sentimenNeg: number;
@@ -97,6 +98,7 @@ export const DEFAULT_2025_SUMMARY_BASELINE: SummaryBaseline2025 = {
   posts: 1584,
   followers: 3063107,
   respon: 779875,
+  views: 30894094,
   sentimenPos: 925,
   sentimenNet: 4061,
   sentimenNeg: 317,
@@ -122,6 +124,9 @@ export const computeSummaryBaseline2025 = (
   const respon = hasRaw
     ? rawRows2025.reduce((acc, r) => acc + (r.totalRespon || 0), 0)
     : DEFAULT_2025_SUMMARY_BASELINE.respon;
+  const views = hasRaw
+    ? rawRows2025.reduce((acc, r) => acc + (r.totalViews || 0), 0)
+    : DEFAULT_2025_SUMMARY_BASELINE.views;
 
   if (sentimenRows2025.length > 0) {
     const s = computeSentimentSummary(sentimenRows2025, 'all');
@@ -130,6 +135,7 @@ export const computeSummaryBaseline2025 = (
         posts,
         followers,
         respon,
+        views,
         sentimenPos: s.totalPos,
         sentimenNet: s.totalNet,
         sentimenNeg: s.totalNeg,
@@ -147,6 +153,7 @@ export const computeSummaryBaseline2025 = (
     posts,
     followers,
     respon,
+    views,
   };
 };
 
@@ -1484,6 +1491,74 @@ export const computeFollowerSeries = (
     if (r.tikFollower !== null && r.tikFollower > 0) existing.tiktok = r.tikFollower;
     if (r.xFollower !== null && r.xFollower > 0) existing.x = r.xFollower;
     if (r.fbFollower !== null && r.fbFollower > 0) existing.fb = r.fbFollower;
+
+    buckets.set(key, existing);
+  }
+
+  return Array.from(buckets.values()).sort((a, b) => a.key.localeCompare(b.key));
+};
+
+export interface PostTrendPoint {
+  key: string;
+  label: string;
+  ig: number;
+  tiktok: number;
+  x: number;
+  fb: number;
+  total: number;
+}
+
+// Sums upload counts per date/week/month bucket for each channel
+export const computePostTrendSeries = (
+  rows: RawContentRow[],
+  granularity: FollowerGranularity
+): PostTrendPoint[] => {
+  const sorted = [...rows]
+    .filter((r) => Boolean(r.dateISO))
+    .sort((a, b) => a.dateISO.localeCompare(b.dateISO) || a.rowIndex - b.rowIndex);
+
+  const buckets = new Map<string, PostTrendPoint>();
+
+  for (const r of sorted) {
+    let key = r.dateISO;
+    let label = r.dateRaw;
+
+    if (granularity === 'daily') {
+      const d = parseIndonesianDate(r.dateISO);
+      label = d.display.replace(/\s+\d{4}$/, '');
+    } else if (granularity === 'weekly') {
+      const wk = getIsoWeekKey(r.dateISO);
+      key = wk.key;
+      label = wk.label;
+    } else {
+      key = r.monthKey || r.dateISO.slice(0, 7);
+      const mIdx = Number(key.slice(5, 7)) - 1;
+      label =
+        mIdx >= 0 && mIdx < 12
+          ? `${SHORT_MONTH_NAMES[mIdx]} ${key.slice(0, 4)}`
+          : key;
+    }
+
+    const existing = buckets.get(key) || {
+      key,
+      label,
+      ig: 0,
+      tiktok: 0,
+      x: 0,
+      fb: 0,
+      total: 0,
+    };
+
+    const ig = r.igPost || 0;
+    const tiktok = r.tikPost || 0;
+    const x = r.xPost || 0;
+    const fb = r.fbPost || 0;
+
+    existing.ig += ig;
+    existing.tiktok += tiktok;
+    existing.x += x;
+    existing.fb += fb;
+    existing.total += r.totalPost ?? ig + tiktok + x + fb;
 
     buckets.set(key, existing);
   }

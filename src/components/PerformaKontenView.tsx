@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Bookmark,
   CheckCircle2,
+  Eye,
   FileSpreadsheet,
   Heart,
   MessageCircle,
@@ -14,7 +15,6 @@ import {
   RotateCcw,
   Search,
   Share2,
-  Smile,
   Upload,
   Users,
   X,
@@ -56,6 +56,7 @@ import {
   EngagementRateGaugeGrid,
   FollowerMultiLineChart,
   PillarContentComparisonChart,
+  PostTrendLineChartModal,
   ProductionVsResponseFlowChart,
   ProduksiKawasanPanel,
   SentimentMonthlyPanel,
@@ -150,8 +151,9 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
   );
   const [busyConnector, setBusyConnector] = useState<string | null>(null);
   const [activeEngagementMetric, setActiveEngagementMetric] = useState<
-    'likes' | 'comments' | 'shares' | 'saves' | null
+    'likes' | 'comments' | 'shares' | 'saves' | 'views' | null
   >(null);
+  const [showPostTrendModal, setShowPostTrendModal] = useState(false);
 
   useEffect(() => {
     if (!activeEngagementMetric) return;
@@ -327,6 +329,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       comments: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
       shares: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
       saves: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
+      views: { total: 0, ig: 0, tiktok: 0, x: 0, fb: 0 },
     };
     const posts = { ig: 0, tiktok: 0, x: 0, fb: 0 };
 
@@ -354,6 +357,12 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       sums.saves.tiktok += r.tikSaves ?? 0;
       sums.saves.x += r.xSaves ?? 0;
       sums.saves.fb += r.fbSaves ?? 0;
+
+      sums.views.total += r.totalViews ?? 0;
+      sums.views.ig += r.igViews ?? 0;
+      sums.views.tiktok += r.tikViews ?? 0;
+      sums.views.x += r.xViews ?? 0;
+      sums.views.fb += r.fbViews ?? 0;
 
       posts.ig += r.igPost ?? 0;
       posts.tiktok += r.tikPost ?? 0;
@@ -407,6 +416,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
       comments: buildMetric(sums.comments, baseline2025.comments),
       shares: buildMetric(sums.shares, baseline2025.shares),
       saves: buildMetric(sums.saves, baseline2025.saves),
+      views: buildMetric(sums.views, summary2025.views),
       combined: {
         current: combinedCurrent,
         baseline: baselineTotal,
@@ -414,7 +424,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         pct: baselineTotal > 0 ? (combinedDiff / baselineTotal) * 100 : 0,
       },
     };
-  }, [filteredRawRows, baseline2025]);
+  }, [filteredRawRows, baseline2025, summary2025.views]);
 
   const { mostRespondedCategory, leastRespondedCategory } = useMemo(() => {
     if (categoryStats.length === 0) {
@@ -1424,32 +1434,34 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
-                      <span className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-slate-900 font-mono-tabular">
+                    <div className="space-y-1.5">
+                      <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-slate-900 font-mono-tabular">
                         {fmtInt(metric.current)}
-                      </span>
+                      </div>
                       {!isBaselineYear && (
-                        <span
-                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
-                            isUp
-                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                              : isDown
-                                ? 'text-red-700 bg-red-50 border-red-200'
-                                : 'text-slate-600 bg-slate-50 border-slate-200'
-                          }`}
-                        >
-                          {isUp ? (
-                            <ArrowUp className="w-3 h-3 text-emerald-600" />
-                          ) : isDown ? (
-                            <ArrowDown className="w-3 h-3 text-red-600" />
-                          ) : (
-                            <Minus className="w-3 h-3 text-slate-500" />
-                          )}
-                          <span>
-                            {metric.diff > 0 ? '+' : ''}
-                            {fmtDec(metric.pct, 1)}%
+                        <div>
+                          <span
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                              isUp
+                                ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                : isDown
+                                  ? 'text-red-700 bg-red-50 border-red-200'
+                                  : 'text-slate-600 bg-slate-50 border-slate-200'
+                            }`}
+                          >
+                            {isUp ? (
+                              <ArrowUp className="w-3 h-3 text-emerald-600" />
+                            ) : isDown ? (
+                              <ArrowDown className="w-3 h-3 text-red-600" />
+                            ) : (
+                              <Minus className="w-3 h-3 text-slate-500" />
+                            )}
+                            <span>
+                              {metric.diff > 0 ? '+' : ''}
+                              {fmtDec(metric.pct, 1)}%
+                            </span>
                           </span>
-                        </span>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -1538,7 +1550,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+              <div className="space-y-1.5">
                 <div className="flex items-baseline gap-1.5">
                   <span className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-slate-900 font-mono-tabular">
                     {fmtInt(totalPostSum)}
@@ -1553,27 +1565,29 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                   const isUp = diff > 0;
                   const isDown = diff < 0;
                   return (
-                    <span
-                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
-                        isUp
-                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          : isDown
-                            ? 'text-red-700 bg-red-50 border-red-200'
-                            : 'text-slate-600 bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      {isUp ? (
-                        <ArrowUp className="w-3 h-3 text-emerald-600" />
-                      ) : isDown ? (
-                        <ArrowDown className="w-3 h-3 text-red-600" />
-                      ) : (
-                        <Minus className="w-3 h-3 text-slate-500" />
-                      )}
-                      <span>
-                        {diff > 0 ? '+' : ''}
-                        {fmtDec(pct, 1)}%
+                    <div>
+                      <span
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                          isUp
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            : isDown
+                              ? 'text-red-700 bg-red-50 border-red-200'
+                              : 'text-slate-600 bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        {isUp ? (
+                          <ArrowUp className="w-3 h-3 text-emerald-600" />
+                        ) : isDown ? (
+                          <ArrowDown className="w-3 h-3 text-red-600" />
+                        ) : (
+                          <Minus className="w-3 h-3 text-slate-500" />
+                        )}
+                        <span>
+                          {diff > 0 ? '+' : ''}
+                          {fmtDec(pct, 1)}%
+                        </span>
                       </span>
-                    </span>
+                    </div>
                   );
                 })()}
               </div>
@@ -1679,7 +1693,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+              <div className="space-y-1.5">
                 <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-[#064CFA] font-mono-tabular">
                   {fmtInt(latestFollowers.total)}
                 </div>
@@ -1689,27 +1703,29 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                   const isUp = diff > 0;
                   const isDown = diff < 0;
                   return (
-                    <span
-                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
-                        isUp
-                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          : isDown
-                            ? 'text-red-700 bg-red-50 border-red-200'
-                            : 'text-slate-600 bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      {isUp ? (
-                        <ArrowUp className="w-3 h-3 text-emerald-600" />
-                      ) : isDown ? (
-                        <ArrowDown className="w-3 h-3 text-red-600" />
-                      ) : (
-                        <Minus className="w-3 h-3 text-slate-500" />
-                      )}
-                      <span>
-                        {diff > 0 ? '+' : ''}
-                        {fmtDec(pct, 1)}%
+                    <div>
+                      <span
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                          isUp
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            : isDown
+                              ? 'text-red-700 bg-red-50 border-red-200'
+                              : 'text-slate-600 bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        {isUp ? (
+                          <ArrowUp className="w-3 h-3 text-emerald-600" />
+                        ) : isDown ? (
+                          <ArrowDown className="w-3 h-3 text-red-600" />
+                        ) : (
+                          <Minus className="w-3 h-3 text-slate-500" />
+                        )}
+                        <span>
+                          {diff > 0 ? '+' : ''}
+                          {fmtDec(pct, 1)}%
+                        </span>
                       </span>
-                    </span>
+                    </div>
                   );
                 })()}
               </div>
@@ -1812,7 +1828,7 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+              <div className="space-y-1.5">
                 <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-[#0D9488] font-mono-tabular">
                   {fmtInt(totalResponSum)}
                 </div>
@@ -1822,27 +1838,29 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
                   const isUp = diff > 0;
                   const isDown = diff < 0;
                   return (
-                    <span
-                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
-                        isUp
-                          ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                          : isDown
-                            ? 'text-red-700 bg-red-50 border-red-200'
-                            : 'text-slate-600 bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      {isUp ? (
-                        <ArrowUp className="w-3 h-3 text-emerald-600" />
-                      ) : isDown ? (
-                        <ArrowDown className="w-3 h-3 text-red-600" />
-                      ) : (
-                        <Minus className="w-3 h-3 text-slate-500" />
-                      )}
-                      <span>
-                        {diff > 0 ? '+' : ''}
-                        {fmtDec(pct, 1)}%
+                    <div>
+                      <span
+                        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                          isUp
+                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            : isDown
+                              ? 'text-red-700 bg-red-50 border-red-200'
+                              : 'text-slate-600 bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        {isUp ? (
+                          <ArrowUp className="w-3 h-3 text-emerald-600" />
+                        ) : isDown ? (
+                          <ArrowDown className="w-3 h-3 text-red-600" />
+                        ) : (
+                          <Minus className="w-3 h-3 text-slate-500" />
+                        )}
+                        <span>
+                          {diff > 0 ? '+' : ''}
+                          {fmtDec(pct, 1)}%
+                        </span>
                       </span>
-                    </span>
+                    </div>
                   );
                 })()}
               </div>
@@ -1918,82 +1936,125 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             </div>
           </button>
 
-          {/* Card 4 (Kartu ke-8): Proporsi Sentimen Positif & Netral */}
-          <button
-            type="button"
-            onClick={() => scrollToSection('sec-sentimen-komentar')}
-            className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-emerald-200 cursor-pointer group print-avoid-break"
-            title="Klik untuk melihat Proporsi Komentar"
-          >
-            <div className="absolute top-0 left-0 right-0 h-[3px] bg-emerald-600" />
-            <div className="space-y-2 w-full">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-500 leading-snug">
-                  Komentar Positif &amp; Netral
-                </span>
-                <span className="w-6 h-6 rounded-md bg-emerald-600 text-white inline-flex items-center justify-center shrink-0">
-                  <Smile className="w-3.5 h-3.5" />
-                </span>
-              </div>
+          {/* Card 4 (Kartu ke-8): Total Views (4 Kanal, klik untuk rincian per kanal) */}
+          {(() => {
+            const vm = engagementComparison.views;
+            const isUp = vm.diff > 0;
+            const isDown = vm.diff < 0;
+            const topViewChannel = vm.channels[0] ?? null;
+            return (
+              <button
+                type="button"
+                onClick={() => setActiveEngagementMetric('views')}
+                className="relative overflow-hidden text-left bg-white border border-slate-200 rounded-xl p-5 print:p-3.5 flex flex-col justify-between gap-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:border-indigo-200 cursor-pointer group print-avoid-break"
+                title="Klik untuk melihat rincian Total Views per kanal"
+              >
+                <div className="absolute top-0 left-0 right-0 h-[3px] bg-indigo-600" />
+                <div className="space-y-2 w-full">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-500 leading-snug">
+                      Total Views
+                    </span>
+                    <span className="w-6 h-6 rounded-md bg-indigo-600 text-white inline-flex items-center justify-center shrink-0">
+                      <Eye className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
 
-              <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-emerald-700 font-mono-tabular">
-                {fmtDec(sentimentSummary.posPct + sentimentSummary.netPct, 1)}%
-              </div>
+                  <div className="space-y-1.5">
+                    <div className="font-display text-2xl sm:text-[26px] font-bold leading-tight tracking-tight text-indigo-700 font-mono-tabular">
+                      {fmtInt(vm.current)}
+                    </div>
+                    {!isBaselineYear && vm.baseline > 0 && (
+                      <div>
+                        <span
+                          className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded font-semibold font-mono-tabular text-xs border whitespace-nowrap ${
+                            isUp
+                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                              : isDown
+                                ? 'text-red-700 bg-red-50 border-red-200'
+                                : 'text-slate-600 bg-slate-50 border-slate-200'
+                          }`}
+                        >
+                          {isUp ? (
+                            <ArrowUp className="w-3 h-3 text-emerald-600" />
+                          ) : isDown ? (
+                            <ArrowDown className="w-3 h-3 text-red-600" />
+                          ) : (
+                            <Minus className="w-3 h-3 text-slate-500" />
+                          )}
+                          <span>
+                            {vm.diff > 0 ? '+' : ''}
+                            {fmtDec(vm.pct, 1)}%
+                          </span>
+                        </span>
+                      </div>
+                    )}
+                  </div>
 
-              <div className="text-xs leading-snug text-slate-600">
-                <span className="font-mono-tabular font-semibold text-slate-800">
-                  {fmtInt(sentimentSummary.totalComments)}
-                </span>{' '}
-                komentar · {selectedPeriodLabel}
-                {isBaselineYear && (
-                  <span className="block text-slate-500 mt-0.5">
-                    Periode data: mulai Agustus 2025
-                  </span>
-                )}
-              </div>
-            </div>
+                  {!isBaselineYear && vm.baseline > 0 && (
+                    <div className="flex flex-wrap items-center justify-between text-xs gap-x-2 gap-y-0.5 font-mono-tabular">
+                      <span className="text-slate-600">
+                        2025: {fmtInt(vm.baseline)}
+                      </span>
+                      <span
+                        className={`font-semibold ${
+                          isUp
+                            ? 'text-emerald-700'
+                            : isDown
+                              ? 'text-red-700'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {vm.diff > 0 ? '+' : ''}
+                        {fmtInt(vm.diff)}
+                      </span>
+                    </div>
+                  )}
 
-            {/* Dynamic tri-color sentiment spectrum bar + clear labeled 3-column breakdown */}
-            <div className="w-full pt-2.5 border-t border-slate-100 space-y-2">
-              <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
-                <div
-                  style={{ width: `${sentimentSummary.posPct}%` }}
-                  className="bg-emerald-600 h-full"
-                />
-                <div
-                  style={{ width: `${sentimentSummary.netPct}%` }}
-                  className="bg-slate-400 h-full"
-                />
-                <div
-                  style={{ width: `${sentimentSummary.negPct}%` }}
-                  className="bg-red-600 h-full"
-                />
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 text-center leading-tight">
-                <div className="space-y-0.5">
-                  <div className="text-[11px] font-medium text-emerald-700">Positif</div>
-                  <div className="text-xs font-bold font-mono-tabular text-emerald-700">
-                    {fmtDec(sentimentSummary.posPct, 1)}%
+                  <div className="text-xs text-slate-600 leading-snug">
+                    {topViewChannel && topViewChannel.value > 0 ? (
+                      <>
+                        Terbanyak:{' '}
+                        <span
+                          className="font-semibold"
+                          style={{
+                            color: SOCIAL_CHANNEL_BRANDS[topViewChannel.key].textColor,
+                          }}
+                        >
+                          {topViewChannel.label}
+                        </span>{' '}
+                        <span className="font-mono-tabular text-slate-500">
+                          ({fmtDec(topViewChannel.pct, 0)}%)
+                        </span>
+                      </>
+                    ) : (
+                      'Belum ada data views pada periode ini'
+                    )}
                   </div>
                 </div>
 
-                <div className="space-y-0.5">
-                  <div className="text-[11px] font-medium text-slate-600">Netral</div>
-                  <div className="text-xs font-bold font-mono-tabular text-slate-800">
-                    {fmtDec(sentimentSummary.netPct, 1)}%
+                {/* 4-channel proportional views strip + click cue */}
+                <div className="w-full pt-2.5 border-t border-slate-100 space-y-2">
+                  <div className="w-full h-2 rounded-full overflow-hidden flex bg-slate-100 gap-px">
+                    {vm.channels.map((ch) => (
+                      <div
+                        key={`vw-bar-${ch.key}`}
+                        style={{
+                          width: `${ch.pct}%`,
+                          background: SOCIAL_CHANNEL_BRANDS[ch.key].cssGradientOrPattern,
+                        }}
+                        title={`${ch.label}: ${fmtInt(ch.value)}`}
+                      />
+                    ))}
+                  </div>
+                  <div className="no-print flex items-center justify-between text-[11px] text-slate-500 group-hover:text-slate-700 transition-colors">
+                    <span>Klik untuk rincian per kanal</span>
+                    <span>→</span>
                   </div>
                 </div>
-
-                <div className="space-y-0.5">
-                  <div className="text-[11px] font-medium text-red-700">Negatif</div>
-                  <div className="text-xs font-bold font-mono-tabular text-red-700">
-                    {fmtDec(sentimentSummary.negPct, 1)}%
-                  </div>
-                </div>
-              </div>
-            </div>
-          </button>
+              </button>
+            );
+          })()}
         </div>
       )}
 
@@ -2003,13 +2064,27 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
         <>
           <div
             id="sec-proporsi-kanal"
-            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break"
+            role="button"
+            tabIndex={0}
+            onClick={() => setShowPostTrendModal(true)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setShowPostTrendModal(true);
+              }
+            }}
+            title="Klik untuk melihat tren postingan harian, mingguan, dan bulanan tiap kanal"
+            className="bg-white border border-slate-200 rounded-lg p-6 print:p-4 scroll-mt-4 print:overflow-visible print-avoid-break cursor-pointer transition-all duration-150 hover:border-slate-300 hover:shadow-md group"
           >
             <ChannelUploadPieChart
               items={uploadShare.items}
               totalPosts={uploadShare.totalPosts}
               periodLabel={selectedPeriodLabel}
             />
+            <div className="no-print mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 group-hover:text-slate-800 transition-colors">
+              <span>Klik kartu ini untuk melihat grafik garis tren postingan per hari, minggu, dan bulan</span>
+              <span className="font-semibold">Lihat Tren →</span>
+            </div>
           </div>
 
           <div
@@ -2166,6 +2241,14 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
             Icon: Bookmark,
             metric: engagementComparison.saves,
           },
+          views: {
+            label: 'Total Views',
+            unit: 'views',
+            accent: '#4F46E5',
+            iconBg: 'bg-indigo-600',
+            Icon: Eye,
+            metric: engagementComparison.views,
+          },
         } as const;
         const active = metaMap[activeEngagementMetric];
         const { Icon, metric } = active;
@@ -2316,6 +2399,15 @@ export const PerformaKontenView: React.FC<PerformaKontenViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Pop-up Tren Postingan per Hari / Minggu / Bulan (4 Kanal) */}
+      {showPostTrendModal && (
+        <PostTrendLineChartModal
+          rows={filteredRawRows}
+          periodLabel={selectedPeriodLabel}
+          onClose={() => setShowPostTrendModal(false)}
+        />
+      )}
     </div>
   );
 };

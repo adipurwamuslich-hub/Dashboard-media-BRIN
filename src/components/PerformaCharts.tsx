@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -26,6 +26,7 @@ import {
   Sparkles,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import {
   ChannelErBenchmark,
@@ -38,11 +39,13 @@ import {
   ChannelTopViewsGroup,
   ChannelUploadShare,
   FollowerTrendPoint,
+  PostTrendPoint,
   ProduksiKawasanStats,
   SOCIAL_CHANNEL_BRANDS,
   SentimentSummaryResult,
   buildAvailablePeriodOptions,
   computePillarBreakdownStats,
+  computePostTrendSeries,
   matchesPeriodFilter,
 } from '../services/contentPerformanceService';
 import { copyChartSvgToClipboardOrDownload } from '../utils/exportHelpers';
@@ -353,7 +356,10 @@ const CopyPngBtn: React.FC<CopyPngBtnProps> = ({
   return (
     <button
       type="button"
-      onClick={() => void handleCopy()}
+      onClick={(e) => {
+        e.stopPropagation();
+        void handleCopy();
+      }}
       className="no-print inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 whitespace-nowrap shrink-0"
       title="Salin grafik sebagai gambar PNG"
     >
@@ -1403,273 +1409,460 @@ export const FollowerMultiLineChart: React.FC<{
             Belum tersedia data followers pada periode ini.
           </div>
         ) : (
-          <div
-            className="relative"
-            onMouseLeave={() => setHoveredIdx(null)}
-          >
-            <svg
-              ref={svgRef}
-              viewBox={`0 0 ${dashboardGeom.W} ${dashboardGeom.H}`}
-              className="w-full h-auto max-h-[340px] select-none overflow-visible"
-              role="img"
-              aria-label="Grafik tren pertumbuhan followers 4 kanal dengan pop-up selisih"
-              onMouseMove={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                if (rect.width <= 0 || dashboardSeries.length === 0) return;
-                const svgX = ((e.clientX - rect.left) / rect.width) * dashboardGeom.W;
-                if (dashboardSeries.length === 1) {
-                  setHoveredIdx(0);
-                  return;
-                }
-                const ratio = (svgX - dashboardGeom.padL) / dashboardGeom.plotW;
-                const clamped = Math.max(0, Math.min(1, ratio));
-                const idx = Math.round(clamped * (dashboardSeries.length - 1));
-                setHoveredIdx(idx);
-              }}
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_250px] gap-4 items-stretch">
+            <div
+              className="relative min-w-0"
+              onMouseLeave={() => setHoveredIdx(null)}
             >
-              <defs>
-                <linearGradient id="follower-dash-ig" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#F58529" />
-                  <stop offset="35%" stopColor="#E1306C" />
-                  <stop offset="68%" stopColor="#DD2A7B" />
-                  <stop offset="100%" stopColor="#8134AF" />
-                </linearGradient>
-                {CHANNEL_SERIES_META.map((ch) => (
-                  <linearGradient
-                    key={`dash-grad-${ch.key}`}
-                    id={`follower-dash-grad-${ch.key}`}
-                    x1="0"
-                    y1="0"
-                    x2="0"
-                    y2="1"
-                  >
-                    <stop offset="0%" stopColor={ch.color} stopOpacity="0.16" />
-                    <stop offset="100%" stopColor={ch.color} stopOpacity="0.01" />
+              <svg
+                ref={svgRef}
+                viewBox={`0 0 ${dashboardGeom.W} ${dashboardGeom.H}`}
+                className="w-full h-auto max-h-[340px] select-none overflow-visible"
+                role="img"
+                aria-label="Grafik tren pertumbuhan followers 4 kanal dengan pop-up selisih"
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  if (rect.width <= 0 || dashboardSeries.length === 0) return;
+                  const svgX = ((e.clientX - rect.left) / rect.width) * dashboardGeom.W;
+                  if (dashboardSeries.length === 1) {
+                    setHoveredIdx(0);
+                    return;
+                  }
+                  const ratio = (svgX - dashboardGeom.padL) / dashboardGeom.plotW;
+                  const clamped = Math.max(0, Math.min(1, ratio));
+                  const idx = Math.round(clamped * (dashboardSeries.length - 1));
+                  setHoveredIdx(idx);
+                }}
+              >
+                <defs>
+                  <linearGradient id="follower-dash-ig" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#F58529" />
+                    <stop offset="35%" stopColor="#E1306C" />
+                    <stop offset="68%" stopColor="#DD2A7B" />
+                    <stop offset="100%" stopColor="#8134AF" />
                   </linearGradient>
+                  {CHANNEL_SERIES_META.map((ch) => (
+                    <linearGradient
+                      key={`dash-grad-${ch.key}`}
+                      id={`follower-dash-grad-${ch.key}`}
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop offset="0%" stopColor={ch.color} stopOpacity="0.16" />
+                      <stop offset="100%" stopColor={ch.color} stopOpacity="0.01" />
+                    </linearGradient>
+                  ))}
+                </defs>
+
+                {/* Horizontal grid lines */}
+                {dashboardGeom.yTicks.map((t, i) => (
+                  <g key={i}>
+                    <line
+                      x1={dashboardGeom.padL}
+                      x2={dashboardGeom.W - dashboardGeom.padR}
+                      y1={t.y}
+                      y2={t.y}
+                      stroke={i === 0 ? '#94A3B8' : '#E2E8F0'}
+                      strokeDasharray={i === 0 ? undefined : '3 3'}
+                    />
+                    <text
+                      x={dashboardGeom.padL - 8}
+                      y={t.y + 4}
+                      textAnchor="end"
+                      fontSize="10.5"
+                      fill="#64748B"
+                    >
+                      {t.label}
+                    </text>
+                  </g>
                 ))}
-              </defs>
 
-              {/* Horizontal grid lines */}
-              {dashboardGeom.yTicks.map((t, i) => (
-                <g key={i}>
+                {/* Area washes */}
+                {dashboardGeom.lines.map((l) =>
+                  l.areaD ? (
+                    <path
+                      key={`d-area-${l.key}`}
+                      d={l.areaD}
+                      fill={`url(#follower-dash-grad-${l.key})`}
+                      opacity={focusedChannel === l.key ? 0.9 : 0.45}
+                    />
+                  ) : null
+                )}
+
+                {/* Hover vertical crosshair */}
+                {hoveredIdx !== null && (
                   <line
-                    x1={dashboardGeom.padL}
-                    x2={dashboardGeom.W - dashboardGeom.padR}
-                    y1={t.y}
-                    y2={t.y}
-                    stroke={i === 0 ? '#94A3B8' : '#E2E8F0'}
-                    strokeDasharray={i === 0 ? undefined : '3 3'}
+                    x1={dashboardGeom.xFor(hoveredIdx)}
+                    x2={dashboardGeom.xFor(hoveredIdx)}
+                    y1={dashboardGeom.padT}
+                    y2={dashboardGeom.baseY}
+                    stroke="#94A3B8"
+                    strokeWidth={1.2}
+                    strokeDasharray="4 3"
                   />
-                  <text
-                    x={dashboardGeom.padL - 8}
-                    y={t.y + 4}
-                    textAnchor="end"
-                    fontSize="10.5"
-                    fill="#64748B"
-                  >
-                    {t.label}
-                  </text>
-                </g>
-              ))}
+                )}
 
-              {/* Area washes */}
-              {dashboardGeom.lines.map((l) =>
-                l.areaD ? (
-                  <path
-                    key={`d-area-${l.key}`}
-                    d={l.areaD}
-                    fill={`url(#follower-dash-grad-${l.key})`}
-                    opacity={focusedChannel === l.key ? 0.9 : 0.45}
-                  />
-                ) : null
-              )}
-
-              {/* Hover vertical crosshair */}
-              {hoveredIdx !== null && (
-                <line
-                  x1={dashboardGeom.xFor(hoveredIdx)}
-                  x2={dashboardGeom.xFor(hoveredIdx)}
-                  y1={dashboardGeom.padT}
-                  y2={dashboardGeom.baseY}
-                  stroke="#94A3B8"
-                  strokeWidth={1.2}
-                  strokeDasharray="4 3"
-                />
-              )}
-
-              {/* Channel lines & points */}
-              {dashboardGeom.lines.map((l) => {
-                const isIg = l.key === 'ig';
-                const isTikTok = l.key === 'tiktok';
-                const strokePaint = isIg
-                  ? 'url(#follower-dash-ig)'
-                  : isTikTok
-                    ? '#18181B'
-                    : l.color;
-                return (
-                  <g key={`d-line-${l.key}`}>
-                    {l.d && l.pts.length >= 2 && (
-                      <>
-                        <path
-                          d={l.d}
-                          fill="none"
-                          stroke={strokePaint}
-                          strokeWidth={isTikTok ? 3.2 : 2.5}
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                        {isTikTok && (
+                {/* Channel lines & points */}
+                {dashboardGeom.lines.map((l) => {
+                  const isIg = l.key === 'ig';
+                  const isTikTok = l.key === 'tiktok';
+                  const strokePaint = isIg
+                    ? 'url(#follower-dash-ig)'
+                    : isTikTok
+                      ? '#18181B'
+                      : l.color;
+                  return (
+                    <g key={`d-line-${l.key}`}>
+                      {l.d && l.pts.length >= 2 && (
+                        <>
                           <path
                             d={l.d}
                             fill="none"
-                            stroke="#FFFFFF"
-                            strokeWidth={1.3}
-                            strokeDasharray="5 4"
+                            stroke={strokePaint}
+                            strokeWidth={isTikTok ? 3.2 : 2.5}
                             strokeLinecap="round"
                             strokeLinejoin="round"
                           />
-                        )}
-                      </>
-                    )}
-                    {l.pts.map((pt) => {
-                      const isHovered = hoveredIdx === pt.idx;
-                      const showDot =
-                        isHovered || l.pts.length <= 18;
-                      if (!showDot) return null;
-                      return (
-                        <g key={`d-${l.key}-${pt.idx}`}>
-                          {isHovered && (
+                          {isTikTok && (
+                            <path
+                              d={l.d}
+                              fill="none"
+                              stroke="#FFFFFF"
+                              strokeWidth={1.3}
+                              strokeDasharray="5 4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          )}
+                        </>
+                      )}
+                      {l.pts.map((pt) => {
+                        const isHovered = hoveredIdx === pt.idx;
+                        const showDot =
+                          isHovered || l.pts.length <= 18;
+                        if (!showDot) return null;
+                        return (
+                          <g key={`d-${l.key}-${pt.idx}`}>
+                            {isHovered && (
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={7.5}
+                                fill={isIg ? '#DD2A7B' : l.color}
+                                opacity={0.18}
+                              />
+                            )}
                             <circle
                               cx={pt.x}
                               cy={pt.y}
-                              r={7.5}
-                              fill={isIg ? '#DD2A7B' : l.color}
-                              opacity={0.18}
+                              r={isHovered ? 4.6 : 2.8}
+                              fill={isTikTok ? '#18181B' : '#FFFFFF'}
+                              stroke={isTikTok ? '#18181B' : l.color}
+                              strokeWidth={isHovered ? 2.2 : 1.7}
                             />
-                          )}
-                          <circle
-                            cx={pt.x}
-                            cy={pt.y}
-                            r={isHovered ? 4.6 : 2.8}
-                            fill={isTikTok ? '#18181B' : '#FFFFFF'}
-                            stroke={isTikTok ? '#18181B' : l.color}
-                            strokeWidth={isHovered ? 2.2 : 1.7}
-                          />
-                          {isTikTok && (
-                            <circle cx={pt.x} cy={pt.y} r={1.1} fill="#FFFFFF" />
-                          )}
-                        </g>
-                      );
-                    })}
-                  </g>
-                );
-              })}
+                            {isTikTok && (
+                              <circle cx={pt.x} cy={pt.y} r={1.1} fill="#FFFFFF" />
+                            )}
+                          </g>
+                        );
+                      })}
+                    </g>
+                  );
+                })}
 
-              {/* Right-side endpoint tags */}
-              {dashboardGeom.endLabels.map((lbl) => (
-                <text
-                  key={`d-tag-${lbl.key}`}
-                  x={lbl.x}
-                  y={lbl.y + 4}
-                  fontSize="10.5"
-                  fontWeight="700"
-                  fill={lbl.color}
-                >
-                  {lbl.tag}
-                </text>
-              ))}
-
-              {/* X-axis labels */}
-              {dashboardSeries.map((pt, idx) => {
-                const isLast = idx === dashboardSeries.length - 1;
-                if (idx % dashboardGeom.step !== 0 && !isLast) return null;
-                return (
+                {/* Right-side endpoint tags */}
+                {dashboardGeom.endLabels.map((lbl) => (
                   <text
-                    key={`d-lbl-${pt.key}`}
-                    x={dashboardGeom.xFor(idx)}
-                    y={dashboardGeom.baseY + 20}
-                    textAnchor="middle"
+                    key={`d-tag-${lbl.key}`}
+                    x={lbl.x}
+                    y={lbl.y + 4}
                     fontSize="10.5"
-                    fontWeight={hoveredIdx === idx ? '700' : '500'}
-                    fill={hoveredIdx === idx ? '#0F172A' : '#64748B'}
+                    fontWeight="700"
+                    fill={lbl.color}
                   >
-                    {pt.label}
+                    {lbl.tag}
                   </text>
-                );
-              })}
-            </svg>
+                ))}
 
-            {/* Floating Hover Pop-up showing exact followers & selisih (+/-) per channel */}
-            {hoveredPoint && hoveredIdx !== null && (() => {
-              const xPct = (dashboardGeom.xFor(hoveredIdx) / dashboardGeom.W) * 100;
-              const alignRight = xPct > 62;
-              return (
-                <div
-                  className="no-print pointer-events-none absolute top-3 z-20 w-60 rounded-lg border border-slate-200 bg-white/95 backdrop-blur-xs shadow-lg p-3 space-y-2"
-                  style={
-                    alignRight
-                      ? { right: `calc(${Math.max(2, 100 - xPct)}% + 12px)` }
-                      : { left: `calc(${Math.max(2, xPct)}% + 12px)` }
-                  }
-                >
-                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
-                    <span className="text-xs font-bold text-slate-900">
-                      {hoveredPoint.label}
-                    </span>
-                    <span className="text-[10px] font-medium text-slate-400">
-                      Selisih vs titik sblm
-                    </span>
-                  </div>
-                  <div className="space-y-1.5">
-                    {activeChannels.map((ch) => {
-                      const val = hoveredPoint[ch.key];
-                      const prev = dashboardGeom.prevValueMap[ch.key][hoveredIdx];
-                      const delta =
-                        val !== null && val > 0 && prev !== null && prev > 0
-                          ? val - prev
-                          : null;
-                      const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
-                      return (
-                        <div
-                          key={`tip-${ch.key}`}
-                          className="flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span
-                              className="w-2.5 h-2.5 rounded-full shrink-0"
-                              style={{ background: brand.cssFill, border: brand.isMonochromeBW ? '1px solid #18181B' : undefined }}
-                            />
-                            <span className="font-medium text-slate-700 truncate">
-                              {ch.tag}
-                            </span>
+                {/* X-axis labels */}
+                {dashboardSeries.map((pt, idx) => {
+                  const isLast = idx === dashboardSeries.length - 1;
+                  if (idx % dashboardGeom.step !== 0 && !isLast) return null;
+                  return (
+                    <text
+                      key={`d-lbl-${pt.key}`}
+                      x={dashboardGeom.xFor(idx)}
+                      y={dashboardGeom.baseY + 20}
+                      textAnchor="middle"
+                      fontSize="10.5"
+                      fontWeight={hoveredIdx === idx ? '700' : '500'}
+                      fill={hoveredIdx === idx ? '#0F172A' : '#64748B'}
+                    >
+                      {pt.label}
+                    </text>
+                  );
+                })}
+              </svg>
+
+              {/* Floating Hover Pop-up showing exact followers & selisih (+/-) per channel */}
+              {hoveredPoint && hoveredIdx !== null && (() => {
+                const xPct = (dashboardGeom.xFor(hoveredIdx) / dashboardGeom.W) * 100;
+                const alignRight = xPct > 62;
+                return (
+                  <div
+                    className="no-print pointer-events-none absolute top-3 z-20 w-60 rounded-lg border border-slate-200 bg-white/95 backdrop-blur-xs shadow-lg p-3 space-y-2"
+                    style={
+                      alignRight
+                        ? { right: `calc(${Math.max(2, 100 - xPct)}% + 12px)` }
+                        : { left: `calc(${Math.max(2, xPct)}% + 12px)` }
+                    }
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+                      <span className="text-xs font-bold text-slate-900">
+                        {hoveredPoint.label}
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-400">
+                        Selisih vs titik sblm
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {activeChannels.map((ch) => {
+                        const val = hoveredPoint[ch.key];
+                        const prev = dashboardGeom.prevValueMap[ch.key][hoveredIdx];
+                        const delta =
+                          val !== null && val > 0 && prev !== null && prev > 0
+                            ? val - prev
+                            : null;
+                        const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+                        return (
+                          <div
+                            key={`tip-${ch.key}`}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{ background: brand.cssFill, border: brand.isMonochromeBW ? '1px solid #18181B' : undefined }}
+                              />
+                              <span className="font-medium text-slate-700 truncate">
+                                {ch.tag}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5 font-mono-tabular shrink-0">
+                              <span className="font-bold text-slate-900">
+                                {val !== null ? fmtInt(val) : '—'}
+                              </span>
+                              <span
+                                className={`text-[11px] font-semibold min-w-[46px] text-right ${
+                                  delta === null
+                                    ? 'text-slate-300'
+                                    : delta > 0
+                                      ? 'text-emerald-700'
+                                      : delta < 0
+                                        ? 'text-red-700'
+                                        : 'text-slate-500'
+                                }`}
+                              >
+                                {delta === null
+                                  ? '—'
+                                  : `${delta > 0 ? '+' : ''}${fmtInt(delta)}`}
+                              </span>
+                            </div>
                           </div>
-                          <div className="flex items-center gap-1.5 font-mono-tabular shrink-0">
-                            <span className="font-bold text-slate-900">
-                              {val !== null ? fmtInt(val) : '—'}
-                            </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Right-side panel: Persentase Perubahan Followers per Kanal */}
+            <aside className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 flex flex-col justify-between gap-3">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80">
+                  <div>
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      Perubahan Periode
+                    </div>
+                    <div className="text-xs font-medium text-slate-700 mt-0.5">
+                      {focusedSummary ? focusedSummary.short : 'Persentase 4 Kanal'}
+                    </div>
+                  </div>
+                  {focusedSummary && (
+                    <button
+                      type="button"
+                      onClick={() => setFocusedChannel(null)}
+                      className="no-print text-[11px] font-medium text-blue-700 hover:text-blue-900 underline underline-offset-2 shrink-0"
+                    >
+                      Semua
+                    </button>
+                  )}
+                </div>
+
+                {focusedSummary ? (() => {
+                  const brand = SOCIAL_CHANNEL_BRANDS[focusedSummary.key];
+                  const isUp = (focusedSummary.delta ?? 0) > 0;
+                  const isDown = (focusedSummary.delta ?? 0) < 0;
+                  return (
+                    <div className="space-y-3 py-1">
+                      <div className="flex items-center gap-2">
+                        <SocialPlatformBadge
+                          channel={focusedSummary.key}
+                          color={focusedSummary.color}
+                          size="sm"
+                        />
+                        <span
+                          className="text-sm font-bold"
+                          style={{ color: brand.textColor }}
+                        >
+                          {focusedSummary.short}
+                        </span>
+                      </div>
+
+                      <div className="rounded-lg bg-white border border-slate-200 p-3.5 space-y-1.5">
+                        <div className="text-[11px] font-medium text-slate-500">
+                          Persentase {isDown ? 'Pengurangan' : 'Penambahan'}
+                        </div>
+                        <div
+                          className={`inline-flex items-center gap-1 font-display text-3xl font-bold font-mono-tabular leading-none ${
+                            isUp
+                              ? 'text-emerald-700'
+                              : isDown
+                                ? 'text-red-700'
+                                : 'text-slate-700'
+                          }`}
+                        >
+                          {isUp ? (
+                            <ArrowUpRight className="w-6 h-6 shrink-0" />
+                          ) : isDown ? (
+                            <ArrowDownRight className="w-6 h-6 shrink-0" />
+                          ) : null}
+                          <span>
+                            {focusedSummary.pctChange !== null
+                              ? `${focusedSummary.pctChange > 0 ? '+' : ''}${fmtDec(focusedSummary.pctChange, 2)}%`
+                              : '—'}
+                          </span>
+                        </div>
+
+                        {focusedSummary.delta !== null && (
+                          <div
+                            className={`text-xs font-mono-tabular font-semibold pt-1 ${
+                              isUp
+                                ? 'text-emerald-700'
+                                : isDown
+                                  ? 'text-red-700'
+                                  : 'text-slate-600'
+                            }`}
+                          >
+                            {focusedSummary.delta > 0 ? '+' : ''}
+                            {fmtInt(focusedSummary.delta)} followers
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="space-y-1.5 text-xs px-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">Awal periode</span>
+                          <span className="font-mono-tabular font-semibold text-slate-800">
+                            {focusedSummary.firstVal !== null
+                              ? fmtInt(focusedSummary.firstVal)
+                              : '—'}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-slate-500">Akhir periode</span>
+                          <span className="font-mono-tabular font-semibold text-slate-900">
+                            {focusedSummary.lastVal !== null
+                              ? fmtInt(focusedSummary.lastVal)
+                              : '—'}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })() : (
+                  <div className="space-y-2">
+                    {latestSummary.map((ch) => {
+                      const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+                      const isUp = (ch.delta ?? 0) > 0;
+                      const isDown = (ch.delta ?? 0) < 0;
+                      return (
+                        <button
+                          key={`side-${ch.key}`}
+                          type="button"
+                          onClick={() => setFocusedChannel(ch.key)}
+                          className="w-full text-left rounded-lg bg-white border border-slate-200 px-3 py-2 hover:border-slate-300 transition-colors"
+                          title={`Klik untuk fokus ke ${ch.short}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{
+                                  background: brand.cssFill,
+                                  border: brand.isMonochromeBW
+                                    ? '1px solid #18181B'
+                                    : undefined,
+                                }}
+                              />
+                              <span className="text-xs font-semibold text-slate-800 truncate">
+                                {ch.short}
+                              </span>
+                            </div>
                             <span
-                              className={`text-[11px] font-semibold min-w-[46px] text-right ${
-                                delta === null
-                                  ? 'text-slate-300'
-                                  : delta > 0
-                                    ? 'text-emerald-700'
-                                    : delta < 0
-                                      ? 'text-red-700'
-                                      : 'text-slate-500'
+                              className={`inline-flex items-center gap-0.5 text-xs font-bold font-mono-tabular shrink-0 ${
+                                isUp
+                                  ? 'text-emerald-700'
+                                  : isDown
+                                    ? 'text-red-700'
+                                    : 'text-slate-600'
                               }`}
                             >
-                              {delta === null
-                                ? '—'
-                                : `${delta > 0 ? '+' : ''}${fmtInt(delta)}`}
+                              {isUp ? (
+                                <ArrowUpRight className="w-3.5 h-3.5" />
+                              ) : isDown ? (
+                                <ArrowDownRight className="w-3.5 h-3.5" />
+                              ) : null}
+                              {ch.pctChange !== null
+                                ? `${ch.pctChange > 0 ? '+' : ''}${fmtDec(ch.pctChange, 2)}%`
+                                : '—'}
                             </span>
                           </div>
-                        </div>
+                          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] font-mono-tabular text-slate-500">
+                            <span>
+                              {ch.firstVal !== null ? fmtInt(ch.firstVal) : '—'} →{' '}
+                              {ch.lastVal !== null ? fmtInt(ch.lastVal) : '—'}
+                            </span>
+                            <span
+                              className={`font-semibold ${
+                                isUp
+                                  ? 'text-emerald-700'
+                                  : isDown
+                                    ? 'text-red-700'
+                                    : 'text-slate-500'
+                              }`}
+                            >
+                              {ch.delta !== null
+                                ? `${ch.delta > 0 ? '+' : ''}${fmtInt(ch.delta)}`
+                                : '—'}
+                            </span>
+                          </div>
+                        </button>
                       );
                     })}
                   </div>
-                </div>
-              );
-            })()}
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-slate-200/80 text-[11px] text-slate-500 leading-snug">
+                {focusedSummary
+                  ? 'Klik kanal lain di atas atau tombol Semua untuk membandingkan.'
+                  : 'Klik salah satu kanal untuk menampilkan rincian persentase.'}
+              </div>
+            </aside>
           </div>
         )
       ) : monthlyDeltaData.length === 0 ? (
@@ -5227,6 +5420,567 @@ export const ProduksiKawasanPanel: React.FC<{
             </div>
           </div>
         )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Modal Tren Postingan per Hari / Minggu / Bulan (4 Kanal)
+// ---------------------------------------------------------------------------
+
+export const PostTrendLineChartModal: React.FC<{
+  rows: RawContentRow[];
+  periodLabel: string;
+  onClose: () => void;
+}> = ({ rows, periodLabel, onClose }) => {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const [granularity, setGranularity] = useState<FollowerGranularity>('monthly');
+  const [focusedChannel, setFocusedChannel] = useState<SocialChannelKey | null>(null);
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const series: PostTrendPoint[] = useMemo(
+    () => computePostTrendSeries(rows, granularity),
+    [rows, granularity]
+  );
+
+  const channelTotals = useMemo(() => {
+    const totals: Record<SocialChannelKey, number> = {
+      ig: 0,
+      tiktok: 0,
+      x: 0,
+      fb: 0,
+    };
+    let grand = 0;
+    for (const pt of series) {
+      totals.ig += pt.ig;
+      totals.tiktok += pt.tiktok;
+      totals.x += pt.x;
+      totals.fb += pt.fb;
+      grand += pt.ig + pt.tiktok + pt.x + pt.fb;
+    }
+    return CHANNEL_SERIES_META.map((ch) => ({
+      ...ch,
+      total: totals[ch.key],
+      pct: grand > 0 ? (totals[ch.key] / grand) * 100 : 0,
+      avg: series.length > 0 ? totals[ch.key] / series.length : 0,
+    }));
+  }, [series]);
+
+  const activeChannels = useMemo(
+    () =>
+      focusedChannel
+        ? CHANNEL_SERIES_META.filter((c) => c.key === focusedChannel)
+        : CHANNEL_SERIES_META,
+    [focusedChannel]
+  );
+
+  const geom = useMemo(() => {
+    const W = 760;
+    const H = 300;
+    const padL = 48;
+    const padR = 46;
+    const padT = 20;
+    const padB = 38;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const baseY = padT + plotH;
+
+    let maxVal = 0;
+    for (const pt of series) {
+      for (const ch of activeChannels) {
+        if (pt[ch.key] > maxVal) maxVal = pt[ch.key];
+      }
+    }
+    const yMax = Math.max(4, Math.ceil((maxVal * 1.15) / 2) * 2);
+
+    const xFor = (idx: number) =>
+      series.length <= 1
+        ? padL + plotW / 2
+        : padL + (idx / (series.length - 1)) * plotW;
+    const yFor = (val: number) => baseY - (val / yMax) * plotH;
+
+    const tickCount = 4;
+    const yTicks = Array.from({ length: tickCount + 1 }, (_, i) => {
+      const val = Math.round((yMax / tickCount) * i);
+      return { val, y: yFor(val) };
+    });
+
+    const step =
+      series.length <= 12
+        ? 1
+        : Math.max(1, Math.ceil(series.length / 10));
+
+    const lines = activeChannels.map((ch) => {
+      const pts = series.map((pt, idx) => ({
+        idx,
+        x: xFor(idx),
+        y: yFor(pt[ch.key]),
+        val: pt[ch.key],
+      }));
+      const d = pts
+        .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+        .join(' ');
+      const areaD =
+        pts.length >= 2
+          ? `${d} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${pts[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`
+          : '';
+      return { ...ch, pts, d, areaD };
+    });
+
+    const endLabels = lines
+      .filter((l) => l.pts.length > 0)
+      .map((l) => {
+        const last = l.pts[l.pts.length - 1];
+        return {
+          key: l.key,
+          tag: l.tag,
+          color: l.color,
+          x: last.x + 8,
+          y: last.y,
+        };
+      })
+      .sort((a, b) => a.y - b.y);
+
+    const minGap = 13;
+    for (let i = 1; i < endLabels.length; i++) {
+      if (endLabels[i].y - endLabels[i - 1].y < minGap) {
+        endLabels[i].y = endLabels[i - 1].y + minGap;
+      }
+    }
+    for (let i = endLabels.length - 1; i >= 0; i--) {
+      if (endLabels[i].y > baseY) {
+        endLabels[i].y = baseY;
+        if (i > 0 && endLabels[i].y - endLabels[i - 1].y < minGap) {
+          endLabels[i - 1].y = endLabels[i].y - minGap;
+        }
+      }
+    }
+
+    return { W, H, padL, padR, padT, plotW, baseY, yTicks, step, xFor, lines, endLabels };
+  }, [series, activeChannels]);
+
+  const hoveredPoint =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < series.length
+      ? series[hoveredIdx]
+      : null;
+
+  const granularityLabel =
+    granularity === 'daily'
+      ? 'Harian'
+      : granularity === 'weekly'
+        ? 'Mingguan'
+        : 'Bulanan';
+
+  return (
+    <div
+      className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-[1px]"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="post-trend-modal-title"
+    >
+      <div
+        className="relative overflow-hidden bg-white border border-slate-200 rounded-xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div
+          className="h-[3px] w-full shrink-0"
+          style={{
+            background:
+              'linear-gradient(90deg, #F58529 0%, #DD2A7B 35%, #18181B 68%, #1877F2 100%)',
+          }}
+        />
+
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 shrink-0">
+          <div className="min-w-0">
+            <h3
+              id="post-trend-modal-title"
+              className="text-base sm:text-lg font-semibold text-slate-900"
+            >
+              Tren Postingan per Kanal ({granularityLabel})
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {periodLabel} · Arahkan kursor pada grafik untuk melihat jumlah unggahan tiap kanal.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              className="inline-flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-md"
+              role="group"
+              aria-label="Granularitas Tren Postingan"
+            >
+              {(
+                [
+                  { key: 'daily', label: 'Harian' },
+                  { key: 'weekly', label: 'Mingguan' },
+                  { key: 'monthly', label: 'Bulanan' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => {
+                    setHoveredIdx(null);
+                    setGranularity(opt.key);
+                  }}
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors ${
+                    granularity === opt.key
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <CopyPngBtn
+              svgRef={svgRef}
+              title={`Tren Postingan per Kanal (${granularityLabel})`}
+              subtitle={`Distribusi jumlah unggahan 4 kanal · ${periodLabel}`}
+              legendLabels={activeChannels.map((c) => ({
+                label: c.short,
+                color: c.color,
+              }))}
+              filename={`brin-tren-postingan-${granularity}.png`}
+            />
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+              aria-label="Tutup pop-up tren postingan"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-4 overflow-y-auto">
+          {/* Interactive channel filter summary cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {channelTotals.map((ch) => {
+              const isFocused = focusedChannel === ch.key;
+              const isDimmed = focusedChannel !== null && !isFocused;
+              const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+              return (
+                <button
+                  key={`pt-card-${ch.key}`}
+                  type="button"
+                  onClick={() =>
+                    setFocusedChannel((prev) => (prev === ch.key ? null : ch.key))
+                  }
+                  className={`text-left border rounded-lg px-3.5 py-2.5 transition-colors ${
+                    isFocused
+                      ? 'border-slate-900 bg-slate-50 ring-1 ring-slate-900'
+                      : 'border-slate-200 bg-white hover:border-slate-300'
+                  } ${isDimmed ? 'opacity-50' : 'opacity-100'}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <SocialPlatformBadge
+                        channel={ch.key}
+                        color={ch.color}
+                        size="sm"
+                      />
+                      <span
+                        className="text-xs font-bold truncate"
+                        style={{ color: brand.textColor }}
+                      >
+                        {ch.short}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono-tabular text-slate-500 shrink-0">
+                      {fmtDec(ch.pct, 1)}%
+                    </span>
+                  </div>
+                  <div className="mt-2 flex items-baseline justify-between gap-2">
+                    <span className="text-lg font-bold font-mono-tabular text-slate-900">
+                      {fmtInt(ch.total)}
+                    </span>
+                    <span className="text-[11px] text-slate-500 font-mono-tabular">
+                      ~{fmtDec(ch.avg, 1)}/{granularity === 'daily' ? 'hr' : granularity === 'weekly' ? 'mg' : 'bln'}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {series.length === 0 ? (
+            <div className="h-56 flex items-center justify-center text-sm text-slate-500">
+              Belum ada data postingan pada periode ini.
+            </div>
+          ) : (
+            <div
+              className="relative"
+              onMouseLeave={() => setHoveredIdx(null)}
+            >
+              <svg
+                ref={svgRef}
+                viewBox={`0 0 ${geom.W} ${geom.H}`}
+                className="w-full h-auto max-h-[340px] select-none overflow-visible"
+                role="img"
+                aria-label={`Grafik garis tren postingan ${granularityLabel} untuk 4 kanal`}
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  if (rect.width <= 0 || series.length === 0) return;
+                  const svgX = ((e.clientX - rect.left) / rect.width) * geom.W;
+                  if (series.length === 1) {
+                    setHoveredIdx(0);
+                    return;
+                  }
+                  const ratio = (svgX - geom.padL) / geom.plotW;
+                  const clamped = Math.max(0, Math.min(1, ratio));
+                  setHoveredIdx(Math.round(clamped * (series.length - 1)));
+                }}
+              >
+                <defs>
+                  <linearGradient id="post-trend-ig" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stopColor="#F58529" />
+                    <stop offset="35%" stopColor="#E1306C" />
+                    <stop offset="68%" stopColor="#DD2A7B" />
+                    <stop offset="100%" stopColor="#8134AF" />
+                  </linearGradient>
+                  {CHANNEL_SERIES_META.map((ch) => (
+                    <linearGradient
+                      key={`pt-grad-${ch.key}`}
+                      id={`post-trend-grad-${ch.key}`}
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop offset="0%" stopColor={ch.color} stopOpacity="0.14" />
+                      <stop offset="100%" stopColor={ch.color} stopOpacity="0.01" />
+                    </linearGradient>
+                  ))}
+                </defs>
+
+                {geom.yTicks.map((t, i) => (
+                  <g key={`pt-y-${i}`}>
+                    <line
+                      x1={geom.padL}
+                      x2={geom.W - geom.padR}
+                      y1={t.y}
+                      y2={t.y}
+                      stroke={i === 0 ? '#94A3B8' : '#E2E8F0'}
+                      strokeDasharray={i === 0 ? undefined : '3 3'}
+                    />
+                    <text
+                      x={geom.padL - 8}
+                      y={t.y + 4}
+                      textAnchor="end"
+                      fontSize="10.5"
+                      fill="#64748B"
+                    >
+                      {fmtInt(t.val)}
+                    </text>
+                  </g>
+                ))}
+
+                {geom.lines.map((l) =>
+                  l.areaD && focusedChannel === l.key ? (
+                    <path
+                      key={`pt-area-${l.key}`}
+                      d={l.areaD}
+                      fill={`url(#post-trend-grad-${l.key})`}
+                      opacity={0.9}
+                    />
+                  ) : null
+                )}
+
+                {hoveredIdx !== null && (
+                  <line
+                    x1={geom.xFor(hoveredIdx)}
+                    x2={geom.xFor(hoveredIdx)}
+                    y1={geom.padT}
+                    y2={geom.baseY}
+                    stroke="#94A3B8"
+                    strokeWidth={1.2}
+                    strokeDasharray="4 3"
+                  />
+                )}
+
+                {geom.lines.map((l) => {
+                  const isIg = l.key === 'ig';
+                  const isTikTok = l.key === 'tiktok';
+                  const strokePaint = isIg
+                    ? 'url(#post-trend-ig)'
+                    : isTikTok
+                      ? '#18181B'
+                      : l.color;
+                  return (
+                    <g key={`pt-line-${l.key}`}>
+                      {l.d && l.pts.length >= 2 && (
+                        <>
+                          <path
+                            d={l.d}
+                            fill="none"
+                            stroke={strokePaint}
+                            strokeWidth={isTikTok ? 3.2 : 2.5}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                          {isTikTok && (
+                            <path
+                              d={l.d}
+                              fill="none"
+                              stroke="#FFFFFF"
+                              strokeWidth={1.3}
+                              strokeDasharray="5 4"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          )}
+                        </>
+                      )}
+                      {l.pts.map((pt) => {
+                        const isHovered = hoveredIdx === pt.idx;
+                        const showDot = isHovered || l.pts.length <= 16;
+                        if (!showDot) return null;
+                        return (
+                          <g key={`pt-dot-${l.key}-${pt.idx}`}>
+                            {isHovered && (
+                              <circle
+                                cx={pt.x}
+                                cy={pt.y}
+                                r={7}
+                                fill={isIg ? '#DD2A7B' : l.color}
+                                opacity={0.18}
+                              />
+                            )}
+                            <circle
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={isHovered ? 4.5 : 2.8}
+                              fill={isTikTok ? '#18181B' : '#FFFFFF'}
+                              stroke={isTikTok ? '#18181B' : l.color}
+                              strokeWidth={isHovered ? 2.2 : 1.7}
+                            />
+                            {isTikTok && (
+                              <circle cx={pt.x} cy={pt.y} r={1.1} fill="#FFFFFF" />
+                            )}
+                          </g>
+                        );
+                      })}
+                    </g>
+                  );
+                })}
+
+                {geom.endLabels.map((lbl) => (
+                  <text
+                    key={`pt-tag-${lbl.key}`}
+                    x={lbl.x}
+                    y={lbl.y + 4}
+                    fontSize="10.5"
+                    fontWeight="700"
+                    fill={lbl.color}
+                  >
+                    {lbl.tag}
+                  </text>
+                ))}
+
+                {series.map((pt, idx) => {
+                  const isLast = idx === series.length - 1;
+                  if (idx % geom.step !== 0 && !isLast) return null;
+                  return (
+                    <text
+                      key={`pt-x-${pt.key}`}
+                      x={geom.xFor(idx)}
+                      y={geom.baseY + 20}
+                      textAnchor="middle"
+                      fontSize="10.5"
+                      fontWeight={hoveredIdx === idx ? '700' : '500'}
+                      fill={hoveredIdx === idx ? '#0F172A' : '#64748B'}
+                    >
+                      {pt.label}
+                    </text>
+                  );
+                })}
+              </svg>
+
+              {hoveredPoint && hoveredIdx !== null && (() => {
+                const xPct = (geom.xFor(hoveredIdx) / geom.W) * 100;
+                const alignRight = xPct > 62;
+                return (
+                  <div
+                    className="no-print pointer-events-none absolute top-3 z-20 w-56 rounded-lg border border-slate-200 bg-white/95 backdrop-blur-xs shadow-lg p-3 space-y-2"
+                    style={
+                      alignRight
+                        ? { right: `calc(${Math.max(2, 100 - xPct)}% + 12px)` }
+                        : { left: `calc(${Math.max(2, xPct)}% + 12px)` }
+                    }
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+                      <span className="text-xs font-bold text-slate-900">
+                        {hoveredPoint.label}
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-500 font-mono-tabular">
+                        Total: {fmtInt(hoveredPoint.ig + hoveredPoint.tiktok + hoveredPoint.x + hoveredPoint.fb)}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {activeChannels.map((ch) => {
+                        const brand = SOCIAL_CHANNEL_BRANDS[ch.key];
+                        return (
+                          <div
+                            key={`pt-tip-${ch.key}`}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span
+                                className="w-2.5 h-2.5 rounded-full shrink-0"
+                                style={{
+                                  background: brand.cssFill,
+                                  border: brand.isMonochromeBW
+                                    ? '1px solid #18181B'
+                                    : undefined,
+                                }}
+                              />
+                              <span className="font-medium text-slate-700 truncate">
+                                {ch.short}
+                              </span>
+                            </div>
+                            <span className="font-mono-tabular font-bold text-slate-900">
+                              {fmtInt(hoveredPoint[ch.key])} post
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between gap-3 shrink-0">
+          <span className="text-[11px] text-slate-500">
+            Klik kartu kanal di atas untuk menyorot satu kanal tertentu.
+          </span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-1.5 text-xs font-medium text-white bg-slate-900 rounded-md hover:bg-slate-800 transition-colors"
+          >
+            Tutup
+          </button>
+        </div>
       </div>
     </div>
   );
